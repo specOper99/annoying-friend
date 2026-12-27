@@ -1,0 +1,394 @@
+extends Node3D
+## Wires the simulation to the 3D view, the HUD and the player's input.
+
+const LEVEL := "res://data/levels/couch_dweller.json"
+const H := LevelData.FLOOR_HEIGHT
+
+enum Mode { TITLE, PLAY, PAUSE, RESULT }
+
+var mode := Mode.TITLE
+var level: LevelData
+var sim: GameSim
+var house: HouseView
+var player_view: CharacterView
+var baz_view: CharacterView
+var hud: Hud
+var sfx: Sfx
+var camera: Camera3D
+var close_up: Camera3D
+var sight: MeshInstance3D
+var speech: Label3D
+var speech_left := 0.0
+var pip_left := 0.0
+var wide_shot := false
+var pressed: Dictionary = {}
+var step_timer := 0.0
+
+
+func _ready() -> void:
+	level = LevelData.load_file(LEVEL)
+	_build_stage()
+	hud = Hud.new()
+	add_child(hud)
+	hud.setup(level)
+	hud.start_pressed.connect(_begin)
+	hud.restart_pressed.connect(_begin)
+	hud.resume_pressed.connect(func() -> void:
+		mode = Mode.PLAY
+		hud.close_menu())
+	close_up = Camera3D.new()
+	close_up.fov = 38
+	close_up.cull_mask = 1
+	hud.pip_view.add_child(close_up)
+	sfx = Sfx.new()
+	add_child(sfx)
+	_new_game()
+	hud.show_title()
+
+
+func _build_stage() -> void:
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("4aa8e0")
+	sky_material.sky_horizon_color = Color("fbe3c0")
+	sky_material.ground_horizon_color = Color("fbe3c0")
+	sky_material.ground_bottom_color = Color("7bc96f")
+	environment.sky = Sky.new()
+	environment.sky.sky_material = sky_material
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("cfd4ff")
+	environment.ambient_light_energy = 0.42
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var world := WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-32, 28, 0)
+	sun.light_color = Color("fff1d6")
+	sun.light_energy = 0.42
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 45
+	add_child(sun)
+	house = HouseView.new()
+	add_child(house)
+	house.setup(level)
+	player_view = CharacterView.new()
+	add_child(player_view)
+	player_view.setup(false)
+	baz_view = CharacterView.new()
+	add_child(baz_view)
+	baz_view.setup(true)
+	sight = MeshInstance3D.new()
+	sight.mesh = BoxMesh.new()
+	sight.material_override = Mk.fresh_mat(Color(1, 0.9, 0.3, 0.25))
+	sight.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sight)
+	speech = Label3D.new()
+	speech.font_size = 56
+	speech.outline_size = 18
+	speech.pixel_size = 0.0052
+	speech.outline_modulate = Hud.INK
+	speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	speech.no_depth_test = true
+	speech.width = 700
+	speech.layers = 2 # kept out of the close-up
+	speech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	speech.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	add_child(speech)
+	camera = Camera3D.new()
+	camera.fov = 35
+	camera.position = Vector3(10, 4.2, 21)
+	add_child(camera)
+	camera.make_current()
+
+
+func _new_game() -> void:
+	sim = GameSim.new(level)
+	sim.event.connect(_on_sim_event)
+	baz_view.tint_left = 0.0
+	speech_left = 0.0
+	pip_left = 0.0
+	hud.hide_pip()
+	hud.toast_left = 0.0
+
+
+func _begin() -> void:
+	_new_game()
+	mode = Mode.PLAY
+	pressed.clear()
+	hud.touch.tapped.clear()
+	hud.close_menu()
+	hud.say("White markers hold useful things. Stay out of his sight.", Hud.CREAM, 5.0)
+
+
+func _unhandled_input(input_event: InputEvent) -> void:
+	if input_event is InputEventKey and input_event.pressed and not input_event.echo:
+		_press(input_event.physical_keycode)
+	elif input_event is InputEventJoypadButton and input_event.pressed:
+		_press({JOY_BUTTON_A: KEY_E, JOY_BUTTON_X: KEY_C, JOY_BUTTON_Y: KEY_TAB, JOY_BUTTON_START: KEY_ESCAPE}.get(input_event.button_index, KEY_NONE))
+
+
+func _press(key: Key) -> void:
+	match key:
+		KEY_E, KEY_SPACE:
+			pressed["interact"] = true
+		KEY_C:
+			pressed["craft"] = true
+		KEY_TAB, KEY_Z:
+			wide_shot = not wide_shot
+		KEY_ESCAPE, KEY_P:
+			if mode == Mode.PLAY:
+				mode = Mode.PAUSE
+				hud.show_pause()
+			elif mode == Mode.PAUSE:
+				mode = Mode.PLAY
+				hud.close_menu()
+
+
+func _any_key(keys: Array) -> bool:
+	return keys.any(func(key: Key) -> bool: return Input.is_physical_key_pressed(key))
+
+
+func _read_input() -> Dictionary:
+	var pad := hud.touch
+	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+	var right := _any_key([KEY_D, KEY_RIGHT]) or pad.down("right") or stick.x > 0.4
+	var left := _any_key([KEY_A, KEY_LEFT]) or pad.down("left") or stick.x < -0.4
+	var up := _any_key([KEY_W, KEY_UP]) or pad.down("up") or stick.y < -0.6
+	var down := _any_key([KEY_S, KEY_DOWN]) or pad.down("down") or stick.y > 0.6
+	var tapped_act := pad.take_tap("act")
+	var tapped_mix := pad.take_tap("mix")
+	var input := {
+		"move": float(right) - float(left),
+		"climb": int(up) - int(down),
+		"sneak": _any_key([KEY_SHIFT]) or pad.sneak_on or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER),
+		"interact": pressed.has("interact") or tapped_act,
+		"craft": pressed.has("craft") or tapped_mix,
+	}
+	pressed.clear()
+	return input
+
+
+func _physics_process(delta: float) -> void:
+	if mode == Mode.PLAY:
+		sim.step(delta, _read_input())
+
+
+func _process(delta: float) -> void:
+	if mode != Mode.PAUSE:
+		_animate(delta)
+	_move_camera(delta)
+
+
+func _animate(delta: float) -> void:
+	house.refresh(sim, delta)
+	hud.refresh(sim, delta)
+	_show_player(delta)
+	_show_baz(delta)
+	speech_left = maxf(0.0, speech_left - delta)
+	speech.visible = speech_left > 0.0
+	speech.position = baz_view.position + Vector3(0, 2.05, 0.4)
+	if pip_left > 0.0:
+		pip_left -= delta
+		var focus := baz_view.position + Vector3(0, 0.95, 0)
+		close_up.position = focus + Vector3(1.1 * sin(pip_left * 0.6), 0.5, 4.0)
+		close_up.look_at(focus)
+		if pip_left <= 0.0:
+			hud.hide_pip()
+
+
+func _show_player(delta: float) -> void:
+	var p := sim.player
+	var at := p.pos()
+	var depth := 0.0
+	var pose := "crouch" if sim.sneaking else "idle"
+	if not p.link.is_empty():
+		depth = HouseView.LINK_Z
+		pose = "climb" if p.link.kind == "ladder" else ("walk" if p.moving else "idle")
+	elif not sim.action.is_empty():
+		pose = "work"
+		depth = clampf(level.spots[sim.action.spot].z + 1.0, -0.9, 0.0)
+	elif p.moving:
+		pose = "sneak" if sim.sneaking else "walk"
+	if mode == Mode.RESULT and sim.result.won:
+		pose = "cheer"
+	player_view.visible = sim.hidden_in == ""
+	# Blink while Baz cannot catch you.
+	if sim.safe_time > 0.0 and mode == Mode.PLAY:
+		player_view.visible = fmod(sim.safe_time, 0.24) > 0.08
+	_place(player_view, at, depth, delta)
+	player_view.show_pose(pose, p.facing, delta)
+	step_timer -= delta
+	if p.moving and not sim.sneaking and step_timer <= 0.0 and mode == Mode.PLAY:
+		step_timer = 0.33
+		sfx.play("step")
+
+
+func _place(view: CharacterView, at: Vector2, depth: float, delta: float) -> void:
+	var z := lerpf(view.position.z, depth, minf(1.0, delta * 9.0))
+	view.position = Vector3(at.x, at.y, z)
+
+
+func _show_baz(delta: float) -> void:
+	var depth := 0.0
+	var pose := "idle"
+	match sim.state:
+		GameSim.Baz.WALK:
+			pose = "walk"
+		GameSim.Baz.CHASE:
+			pose = "run"
+		GameSim.Baz.USE:
+			pose = sim.task.pose
+			depth = sim.task.z
+		GameSim.Baz.SUSPICIOUS, GameSim.Baz.SEARCH:
+			pose = "look"
+		GameSim.Baz.NOTICE:
+			pose = "notice"
+		GameSim.Baz.CHECK:
+			pose = "check"
+		GameSim.Baz.GLOAT:
+			pose = "gloat"
+		GameSim.Baz.THROWN:
+			pose = "tumble"
+		GameSim.Baz.REACT:
+			pose = sim.reaction.react
+			if sim.reaction.trigger == "use":
+				depth = sim.task.z
+			if sim.reaction.trigger == "land":
+				depth = -0.5
+			if sim.reaction.spot == "bed":
+				depth = 0.0 # he leaps out of it
+			if pose == "stuck" and sim.reaction.spot == "couch":
+				pose = "stuck_sit"
+			elif pose == "stuck" and sim.reaction.spot == "phone":
+				pose = "stuck_phone"
+	if not sim.baz.link.is_empty() or sim.state == GameSim.Baz.THROWN:
+		depth = HouseView.LINK_Z
+	_place(baz_view, sim.baz_pos(), depth, delta)
+	baz_view.show_pose(pose, sim.baz.facing, delta)
+	baz_view.hand_prop.visible = pose in ["phone", "stuck_phone"]
+	_show_sight()
+
+
+## A strip on the floor marking how far he can see.
+func _show_sight() -> void:
+	var b := sim.baz
+	var angry := sim.state in [GameSim.Baz.NOTICE, GameSim.Baz.CHASE]
+	sight.visible = b.link.is_empty() and mode == Mode.PLAY and not sim._task_flag("blind") \
+		and sim.state not in [GameSim.Baz.REACT, GameSim.Baz.THROWN, GameSim.Baz.GLOAT]
+	if not sight.visible:
+		return
+	var room := level.room_at(b.floor_index, b.x)
+	var reach := maxf(GameSim.DOORWAY_SIGHT, (room.x[1] - b.x) if b.facing > 0 else (b.x - room.x[0]))
+	var end := clampf(b.x + reach * b.facing, 0.05, 19.95)
+	sight.mesh.size = Vector3(absf(end - b.x), 0.02, 0.9)
+	sight.position = Vector3((end + b.x) / 2, b.floor_index * H + 0.03, 0.55)
+	sight.material_override.albedo_color = Color(1, 0.15, 0.25, 0.55) if angry else Color(1, 0.95, 0.35, 0.42)
+
+
+func _move_camera(delta: float) -> void:
+	var goal := Vector3(10, 4.3, 21.5)
+	if mode == Mode.TITLE:
+		goal = Vector3(5.5, 4.3, 20)
+	elif not wide_shot:
+		goal = Vector3(clampf(sim.player.pos().x, 5.6, 14.4), 3.9, 14.2)
+	camera.position = camera.position.lerp(goal, minf(1.0, delta * 4.0))
+	camera.rotation.x = -0.055
+
+
+func _speak(text: String, seconds := 2.6) -> void:
+	speech.text = text
+	speech_left = seconds
+
+
+func _on_sim_event(kind: String, data: Dictionary) -> void:
+	match kind:
+		"found":
+			hud.say("Found: " + level.raw.items[data.item].name)
+			sfx.play("pop")
+			house.bump(data.spot)
+		"rigged":
+			hud.say("Rigged: " + data.prank.name, Hud.PINK)
+			sfx.play("rig")
+			house.bump(data.spot)
+		"crafted":
+			hud.say("Mixed: " + level.raw.items[data.item].name, Hud.GOLD)
+			sfx.play("craft")
+		"distract":
+			hud.say("Set. He'll hear it soon.")
+			sfx.play("pop")
+			house.bump(data.spot)
+		"lured":
+			_speak(data.line)
+			sfx.play("bell")
+		"hide", "unhide":
+			sfx.play("hide")
+		"use":
+			if data.task.has("line"):
+				_speak(data.task.line)
+		"suspicious":
+			_speak("Hm? Who's there?", 1.8)
+			sfx.play("huh")
+		"checking":
+			_speak("Wait... I know this one.", 1.8)
+			sfx.play("huh")
+		"disarmed":
+			_speak("Ha! Not again!")
+			hud.say("He spotted it. Try a new kind of trick, or get him fuming first.", Hud.CREAM, 3.5)
+		"spotted":
+			_speak("HEY! What are you doing?!", 1.6)
+			sfx.play("alert")
+		"gave_up":
+			_speak("Must've been the pipes.")
+		"caught":
+			_speak("Gotcha! Let me tell you about my dream...", 3.0)
+			hud.say("Caught!", Hud.PINK)
+			sfx.play("caught")
+		"prank":
+			_play_prank(data)
+		"landed":
+			sfx.play("thud")
+			house.bump(data.spot)
+			Mk.puff(self, _at_baz(0.4), Color("ddb892"), 16)
+		"medal":
+			var text := "%s reached! " % str(data.medal).capitalize()
+			hud.say(text + ("Leave by the front door, or push for more." if data.medal != "gold" else "Slip out the front door!"), Hud.MEDALS[data.medal], 4.5)
+			sfx.play("craft")
+		"finished":
+			mode = Mode.RESULT
+			hud.hide_pip()
+			hud.show_result(data)
+
+
+func _at_baz(height: float) -> Vector3:
+	var at := sim.baz_pos()
+	return Vector3(at.x, at.y + height, 0.2)
+
+
+func _play_prank(data: Dictionary) -> void:
+	var prank: Dictionary = data.prank
+	_speak(prank.line, 3.0)
+	sfx.play(prank.react)
+	pip_left = maxf(3.2, prank.time)
+	var points := "+%d" % data.gained
+	if data.chain > 1:
+		points += "   chain of %d!" % data.chain
+	hud.show_pip(prank.name, points)
+	match prank.react:
+		"burn":
+			baz_view.stain(Color("ff3b1f"), 4.0)
+			Mk.puff(self, _at_baz(1.7), Color("ff7b00"))
+		"blue":
+			baz_view.stain(Color("2f6bff"), 40.0)
+			Mk.puff(self, _at_baz(1.6), Color("4895ef"))
+		"puff":
+			baz_view.stain(Color("fffdf7"), 15.0)
+			Mk.puff(self, _at_baz(1.0), Color("fffdf7"), 90)
+		"splat":
+			Mk.puff(self, _at_baz(1.3), Color("cfe8f3"), 14)
+		"slip":
+			Mk.puff(self, _at_baz(0.2), Color("fff3b0"), 14)
+		"stuck":
+			Mk.puff(self, _at_baz(0.6), Color("ffd60a"), 14)

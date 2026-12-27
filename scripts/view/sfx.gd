@@ -1,0 +1,64 @@
+class_name Sfx
+extends Node
+## Cartoon sound effects synthesised at start-up, so there are no audio files.
+
+const RATE := 22050
+
+var sounds: Dictionary = {}
+var voices: Array[AudioStreamPlayer] = []
+
+
+func _ready() -> void:
+	sounds = {
+		"step": _tone(110, 60, 0.05, 0.12, 0.5),
+		"pop": _tone(420, 900, 0.09, 0.4),
+		"rig": _tone(300, 200, 0.12, 0.35, 0.4),
+		"craft": _tone(250, 1100, 0.22, 0.35),
+		"hide": _tone(500, 180, 0.15, 0.25, 0.6),
+		"alert": _tone(900, 1350, 0.22, 0.45),
+		"huh": _tone(190, 280, 0.22, 0.4, 0.0, 18.0),
+		"caught": _tone(420, 70, 0.6, 0.5, 0.1, 9.0),
+		"bell": _tone(1250, 1240, 0.7, 0.35),
+		"burn": _tone(500, 1500, 0.7, 0.35, 0.3, 22.0),
+		"stuck": _tone(130, 520, 0.6, 0.4, 0.1, 28.0),
+		"splat": _tone(260, 50, 0.25, 0.6, 0.7),
+		"blue": _tone(700, 300, 0.6, 0.4, 0.2, 14.0),
+		"puff": _tone(180, 60, 0.45, 0.6, 0.95),
+		"slip": _tone(1500, 220, 0.65, 0.4),
+		"thud": _tone(130, 40, 0.3, 0.8, 0.35),
+	}
+	for i in 8:
+		var voice := AudioStreamPlayer.new()
+		add_child(voice)
+		voices.append(voice)
+
+
+func play(sound: String, pitch := 1.0) -> void:
+	for voice in voices:
+		if not voice.playing:
+			voice.stream = sounds[sound]
+			voice.pitch_scale = pitch * randf_range(0.94, 1.06)
+			voice.play()
+			return
+
+
+## A pitch slide from `from` to `to` Hz, optionally noisy or wobbling.
+func _tone(from: float, to: float, seconds: float, volume: float, noise := 0.0, wobble := 0.0) -> AudioStreamWAV:
+	var count := int(seconds * RATE)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var phase := 0.0
+	for i in count:
+		var k := float(i) / count
+		var pitch := lerpf(from, to, k)
+		if wobble > 0.0:
+			pitch *= 1.0 + 0.15 * sin(TAU * wobble * k * seconds)
+		phase += TAU * pitch / RATE
+		var wave := lerpf(sin(phase) + 0.3 * sin(phase * 2.0), randf_range(-1.0, 1.0), noise)
+		var envelope := minf(1.0, k * 30.0) * pow(1.0 - k, 1.4)
+		bytes.encode_s16(i * 2, int(clampf(wave * envelope * volume * 0.7, -1.0, 1.0) * 32767))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = bytes
+	return stream

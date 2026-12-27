@@ -1,0 +1,65 @@
+extends SceneTree
+## Renders a few staged moments to PNG, for checking the look by eye:
+##   godot --path . --fixed-fps 60 --script res://tests/screenshots.gd -- /output/folder
+
+var out: String
+var main: Node
+
+
+func _initialize() -> void:
+	out = OS.get_cmdline_user_args()[0]
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	_run.call_deferred()
+
+
+func _snap(name: String, seconds := 0.6) -> void:
+	# Skip drawing while waiting: far faster on a software renderer. Relies on
+	# --fixed-fps 60, and must go if the game ever uses GPU particles.
+	RenderingServer.render_loop_enabled = false
+	for i in roundi(seconds * 60.0):
+		await process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 5:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out + "/" + name + ".png")
+
+
+func _prank(item: String, spot: String, floor_index: int, task := -1) -> void:
+	main._begin()
+	var sim: GameSim = main.sim
+	sim.player.place(1 - floor_index, 10.0)
+	sim.safe_time = 60.0
+	if task >= 0:
+		sim.task = sim.level.raw.routine[task]
+		sim.routine_index = task
+	sim.baz.place(floor_index, sim.level.spots[spot].x)
+	sim._trigger(sim.level.find_prank(item, spot))
+
+
+func _run() -> void:
+	await _snap("1_title", 1.0)
+	main._begin()
+	main.sim.pockets = {"glue": 2, "flour": 1, "balloon": 1}
+	main.sim.player.place(0, 13.8)
+	main.sim.safe_time = 0.0
+	main.sim.baz.facing = -1
+	await _snap("2_play", 0.9)
+	main.wide_shot = true
+	main.sim.player.place(1, 14.9)
+	await _snap("3_wide", 1.2)
+	main.wide_shot = false
+	_prank("glue", "couch", 0, 0)
+	await _snap("4_couch")
+	_prank("dye", "shower", 1, 4)
+	await _snap("5_shower")
+	_prank("flour_bomb", "bed", 1, 5)
+	await _snap("6_bed")
+	_prank("marbles", "stair_top", 1)
+	await _snap("7_tumble", 0.7)
+	main._begin()
+	main.sim.score = 200
+	main.sim._finish("left")
+	await _snap("8_result")
+	quit()

@@ -1,0 +1,107 @@
+extends RefCounted
+## Plays a level through the same inputs a person has: a list of errands, done
+## in order, while steering clear of Baz. Used to prove levels are winnable.
+
+var sim: GameSim
+var errands: Array # [spot id] or [spot id, "craft"], or ["wait", spot id, state]
+var index := 0
+
+
+func _init(game: GameSim, list: Array) -> void:
+	sim = game
+	errands = list
+
+
+func input() -> Dictionary:
+	if index >= errands.size():
+		# Everything is set: sit tight until he has walked into enough of it.
+		if sim.medal() == "gold" or sim.rigged.is_empty():
+			return _go("front_door", true)
+		return {} if sim.hidden_in != "" else _dodge()
+	var errand: Array = errands[index]
+	if errand[0] == "craft":
+		index += 1
+		return {"craft": true}
+	var spot: Dictionary = sim.level.spots[errand[0]]
+	var wants: String = errand[1]
+	# Move on once the errand's effect is visible in the world.
+	match wants:
+		"search":
+			if sim.stock[spot.id].is_empty():
+				index += 1
+				return {}
+		"rig":
+			if sim.rigged.has(spot.id) or _landed_at(spot.id):
+				index += 1
+				return {}
+		"distract":
+			if sim.cooldowns.get(spot.id, 0.0) > 0.0:
+				index += 1
+				return {}
+	return _go(spot.id, true)
+
+
+func _landed_at(spot: String) -> bool:
+	for prank: Dictionary in sim.level.raw.pranks:
+		if prank.spot == spot and prank.name in sim.landed:
+			return true
+	return false
+
+
+func _danger(floor_index: int, x: float) -> bool:
+	if sim.state in [GameSim.Baz.REACT, GameSim.Baz.THROWN, GameSim.Baz.GLOAT]:
+		return false
+	if sim._task_flag("blind") and sim.use_left > 2.5:
+		return false
+	if not sim.baz.link.is_empty():
+		return absf(sim.baz.pos().x - x) < 6.0
+	return sim.baz.floor_index == floor_index and absf(sim.baz.x - x) < 5.5
+
+
+func _go(id: String, use: bool) -> Dictionary:
+	var p := sim.player
+	var spot: Dictionary = sim.level.spots[id]
+	if sim.hidden_in != "":
+		return {} if _danger(p.floor_index, p.x) else {"interact": true}
+	if p.link.is_empty() and _danger(p.floor_index, p.x):
+		return _dodge()
+	if not sim.action.is_empty():
+		return {}
+	if p.link.is_empty() and p.floor_index == int(spot.floor) and absf(p.x - spot.x) < 0.08:
+		return {"interact": use}
+	return _steer(int(spot.floor), spot.x)
+
+
+func _dodge() -> Dictionary:
+	var p := sim.player
+	var best: Dictionary = {}
+	var best_cost := INF
+	for spot: Dictionary in sim.level.raw.spots:
+		if not spot.get("hide", false) or int(spot.floor) != p.floor_index:
+			continue
+		var cost := absf(spot.x - p.x)
+		# Never run past Baz to reach a hiding place.
+		if (spot.x - p.x) * (sim.baz.pos().x - p.x) > 0 and absf(spot.x - p.x) > absf(sim.baz.pos().x - p.x) - 1.5:
+			cost += 50.0
+		if cost < best_cost:
+			best_cost = cost
+			best = spot
+	if best_cost >= 50.0:
+		# Cornered by the ladder: use it.
+		return _steer(1 - p.floor_index, 0.6)
+	if absf(best.x - p.x) < 0.08:
+		return {"interact": true}
+	return _steer(p.floor_index, best.x)
+
+
+func _steer(floor_index: int, x: float) -> Dictionary:
+	var p := sim.player
+	if not p.link.is_empty():
+		return {"climb": 1 if floor_index == 1 else -1}
+	if p.floor_index != floor_index:
+		var hop := sim.level.best_link(p.floor_index, p.x, floor_index, x, true)
+		var near: Array = hop.link.a if hop.from_a else hop.link.b
+		if absf(near[1] - p.x) < 0.1:
+			return {"climb": 1 if hop.from_a else -1}
+		x = near[1]
+	return {"move": clampf((x - p.x) * 20.0, -1.0, 1.0)}

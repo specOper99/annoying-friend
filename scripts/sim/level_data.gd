@@ -1,0 +1,102 @@
+class_name LevelData
+extends RefCounted
+## Loads a level JSON file and answers lookups about it. Holds no play state.
+
+const FLOOR_HEIGHT := 3.2
+
+var raw: Dictionary
+var spots: Dictionary = {}
+var spot_order: Array = []
+
+
+static func load_file(path: String) -> LevelData:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	assert(parsed is Dictionary, "Level file is missing or not valid JSON: " + path)
+	var level := LevelData.new()
+	level.raw = parsed
+	for spot: Dictionary in level.raw.spots:
+		level.spots[spot.id] = spot
+		level.spot_order.append(spot.id)
+	return level
+
+
+## Returns a list of authoring mistakes; empty means the level is consistent.
+func validate() -> Array[String]:
+	var problems: Array[String] = []
+	var items: Dictionary = raw.items
+	for spot: Dictionary in raw.spots:
+		if room_at(int(spot.floor), spot.x).is_empty():
+			problems.append("spot %s is outside every room" % spot.id)
+		for item: String in spot.get("contains", []):
+			if not items.has(item):
+				problems.append("spot %s contains unknown item %s" % [spot.id, item])
+		if spot.has("distraction") and not spots.has(spot.distraction.to):
+			problems.append("distraction %s leads nowhere" % spot.id)
+	for prank: Dictionary in raw.pranks:
+		if not items.has(prank.item):
+			problems.append("prank %s needs unknown item" % prank.name)
+		if not spots.has(prank.spot):
+			problems.append("prank %s uses unknown spot" % prank.name)
+		if prank.has("throw_to") and not spots.has(prank.throw_to):
+			problems.append("prank %s throws to unknown spot" % prank.name)
+		if prank.trigger not in ["use", "walk", "land"]:
+			problems.append("prank %s has unknown trigger" % prank.name)
+		if not _obtainable(prank.item):
+			problems.append("item %s can never be obtained" % prank.item)
+	for task: Dictionary in raw.routine:
+		if not spots.has(task.spot):
+			problems.append("routine visits unknown spot %s" % task.spot)
+	return problems
+
+
+func _obtainable(item: String) -> bool:
+	for spot: Dictionary in raw.spots:
+		if item in spot.get("contains", []):
+			return true
+	for recipe: Dictionary in raw.recipes:
+		if recipe.result == item:
+			return _obtainable(recipe.a) and _obtainable(recipe.b)
+	return false
+
+
+func room_at(floor_index: int, x: float) -> Dictionary:
+	for room: Dictionary in raw.rooms:
+		if int(room.floor) == floor_index and x >= room.x[0] and x <= room.x[1]:
+			return room
+	return {}
+
+
+func find_prank(item: String, spot: String) -> Dictionary:
+	for prank: Dictionary in raw.pranks:
+		if prank.item == item and prank.spot == spot:
+			return prank
+	return {}
+
+
+func link_length(link: Dictionary) -> float:
+	return Vector2(link.b[1] - link.a[1], (link.b[0] - link.a[0]) * FLOOR_HEIGHT).length()
+
+
+## Walking distance between two places, or INF when there is no way through.
+func route_cost(f1: int, x1: float, f2: int, x2: float, is_player: bool, used: Array = []) -> float:
+	if f1 == f2:
+		return absf(x1 - x2)
+	return best_link(f1, x1, f2, x2, is_player, used).cost
+
+
+## The first link to take from (f1, x1) towards (f2, x2).
+func best_link(f1: int, x1: float, f2: int, x2: float, is_player: bool, used: Array = []) -> Dictionary:
+	var best := {"cost": INF, "link": {}, "from_a": true}
+	for link: Dictionary in raw.links:
+		if link.id in used or (link.player_only and not is_player):
+			continue
+		for from_a: bool in [true, false]:
+			var near: Array = link.a if from_a else link.b
+			var far: Array = link.b if from_a else link.a
+			if int(near[0]) != f1:
+				continue
+			var cost: float = absf(x1 - near[1]) + link_length(link) \
+				+ route_cost(int(far[0]), far[1], f2, x2, is_player, used + [link.id])
+			if cost < best.cost:
+				best = {"cost": cost, "link": link, "from_a": from_a}
+	return best

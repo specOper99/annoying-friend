@@ -1,0 +1,217 @@
+extends SceneTree
+## Headless rule tests:
+##   godot --headless --path . --script res://tests/run_tests.gd
+## Add `-- word` to run only the tests whose name contains that word.
+
+const Bot := preload("res://tests/bot.gd")
+const LEVEL := "res://data/levels/couch_dweller.json"
+const DT := 1.0 / 60.0
+
+var failures := 0
+var checks := 0
+
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	var filter: String = args[0] if not args.is_empty() else ""
+	for method: Dictionary in get_method_list():
+		if method.name.begins_with("test_") and (filter == "" or filter in method.name):
+			print("- ", method.name)
+			call(method.name)
+	print("%d checks, %d failed" % [checks, failures])
+	quit(1 if failures > 0 else 0)
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		print("  FAILED: ", what)
+
+
+func new_sim() -> GameSim:
+	return GameSim.new(LevelData.load_file(LEVEL))
+
+
+func run_for(sim: GameSim, seconds: float, input := {}) -> void:
+	for i in roundi(seconds / DT):
+		sim.step(DT, input)
+
+
+## Puts the player safely out of the way.
+func tuck_away(sim: GameSim) -> void:
+	sim.player.place(1, 19.3)
+	sim.hidden_in = "plant"
+
+
+func rig(sim: GameSim, item: String, spot: String) -> void:
+	sim.rigged[spot] = sim.level.find_prank(item, spot)
+
+
+func run_until(sim: GameSim, done: Callable, limit := 200.0) -> bool:
+	for i in roundi(limit / DT):
+		if done.call():
+			return true
+		sim.step(DT, {})
+	return false
+
+
+func test_level_is_consistent() -> void:
+	check(LevelData.load_file(LEVEL).validate().is_empty(), str(LevelData.load_file(LEVEL).validate()))
+
+
+func test_baz_completes_his_routine_forever() -> void:
+	var sim := new_sim()
+	tuck_away(sim)
+	var seen: Array = []
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind == "use": seen.append(data.task.spot))
+	run_for(sim, 200)
+	var expected: Array = sim.level.raw.routine.map(func(t: Dictionary) -> String: return t.spot)
+	check(seen.slice(0, 6) == expected, "visits every spot in order, got %s" % [seen])
+	check(seen.size() > 6, "routine loops")
+
+
+func test_search_rig_and_payoff() -> void:
+	var sim := new_sim()
+	sim.baz.place(1, 9.6)
+	sim.player.place(0, 4.2)
+	sim.step(DT, {"interact": true})
+	run_for(sim, 1.0)
+	check(sim.pockets == {"hot_sauce": 2, "flour": 2}, "cupboard gives both items")
+	sim.player.place(0, 1.9)
+	sim.step(DT, {"interact": true})
+	run_for(sim, 1.6)
+	check(sim.rigged.has("fridge") and sim.pockets.hot_sauce == 1, "fridge rigged, one use spent")
+	tuck_away(sim)
+	check(run_until(sim, func() -> bool: return sim.score > 0), "prank triggers")
+	check(sim.score == 20, "worth its points")
+
+
+func test_moving_cancels_an_action() -> void:
+	var sim := new_sim()
+	sim.baz.place(1, 9.6)
+	sim.player.place(0, 4.2)
+	sim.step(DT, {"interact": true})
+	sim.step(DT, {"move": 1.0})
+	run_for(sim, 1.0)
+	check(sim.pockets.is_empty(), "nothing found")
+
+
+func test_marbles_throw_him_into_the_basket() -> void:
+	var sim := new_sim()
+	tuck_away(sim)
+	var settled := [true]
+	sim.event.connect(func(kind: String, _data: Dictionary) -> void:
+		if kind == "prank" and (sim.state == GameSim.Baz.THROWN) != sim.reaction.has("throw_to"):
+			settled[0] = false)
+	rig(sim, "marbles", "stair_top")
+	rig(sim, "flour", "basket")
+	check(run_until(sim, func() -> bool: return sim.landed.size() == 2), "both pranks land")
+	check(settled[0], "state matches the prank when it is announced")
+	check(sim.best_chain == 2, "counted as a chain")
+	check(sim.score == 25 + roundi(25 * 1.5), "second is multiplied")
+	check(sim.baz.floor_index == 0, "he ends up downstairs")
+
+
+func test_he_learns_but_anger_blinds_him() -> void:
+	var sim := new_sim()
+	tuck_away(sim)
+	sim.wary["spicy"] = true
+	rig(sim, "hot_sauce", "fridge")
+	run_until(sim, func() -> bool: return not sim.rigged.has("fridge"))
+	check(sim.score == 0, "calm Baz disarms a known trick")
+	sim = new_sim()
+	tuck_away(sim)
+	sim.wary["spicy"] = true
+	rig(sim, "glue", "couch")
+	rig(sim, "hot_sauce", "fridge")
+	run_until(sim, func() -> bool: return sim.landed.size() == 2, 40.0)
+	check(sim.landed.size() == 2, "fuming Baz falls for it")
+
+
+func test_sight_hiding_and_capture() -> void:
+	var sim := new_sim()
+	sim.baz.place(0, 11.0)
+	sim.player.place(0, 9.0)
+	sim.step(DT, {})
+	check(sim.state == GameSim.Baz.NOTICE, "seen in front of him")
+	run_for(sim, 3.0)
+	check(sim.lives == 2 and sim.times_caught == 1, "standing still gets you caught")
+	sim = new_sim()
+	sim.baz.place(0, 11.0)
+	sim.player.place(0, 12.2)
+	sim.step(DT, {"interact": true})
+	run_for(sim, 4.0)
+	check(sim.times_spotted == 0 and sim.hidden_in == "curtain", "hidden player is not seen")
+
+
+func test_noise_matters() -> void:
+	for sneak: bool in [true, false]:
+		var sim := new_sim()
+		sim.state = GameSim.Baz.USE
+		sim.use_left = 9.0
+		sim.baz.place(0, 10.3)
+		sim.baz.facing = -1
+		sim.player.place(0, 12.8)
+		run_for(sim, 0.3, {"move": -1.0, "sneak": sneak})
+		check((sim.state == GameSim.Baz.SUSPICIOUS) != sneak, "sneak=%s" % sneak)
+
+
+func test_distraction_reorders_his_day() -> void:
+	var sim := new_sim()
+	sim.player.place(1, 14.9)
+	sim.step(DT, {"interact": true})
+	run_for(sim, 1.0)
+	tuck_away(sim)
+	run_for(sim, 8.5)
+	var left_task := sim.task
+	check(run_until(sim, func() -> bool: return sim.task.spot == "front_door", 12.0), "pizza lures him")
+	check(run_until(sim, func() -> bool: return sim.detour.is_empty(), 40.0), "then he goes back")
+	check(sim.task == left_task, "to the task he left, got " + sim.task.spot)
+
+
+func test_cling_film_crafting_and_pockets() -> void:
+	var sim := new_sim()
+	sim.pockets = {"balloon": 1, "flour": 2}
+	sim.step(DT, {"craft": true})
+	check(sim.pockets == {"flour": 1, "flour_bomb": 1}, "balloon and flour combine")
+
+
+func test_chase_can_be_escaped_by_ladder() -> void:
+	var sim := new_sim()
+	sim.baz.place(0, 5.0)
+	sim.player.place(0, 1.5)
+	for i in roundi(12.0 / DT):
+		var input := {}
+		if not sim.player.link.is_empty():
+			input = {"climb": 1}
+		elif sim.player.floor_index == 0:
+			input = {"climb": 1} if sim.player.x < 0.7 else {"move": -1.0}
+		sim.step(DT, input)
+	check(sim.times_spotted == 1 and sim.times_caught == 0, "spotted but got away")
+	check(sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE], "he goes back to his day")
+
+
+func test_time_runs_out() -> void:
+	var sim := new_sim()
+	tuck_away(sim)
+	run_for(sim, 331)
+	check(sim.finished and not sim.result.won, "no pranks means no medal")
+
+
+func test_level_can_be_won_with_gold() -> void:
+	var sim := new_sim()
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind in ["prank", "disarmed", "spotted", "caught", "rigged"]:
+			print("    %5.1f %s %s" % [330.0 - sim.time_left, kind, data.get("prank", {}).get("name", "")]))
+	var bot := Bot.new(sim, [
+		["desk", "search"], ["cabinet", "search"], ["shower", "rig"], ["bath_door", "rig"],
+		["cupboard", "search"], ["sink", "rig"], ["fridge", "rig"], ["kitchen_mat", "rig"],
+		["shelf", "search"], ["couch", "rig"], ["phone", "rig"], ["basket", "rig"],
+		["stair_top", "rig"], ["toybox", "search"], ["craft"], ["bed", "rig"],
+	])
+	for i in roundi(331.0 / DT):
+		sim.step(DT, bot.input())
+	print("    ", sim.result, " errands done: ", bot.index)
+	check(sim.result.get("medal", "") == "gold", "bot earns gold")

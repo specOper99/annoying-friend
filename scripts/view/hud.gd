@@ -1,0 +1,434 @@
+class_name Hud
+extends CanvasLayer
+## Everything drawn over the 3D scene.
+
+signal start_pressed
+signal resume_pressed
+signal restart_pressed
+
+const INK := Color("2a2140")
+const CREAM := Color("fff6e5")
+const PINK := Color("ff4d9d")
+const GOLD := Color("ffc533")
+const MEDALS := {"bronze": Color("d08c4f"), "silver": Color("c3cfd9"), "gold": GOLD}
+
+var level: LevelData
+var play: Control
+var menu: Control
+var annoy_fill: ColorRect
+var annoy_width := 420.0
+var annoy_label: Label
+var fume_fill: ColorRect
+var fume_label: Label
+var time_label: Label
+var hearts: Array[Panel] = []
+var baz_now: Label
+var baz_next: Label
+var pockets: Array[Dictionary] = []
+var pocket_panel: PanelContainer
+var touch_layout := false
+var craft_label: Label
+var prompt: PanelContainer
+var prompt_label: Label
+var prompt_key: Label
+var progress: ProgressBar
+var toast: Label
+var toast_left := 0.0
+var pip: PanelContainer
+var pip_view: SubViewport
+var pip_title: Label
+var pip_points: Label
+var hidden_shade: ColorRect
+var touch: TouchPad
+
+
+func setup(level_data: LevelData) -> void:
+	level = level_data
+	play = _full()
+	hidden_shade = ColorRect.new()
+	hidden_shade.color = Color(0.1, 0.06, 0.2, 0.0)
+	hidden_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hidden_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	play.add_child(hidden_shade)
+	_build_annoyance()
+	_build_clock()
+	_build_baz()
+	_build_pockets()
+	_build_prompt()
+	_build_pip()
+	touch = TouchPad.new()
+	play.add_child(touch)
+	menu = _full()
+	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _full() -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	return c
+
+
+func _style(color: Color, radius := 16, pad := 14, border := Color.TRANSPARENT) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(pad)
+	if border.a > 0.0:
+		s.border_color = border
+		s.set_border_width_all(4)
+	return s
+
+
+func _panel(parent: Control, preset: Control.LayoutPreset, offset: Vector2) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color(INK, 0.86)))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p)
+	p.set_anchors_and_offsets_preset(preset)
+	p.grow_horizontal = [Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN][int(p.anchor_left * 2)]
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN if p.anchor_top == 1.0 else Control.GROW_DIRECTION_END
+	p.position += offset
+	return p
+
+
+func _label(parent: Node, text: String, size := 20, color := CREAM) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+
+func _bar(parent: Control, height: float, color: Color) -> ColorRect:
+	var back := ColorRect.new()
+	back.color = Color(1, 1, 1, 0.15)
+	back.custom_minimum_size = Vector2(annoy_width, height)
+	parent.add_child(back)
+	var fill := ColorRect.new()
+	fill.color = color
+	fill.size = Vector2(0, height)
+	back.add_child(fill)
+	return fill
+
+
+func _build_annoyance() -> void:
+	var box := VBoxContainer.new()
+	_panel(play, Control.PRESET_CENTER_TOP, Vector2(0, 14)).add_child(box)
+	annoy_label = _label(box, "Annoyance", 20)
+	annoy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	annoy_fill = _bar(box, 22, PINK)
+	for medal: String in MEDALS:
+		var tick := Panel.new()
+		tick.add_theme_stylebox_override("panel", _style(MEDALS[medal], 14, 0, INK))
+		tick.size = Vector2(28, 28)
+		tick.position = Vector2(annoy_width * level.raw.medals[medal] / _scale_max() - 14, -3)
+		annoy_fill.get_parent().add_child(tick)
+	fume_fill = _bar(box, 8, GOLD)
+	fume_label = _label(box, " ", 16, GOLD)
+	fume_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _scale_max() -> float:
+	return level.raw.medals.gold * 1.04
+
+
+func _build_clock() -> void:
+	var box := VBoxContainer.new()
+	_panel(play, Control.PRESET_TOP_LEFT, Vector2(16, 14)).add_child(box)
+	time_label = _label(box, "0:00", 34)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	_label(row, "Chances", 16)
+	for i in int(level.raw.lives):
+		var heart := Panel.new()
+		heart.custom_minimum_size = Vector2(18, 18)
+		row.add_child(heart)
+		heart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hearts.append(heart)
+
+
+func _build_baz() -> void:
+	var box := VBoxContainer.new()
+	_panel(play, Control.PRESET_TOP_RIGHT, Vector2(-16, 14)).add_child(box)
+	baz_now = _label(box, "Baz", 20)
+	baz_next = _label(box, "Next", 16, Color(CREAM, 0.7))
+
+
+func _build_pockets() -> void:
+	var box := VBoxContainer.new()
+	pocket_panel = _panel(play, Control.PRESET_BOTTOM_LEFT, Vector2(16, -14))
+	pocket_panel.add_child(box)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	for i in GameSim.POCKETS:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(90, 58)
+		slot.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.1), 10, 6))
+		row.add_child(slot)
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", 0)
+		slot.add_child(stack)
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(22, 22)
+		dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		stack.add_child(dot)
+		var text := _label(stack, "", 14)
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pockets.append({"dot": dot, "text": text})
+	craft_label = _label(box, "", 17, GOLD)
+	craft_label.visible = false
+
+
+func _build_prompt() -> void:
+	prompt = _panel(play, Control.PRESET_CENTER_BOTTOM, Vector2(210, -22))
+	var box := VBoxContainer.new()
+	prompt.add_child(box)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	prompt_key = _label(row, " E ", 22, INK)
+	prompt_key.add_theme_stylebox_override("normal", _style(GOLD, 8, 4))
+	prompt_label = _label(row, "", 22)
+	progress = ProgressBar.new()
+	progress.show_percentage = false
+	progress.max_value = 1.0
+	progress.custom_minimum_size = Vector2(260, 12)
+	progress.add_theme_stylebox_override("background", _style(Color(1, 1, 1, 0.15), 6, 0))
+	progress.add_theme_stylebox_override("fill", _style(PINK, 6, 0))
+	box.add_child(progress)
+	toast = _label(play, "", 30, CREAM)
+	toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	toast.custom_minimum_size.x = 590
+	toast.offset_left = -295
+	toast.offset_right = 295
+	toast.position.y += 142
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.add_theme_color_override("font_outline_color", INK)
+	toast.add_theme_constant_override("outline_size", 12)
+
+
+func _build_pip() -> void:
+	pip = _panel(play, Control.PRESET_TOP_RIGHT, Vector2(-16, 104))
+	pip.add_theme_stylebox_override("panel", _style(INK, 14, 8, PINK))
+	var box := VBoxContainer.new()
+	pip.add_child(box)
+	var holder := SubViewportContainer.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(holder)
+	pip_view = SubViewport.new()
+	pip_view.size = Vector2i(300, 210)
+	pip_view.msaa_3d = Viewport.MSAA_2X
+	pip_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	holder.add_child(pip_view)
+	pip_title = _label(box, "", 20)
+	pip_points = _label(box, "", 22, GOLD)
+	for l: Label in [pip_title, pip_points]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pip.visible = false
+
+
+func show_pip(title: String, points: String) -> void:
+	pip_title.text = title
+	pip_points.text = points
+	pip.visible = true
+	pip_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+func hide_pip() -> void:
+	pip.visible = false
+	pip_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+func say(text: String, color := CREAM, seconds := 2.4) -> void:
+	toast.text = text
+	toast.add_theme_color_override("font_color", color)
+	toast_left = seconds
+
+
+## Thumbs cover the bottom corners, so move what sits there to the middle.
+func _use_touch_layout() -> void:
+	touch_layout = true
+	for p: PanelContainer in [pocket_panel, prompt]:
+		p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pocket_panel.position.y -= 12
+	prompt.position.y -= 130
+
+
+func refresh(sim: GameSim, delta: float) -> void:
+	if touch.active and not touch_layout:
+		_use_touch_layout()
+	toast_left = maxf(0.0, toast_left - delta)
+	toast.modulate.a = minf(1.0, toast_left * 3.0)
+	time_label.text = "%d:%02d" % [int(sim.time_left) / 60, int(sim.time_left) % 60]
+	time_label.add_theme_color_override("font_color", PINK if sim.time_left < 30.0 else CREAM)
+	for i in hearts.size():
+		hearts[i].add_theme_stylebox_override("panel", _style(PINK if i < sim.lives else Color(1, 1, 1, 0.15), 9, 0))
+	annoy_label.text = "Annoyance  %d" % sim.score
+	annoy_fill.size.x = lerpf(annoy_fill.size.x, annoy_width * minf(1.0, sim.score / _scale_max()), minf(1.0, delta * 6.0))
+	fume_fill.size.x = annoy_width * sim.fuming / GameSim.FUME_TIME
+	if sim.fuming > 0.0:
+		fume_label.text = "Fuming! Next prank scores x%s" % str(minf(GameSim.MAX_MULTIPLIER, 1.0 + 0.5 * sim.chain))
+	elif not sim.wary.is_empty():
+		fume_label.text = "Calm, and wary of: " + ", ".join(sim.wary.keys())
+	else:
+		fume_label.text = "Calm"
+	baz_now.text = "Baz: " + _baz_status(sim)
+	baz_next.text = "Next: " + sim.next_label()
+	var ids := sim.pockets.keys()
+	for i in pockets.size():
+		var filled := i < ids.size()
+		pockets[i].dot.visible = filled
+		pockets[i].text.text = ""
+		if filled:
+			var item: Dictionary = level.raw.items[ids[i]]
+			pockets[i].dot.add_theme_stylebox_override("panel", _style(Color(str(item.color)), 11, 0))
+			pockets[i].text.text = "%s x%d" % [item.name, sim.pockets[ids[i]]]
+	var recipe := sim.craftable()
+	craft_label.visible = not recipe.is_empty()
+	if craft_label.visible:
+		craft_label.text = "%s  Mix into: %s" % ["[Mix]" if touch.active else "[C]", level.raw.items[recipe.result].name]
+	_refresh_prompt(sim)
+	hidden_shade.color.a = lerpf(hidden_shade.color.a, 0.35 if sim.hidden_in != "" else 0.0, minf(1.0, delta * 8.0))
+
+
+func _refresh_prompt(sim: GameSim) -> void:
+	progress.visible = not sim.action.is_empty()
+	if progress.visible:
+		progress.value = 1.0 - sim.action.left / sim.action.total
+		prompt.visible = true
+		prompt_key.visible = false
+		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "distract": "Setting up..."}.get(sim.action.kind, "")
+		return
+	var option := sim.available_action()
+	var up := not sim.link_here(1).is_empty()
+	var down := not sim.link_here(-1).is_empty()
+	if (up or down) and option.get("kind", "hint") == "hint" and sim.hidden_in == "":
+		var way: Dictionary = sim.link_here(1 if up else -1)
+		option = {"kind": "climb", "text": "%s the %s" % ["Up" if up else "Down", way.name]}
+	prompt.visible = not option.is_empty()
+	if option.is_empty():
+		return
+	prompt_key.visible = option.kind != "hint"
+	prompt_key.text = " %s " % ("Act" if touch.active else "E")
+	if option.kind == "climb":
+		prompt_key.text = " %s " % ("Up" if up else "Down") if touch.active else (" W " if up else " S ")
+	prompt_label.text = option.text
+
+
+func _baz_status(sim: GameSim) -> String:
+	match sim.state:
+		GameSim.Baz.NOTICE, GameSim.Baz.CHASE:
+			return "chasing you!"
+		GameSim.Baz.SEARCH:
+			return "looking for you"
+		GameSim.Baz.SUSPICIOUS:
+			return "heard something"
+		GameSim.Baz.CHECK:
+			return "smells a trick"
+		GameSim.Baz.REACT, GameSim.Baz.THROWN:
+			return "having a moment"
+		GameSim.Baz.GLOAT:
+			return "feeling smug"
+		GameSim.Baz.WALK:
+			return "off to " + sim.task.label if sim.detour.is_empty() else sim.task.label
+	return sim.task.label
+
+
+# --- Menus ----------------------------------------------------------------
+
+func close_menu() -> void:
+	for child in menu.get_children():
+		child.queue_free()
+	play.visible = true
+
+
+func _open_menu(preset: Control.LayoutPreset, offset: Vector2) -> VBoxContainer:
+	close_menu()
+	var p := _panel(menu, preset, offset)
+	p.add_theme_stylebox_override("panel", _style(Color(INK, 0.95), 26, 34))
+	if preset == Control.PRESET_CENTER_LEFT or preset == Control.PRESET_CENTER:
+		p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	p.add_child(box)
+	return box
+
+
+func _button(parent: Node, text: String, pressed: Signal) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", 26)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(state, _style(GOLD if state == "normal" else GOLD.lightened(0.3), 14, 12))
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(state, INK)
+	parent.add_child(b)
+	b.pressed.connect(func() -> void: pressed.emit())
+	b.grab_focus.call_deferred()
+	return b
+
+
+func _controls_help(box: Node) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 22)
+	box.add_child(grid)
+	for row: Array in [["A / D", "Walk"], ["W / S", "Stairs and ladder"], ["Shift", "Sneak (he hears footsteps)"],
+			["E or Space", "Search, rig, hide"], ["C", "Mix two items"], ["Tab", "See the whole house"], ["Esc", "Pause"]]:
+		_label(grid, row[0], 18, GOLD)
+		_label(grid, row[1], 18)
+
+
+func show_title() -> void:
+	var box := _open_menu(Control.PRESET_CENTER_LEFT, Vector2(50, 0))
+	play.visible = false
+	_label(box, "Annoying Friend", 54, GOLD)
+	_label(box, level.raw.intro, 20)
+	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.", 18, Color(CREAM, 0.8))
+	_controls_help(box)
+	_button(box, "Start: " + level.raw.title, start_pressed)
+
+
+func show_pause() -> void:
+	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
+	_label(box, "Paused", 42, GOLD)
+	_controls_help(box)
+	_button(box, "Start over", restart_pressed)
+	_button(box, "Keep going", resume_pressed)
+
+
+func show_result(r: Dictionary) -> void:
+	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
+	play.visible = false
+	var heading := "Baz is packing a bag!" if r.medal == "gold" else ("Baz is having second thoughts" if r.won else "Baz is staying another month")
+	_label(box, heading, 40, GOLD if r.won else PINK)
+	if r.won:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		box.add_child(row)
+		var disc := Panel.new()
+		disc.custom_minimum_size = Vector2(52, 52)
+		disc.add_theme_stylebox_override("panel", _style(MEDALS[r.medal], 26, 0, CREAM))
+		row.add_child(disc)
+		_label(row, str(r.medal).capitalize() + " medal", 30, MEDALS[r.medal])
+	elif r.reason == "caught":
+		_label(box, "He caught you three times. Now he's telling you about his podcast.", 20)
+	else:
+		_label(box, "You ran out of time before he was annoyed enough.", 20)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 40)
+	box.add_child(grid)
+	for row: Array in [["Annoyance", r.score], ["Pranks landed", r.pranks], ["Best chain", r.best_chain], ["Times spotted", r.spotted]]:
+		_label(grid, row[0], 22)
+		_label(grid, str(row[1]), 22, GOLD)
+	_button(box, "Play again", restart_pressed)
