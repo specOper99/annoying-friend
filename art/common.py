@@ -1,0 +1,244 @@
+"""Pieces shared by several rooms."""
+import math
+import random
+from kit import *
+
+BACK, FRONT, LANE, H, SLAB = -2.5, 1.5, -0.7, 3.2, 0.2
+W = ("#8a5430", "#4c2a15")
+HOLES = [(1, 0.1, 1.1), (1, 15.2, 18.4)]  # floor index, x from, x to
+
+
+def shell(name, x0, x1, level, wallpaper, dado, floor_mat, floor_print=None, dado_h=0.95, dado_print=None):
+    y = level * H
+    begin(name, "static", (0, y, 0))
+    mid, w = (x0 + x1) / 2, x1 - x0
+    top = H - SLAB
+    trim = paint("#e2d3b4", 0.45, 0.25)
+    # The holes in walls between rooms stay open along the walkway.
+    box((w, top, 0.1), (mid, top / 2, BACK - 0.05), wallpaper, 0)
+    ceiling = paint("#d9cdb2", 0.9, 0.2)
+    for a, b in back_spans(level + 1, x0, x1):
+        box((b - a, 0.02, LANE - BACK), ((a + b) / 2, top - 0.01, (LANE + BACK) / 2), ceiling, 0)
+    box((w, 0.02, FRONT - LANE), (mid, top - 0.01, (FRONT + LANE) / 2), ceiling, 0)
+
+    if dado_print:
+        box((w, dado_h, 0.03), (mid, dado_h / 2, BACK + 0.015), dado_print, 0)
+    else:
+        n = max(3, round(w / 0.78))
+        pw = w / n
+        box((w, dado_h, 0.02), (mid, dado_h / 2, BACK + 0.01), dado, 0)
+        for i in range(n):
+            cx = x0 + pw * (i + 0.5)
+            box((pw - 0.16, dado_h - 0.34, 0.025), (cx, dado_h / 2 + 0.05, BACK + 0.03), dado, 0.012)
+            box((0.09, dado_h, 0.03), (x0 + pw * i, dado_h / 2, BACK + 0.028), dado, 0.006)
+    rail = dado if not dado_print else trim
+    box((w, 0.05, 0.07), (mid, dado_h + 0.02, BACK + 0.035), rail, 0.012)
+    box((w, 0.13, 0.05), (mid, 0.065, BACK + 0.045), rail, 0.012)
+    box((w, 0.07, 0.09), (mid, top - 0.045, BACK + 0.045), trim, 0.02)
+    box((w, 0.04, 0.05), (mid, top - 0.1, BACK + 0.025), trim, 0.012)
+
+    # Floor: planks running left to right, or a printed surface
+    if floor_print:
+        for a, b in back_spans(level, x0, x1):
+            box((b - a, SLAB, LANE - BACK), ((a + b) / 2, -SLAB / 2, (LANE + BACK) / 2), floor_print, 0)
+        box((w, SLAB, FRONT - LANE), (mid, -SLAB / 2, (FRONT + LANE) / 2), floor_print, 0)
+    else:
+        rows = 16
+        d = (FRONT - BACK) / rows
+        r = random.Random(x0)
+        for j in range(rows):
+            z = BACK + d * (j + 0.5)
+            spans = [(x0, x1)] if z > LANE else back_spans(level, x0, x1)
+            for a, b in spans:
+                x = a - r.random() * 1.2
+                while x < b:
+                    e = x + 1.3 + r.random() * 0.9
+                    lo, hi = max(a, x), min(b, e)
+                    if hi - lo > 0.05:
+                        box((hi - lo - 0.004, 0.05, d - 0.005), ((lo + hi) / 2, -0.025, z), wood(*floor_mat), 0.003, segs=1)
+                    x = e
+        for a, b in back_spans(level, x0, x1):
+            box((b - a, 0.04, LANE - BACK), ((a + b) / 2, -0.07, (LANE + BACK) / 2), paint("#2a1c12"), 0)
+        box((w, 0.04, FRONT - LANE), (mid, -0.07, (FRONT + LANE) / 2), paint("#2a1c12"), 0)
+    # Cut edge facing the viewer
+    box((w, SLAB + 0.02, 0.05), (mid, -SLAB / 2 - 0.005, FRONT + 0.02), wood("#5b3a22", "#352012"), 0.008)
+
+    # Dividing wall on the left side, seen edge-on
+    if x0 > 0:
+        side_wall(x0, wallpaper, dado, dado_h, trim)
+    pendant(mid, top)
+
+
+def back_spans(level, x0, x1):
+    spans, a = [], x0
+    for lv, h0, h1 in HOLES:
+        if lv == level and h0 >= x0 and h1 <= x1:
+            spans.append((a, h0))
+            a = h1
+    spans.append((a, x1))
+    return [s for s in spans if s[1] - s[0] > 0.02]
+
+
+def side_wall(x, wallpaper, dado, dado_h, trim):
+    top = H - SLAB
+    box((0.14, top, LANE - BACK), (x, top / 2, (LANE + BACK) / 2), wallpaper, 0.004)
+    box((0.17, dado_h, LANE - BACK), (x, dado_h / 2, (LANE + BACK) / 2), dado, 0.008)
+    box((0.14, top - 2.25, FRONT - LANE), (x, (top + 2.25) / 2, (FRONT + LANE) / 2), wallpaper, 0.004)
+    box((0.22, 2.25, 0.09), (x, 1.125, LANE + 0.03), trim, 0.015)
+    box((0.22, 0.1, FRONT - LANE), (x, 2.27, (FRONT + LANE) / 2), trim, 0.015)
+
+
+def pendant(x, top, z=-0.9):
+    lathe([(0.05, 0), (0.05, 0.025), (0.02, 0.04)], (x, top - 0.04, z), metal("#b98d45"), 16)
+    rod((x, top - 0.4, z), (x, top, z), 0.007, paint("#2a211a"))
+    lathe([(0.235, 0), (0.22, 0.05), (0.15, 0.13), (0.06, 0.18), (0.03, 0.2)], (x, top - 0.6, z), glow("#ffdca0", 1.5), 28, flute=0.03, flutes=14)
+    lamp((x, top - 0.72, z + 0.1), 62, "#ffc98c", 0.14)
+
+
+def picture(at, w, h, seed, frame=("#7a4a26", "#3f2310"), image=None):
+    x, y, _ = at
+    m = wood(*frame)
+    tilt = random.Random(seed).uniform(-0.03, 0.03)
+    z = BACK + 0.03
+    box((w, h, 0.03), (x, y, z), paint("#e6dcc4", 0.8), 0.004, (0, 0, tilt))
+    t = 0.05
+    for dx, dy, sx, sy in ((0, h / 2, w + t, t), (0, -h / 2, w + t, t), (-w / 2, 0, t, h), (w / 2, 0, t, h)):
+        c, s = math.cos(tilt), math.sin(tilt)
+        box((sx, sy, 0.05), (x + dx * c - dy * s, y + dx * s + dy * c, z + 0.01), m, 0.012, (0, 0, tilt))
+    im = image or landscape(int(w * 420), int(h * 420), seed)
+    panel(w * 0.8, h * 0.78, (x, y, z + 0.017), flat("pic%d" % seed, im, 0.6), (0, 0, tilt))
+
+
+BOOK = ["#7b2d26", "#2f4858", "#c08b3c", "#4e6e58", "#d8c7a1", "#54324a", "#a5552f", "#26353c"]
+
+
+def books(x0, x1, y, z, h):
+    r = random.Random(x0 * 7 + y * 13)
+    x = x0
+    while x < x1 - 0.02:
+        t = r.uniform(0.022, 0.05)
+        k = h * r.uniform(0.75, 1.05)
+        lean = -0.16 if x + t > x1 - 0.05 else 0
+        box((t, k, 0.19), (x + t / 2, y + k / 2, z), paint(r.choice(BOOK), 0.7), 0.005, (0, 0, lean))
+        box((t + 0.002, 0.012, 0.01), (x + t / 2, y + k * 0.8, z + 0.093), metal("#c9a34e"), 0)
+        x += t + 0.002
+
+
+def window(x, y, w, h):
+    im, d = canvas(256, 340, "#000")
+    for j in range(340):
+        t = j / 340
+        c = [int(a * (1 - t) + b * t) for a, b in zip((62, 92, 128), (232, 170, 120))]
+        d.line((0, j, 256, j), fill=tuple(c))
+    for px, pr in ((40, 70), (130, 50), (215, 80)):
+        d.ellipse((px - pr, 270 - pr * 0.4, px + pr, 270 + pr * 1.8), fill="#2f4438")
+    name = "view%.1f%.1f" % (x + origin[0], y + origin[1])
+    panel(w, h, (x, y, 0.035), flat(name, im.filter(ImageFilter.GaussianBlur(3)), 0.1, 0.8))
+    m = paint("#e6d9bd", 0.4, 0.25)
+    for dx, sx, sy, dy in ((-w / 2, 0.08, h + 0.1, 0), (w / 2, 0.08, h + 0.1, 0), (0, 0.04, h, 0), (0, w, 0.04, h * 0.18)):
+        box((sx, sy, 0.07), (x + dx, y + dy, 0.05), m, 0.012)
+    box((w + 0.1, 0.08, 0.08), (x, y + h / 2, 0.05), m, 0.012)
+    box((w + 0.24, 0.05, 0.18), (x, y - h / 2 - 0.02, 0.09), m, 0.015)
+
+
+def couch():
+    """A sagging corduroy couch, dented where Baz lives."""
+    cord = cord_mat()
+    dark = wood("#5a321b", "#2f190d", "y")
+    pillow((2.15, 0.34, 0.98), (0, 0.3, 0.0), cord, square=0.16, n=20)
+    # Back: two fat cushions
+    pillow((2.2, 0.86, 0.34), (0, 0.66, -0.42), cord, (-0.12, 0, 0), 0.2, 20)
+    for x in (-0.49, 0.49):
+        pillow((0.96, 0.52, 0.28), (x, 0.8, -0.22), cord, (-0.2, 0, 0.02 * x), 0.36, 20, 0.05)
+
+    def seat(cx, dent):
+        ob = pillow((0.98, 0.24, 0.82), (cx, 0.5, 0.1), cord, square=0.3, n=24, lump=0.03)
+        if dent:
+            for v in ob.data.vertices:
+                px, pz, py = v.co.x - origin[0] - cx, -v.co.y - origin[2] - 0.05, v.co.z
+                if py > 0.5:
+                    v.co.z -= 0.09 * math.exp(-(px * px + pz * pz) / 0.07)
+    seat(-0.49, False)
+    seat(0.49, False)
+    for s in (-1, 1):
+        pillow((0.3, 0.46, 0.98), (s * 1.14, 0.42, 0.0), cord, square=0.25, n=18)
+        pillow((0.36, 0.26, 1.04), (s * 1.15, 0.66, 0.0), cord, square=0.6, n=18)
+        for z in (-0.38, 0.4):
+            lathe([(0.025, 0), (0.045, 0.06), (0.04, 0.14)], (s * 1.05, 0, z), dark, 14)
+    # Crocheted throw over the left arm and a squashed cushion
+    knit = printed("throw", _throw(), (0.36, 0.36), 0.95, 0.15, 0.3)
+    def drape(u, v):
+        t = v * math.pi * 1.25 - 0.45
+        x = -1.15 - math.cos(t) * 0.2
+        y = 0.67 + math.sin(t) * 0.155 if 0 < t < math.pi else 0.67 - (abs(t if t < 0 else t - math.pi)) * 0.42
+        return (x + 0.01 * math.sin(u * 22), y + 0.012 * math.sin(u * 17 + v * 3), -0.32 + 0.66 * u + 0.02 * math.sin(v * 9))
+    ob = sheet(drape, 26, 22, knit, thick=0.02)
+    pillow((0.44, 0.42, 0.16), (0.76, 0.78, 0.02), printed("cushion", plaid("#b98a35", "#7d3b26", "#e4d3a6"), (0.3, 0.3), 0.9), (-0.35, 0, 0.3), 0.55, 16, 0.08, 0.3)
+
+
+def _throw():
+    im, d = canvas(256, 256, "#3d2f2a")
+    for i in range(2):
+        for j in range(2):
+            x, y = i * 128, j * 128
+            for k, c in ((6, ["#a8452f", "#d6b25e", "#4f7466", "#c8772f"][i * 2 + j]), (26, "#e2d3ae"), (44, ["#4f7466", "#a8452f", "#c8772f", "#d6b25e"][i * 2 + j])):
+                d.rounded_rectangle((x + k, y + k, x + 127 - k, y + 127 - k), 8, fill=c)
+    return im
+
+
+def cord_mat():
+    if "cord" in kit_mats():
+        return kit_mats()["cord"]
+    n = Nodes("cord")
+    c = n.ramp(n.noise(5, 5, shift=False), [(0.3, lin("#4d5a34")), (0.7, lin("#7d8a50"))])
+    wave = n.new("ShaderNodeTexWave", bands_direction="X")
+    wave.inputs["Scale"].default_value = 17
+    wave.inputs["Distortion"].default_value = 0.4
+    n.link(n.pos, wave.inputs["Vector"])
+    c = n.mix(c, n.ramp(wave.outputs["Fac"], [(0.1, (0.62, 0.6, 0.55, 1)), (0.6, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
+    n.bump(wave.outputs["Fac"], 0.5, 0.008)
+    n.bsdf.inputs["Sheen Weight"].default_value = 0.4
+    kit_mats()["cord"] = n.done(c, 0.95, spec=0.1)
+    return kit_mats()["cord"]
+
+
+def kit_mats():
+    import kit
+    return kit._mats
+
+
+def fill_light(level):
+    """Soft light from the open side, so nothing falls into murk."""
+    y = level * H
+    area((10, y + 2.3, 9), (10, y + 1.2, -2), 520, (22, 3), "#ffe9cf")
+
+
+def shoe(at, mat, rot=0.0, size=1.0):
+    k = size
+    pillow((0.11 * k, 0.09 * k, 0.28 * k), (at[0], at[1] + 0.05 * k, at[2]), mat, (0, rot, 0), 0.7, 12)
+    pillow((0.1 * k, 0.1 * k, 0.13 * k), (at[0] - 0.07 * k * math.sin(rot), at[1] + 0.09 * k, at[2] - 0.07 * k * math.cos(rot)), mat, (0, rot, 0), 0.8, 10)
+
+
+def towel(x, y, z, w, h, mat, waves=2):
+    sheet(lambda u, v: ((u - 0.5) * w, (v - 1) * h, 0.012 * math.sin(u * math.tau * waves) * (1 - v * 0.6)), 20, 10, mat, (x, y, z), thick=0.018)
+
+
+def drawers(w, h, d, at, mat, rows, knob, cols=1, legs=0.0):
+    x, y, z = at
+    box((w, h - legs, d), (x, y + legs + (h - legs) / 2, z), mat, 0.012)
+    rh = (h - legs - 0.05) / rows
+    cw = (w - 0.04) / cols
+    for r in range(rows):
+        for c in range(cols):
+            cx, cy = x - w / 2 + 0.02 + cw * (c + 0.5), y + legs + 0.025 + rh * (r + 0.5)
+            box((cw - 0.03, rh - 0.03, 0.025), (cx, cy, z + d / 2 + 0.008), mat, 0.01)
+            pillow((0.045, 0.045, 0.045), (cx, cy, z + d / 2 + 0.035), knob, square=1, n=8)
+
+
+def door(w, h, at, mat, knob, side=1, panels=2):
+    x, y, z = at
+    box((w, h, 0.045), (x, y + h / 2, z), mat, 0.01)
+    ph = h / panels
+    for i in range(panels):
+        box((w - 0.2, ph - 0.18, 0.02), (x, y + ph * (i + 0.5), z + 0.026), mat, 0.014)
+    pillow((0.055,) * 3, (x + side * (w / 2 - 0.08), y + h * 0.47, z + 0.055), knob, square=1, n=10)
