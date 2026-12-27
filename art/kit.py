@@ -6,7 +6,8 @@ Meshes carry world positions, so materials can use position as their mapping.
 import math
 import random
 
-import bpy
+import bpy  # first: it provides the next one
+import bmesh
 import numpy as np
 from mathutils import Euler, Vector
 from PIL import Image, ImageDraw, ImageFilter
@@ -40,11 +41,18 @@ def _rot(points, rot, pivot=(0, 0, 0)):
     return [tuple(e @ (Vector(p) - c) + c) for p in points]
 
 
-def mesh(points, faces, mat, at=(0, 0, 0), rot=(0, 0, 0), smooth=True, bevel=0.0, segs=2):
+def mesh(points, faces, mat, at=(0, 0, 0), rot=(0, 0, 0), smooth=True, bevel=0.0, segs=2, closed=True):
     pts = _rot(points, rot)
     pts = [(p[0] + at[0] + origin[0], p[1] + at[1] + origin[1], p[2] + at[2] + origin[2]) for p in pts]
     me = bpy.data.meshes.new("part")
     me.from_pydata([(x, -z, y) for x, y, z in pts], [], faces)
+    if closed:
+        # Solid shapes always face outwards, however their points were listed.
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(me)
+        bm.free()
     me.update()
     ob = bpy.data.objects.new("part", me)
     bpy.context.scene.collection.objects.link(ob)
@@ -142,7 +150,7 @@ def sheet(fn, nu, nv, mat, at=(0, 0, 0), rot=(0, 0, 0), thick=0.0):
     v = [fn(i / nu, j / nv) for j in range(nv + 1) for i in range(nu + 1)]
     w = nu + 1
     f = [(j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i) for j in range(nv) for i in range(nu)]
-    ob = mesh(v, f, mat, at, rot)
+    ob = mesh(v, f, mat, at, rot, closed=False)
     if thick:
         m = ob.modifiers.new("s", "SOLIDIFY")
         m.thickness = thick
@@ -354,7 +362,7 @@ def flat(name, image, rough=0.5, power=0.0):
 
 
 def panel(w, h, at, mat, rot=(0, 0, 0)):
-    ob = mesh([(-w / 2, -h / 2, 0), (w / 2, -h / 2, 0), (w / 2, h / 2, 0), (-w / 2, h / 2, 0)], [(0, 1, 2, 3)], mat, at, rot)
+    ob = mesh([(-w / 2, -h / 2, 0), (w / 2, -h / 2, 0), (w / 2, h / 2, 0), (-w / 2, h / 2, 0)], [(0, 1, 2, 3)], mat, at, rot, closed=False)
     uv = ob.data.uv_layers.new(name="pic")
     for loop, co in zip(uv.data, [(0, 0), (1, 0), (1, 1), (0, 1)]):
         loop.uv = co

@@ -26,6 +26,12 @@ static func fresh_mat(color: Color, glow := 0.0) -> StandardMaterial3D:
 	return m
 
 
+static func shiny(color: Color) -> StandardMaterial3D:
+	var m := fresh_mat(color)
+	m.roughness = 0.15
+	return m
+
+
 static func add(parent: Node3D, mesh: Mesh, at: Vector3, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh

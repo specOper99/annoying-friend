@@ -68,7 +68,7 @@ def build():
     box((21.2, 0.09, 0.22), (10, y + 0.16, C.FRONT + 0.12), trim, 0.02)
     pipe([(-0.6, y + 0.26, C.FRONT + 0.24), (20.6, y + 0.26, C.FRONT + 0.24)], 0.07, metal("#6b5a48", 0.5), 12)
     roof = printed("roof", tile_roof(), (1.5, 1.5), 0.8, 0.35, 0.8)
-    mesh([(-0.6, y + 0.2, C.FRONT + 0.25), (20.6, y + 0.2, C.FRONT + 0.25), (19.6, y + 2.3, -0.8), (0.4, y + 2.3, -0.8)], [(0, 1, 2, 3)], roof)
+    mesh([(-0.6, y + 0.2, C.FRONT + 0.25), (20.6, y + 0.2, C.FRONT + 0.25), (19.6, y + 2.3, -0.8), (0.4, y + 2.3, -0.8)], [(0, 1, 2, 3)], roof, closed=False)
     pipe([(0.35, y + 2.32, -0.8), (19.65, y + 2.32, -0.8)], 0.11, paint("#6b3a2a"), 12)
     box((0.9, 1.7, 0.7), (14.4, y + 2.1, -0.4), brick, 0)
     box((1.05, 0.12, 0.85), (14.4, y + 2.95, -0.4), trim, 0.02)
@@ -88,7 +88,7 @@ def build():
     c = n.mix(n.ramp(n.noise(0.9, 4, shift=False), [(0.3, lin("#4c6331")), (0.7, lin("#6f8240"))]), n.ramp(fine, [(0.3, (0.5, 0.5, 0.45, 1)), (0.7, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
     n.bump(fine, 0.6, 0.02)
     grass = n.done(c, 0.95)
-    sheet(lambda u, v: (-14 + 48 * u, -0.24 + 0.05 * math.sin(u * 60) * math.sin(v * 17), 7 - 17 * v), 60, 24, grass)
+    sheet(lambda u, v: (-14 + 48 * u, -0.24 + 0.05 * math.sin(u * 60) * math.sin(v * 17), 13 - 23 * v), 60, 30, grass)
     slab = paint("#a8997f", 0.9, 0.4)
     r = random.Random(8)
     for i in range(17):
@@ -110,7 +110,7 @@ def build():
 
 def backdrop(path):
     """Dusk sky with the neighbouring street, painted straight to a file."""
-    w, h = 2048, 768
+    w, h = 4096, 1536
     img = np.zeros((h, w, 3))
     stops = [(0, (58, 80, 122)), (0.35, (112, 124, 152)), (0.6, (222, 164, 128)), (0.75, (246, 200, 142)), (1, (246, 208, 150))]
     ys = np.linspace(0, 1, h)
@@ -119,12 +119,12 @@ def backdrop(path):
     from scipy.ndimage import gaussian_filter, zoom
     g = np.random.default_rng(4)
     cloud = sum(zoom(g.normal(size=(6 * 2 ** k, 8 * 2 ** k)), (h / (6 * 2 ** k), w / (8 * 2 ** k)), order=3) / 1.7 ** k for k in range(5))
-    a = np.clip((gaussian_filter(cloud, 3) - 0.35) * 0.55, 0, 0.55)[..., None] * np.clip(1.3 - ys * 1.5, 0, 1)[:, None, None]
+    a = np.clip((gaussian_filter(cloud, 5) - 0.35) * 0.55, 0, 0.55)[..., None] * np.clip(1.3 - ys * 1.5, 0, 1)[:, None, None]
     img = img * (1 - a) + np.array((250, 206, 170)) * a
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
     d = ImageDraw.Draw(im)
     r = random.Random(6)
-    for depth, col, base, size in ((0, "#8a8794", 560, 1.0), (1, "#5f6671", 610, 1.35)):
+    for depth, col, base, size in ((0, "#8a8794", 1120, 1.0), (1, "#5f6671", 1220, 1.35)):
         x = -40
         while x < w:
             ww, hh = int(r.uniform(90, 150) * size), int(r.uniform(70, 110) * size)
@@ -135,12 +135,12 @@ def backdrop(path):
                     wx, wy = x + 14 + k * ww / 3.4, base - hh + 18 + 30 * r.randint(0, 1)
                     d.rectangle((wx, wy, wx + 12 * size, wy + 16 * size), fill="#ffd58c")
             x += ww + int(r.uniform(20, 130))
-        for _ in range(14):
+        for _ in range(26):
             tx, tr = r.uniform(0, w), r.uniform(34, 62) * size
             for _ in range(9):
                 ox, oy, q = r.gauss(0, tr * 0.5), r.gauss(0, tr * 0.4), tr * r.uniform(0.4, 0.7)
                 d.ellipse((tx + ox - q, base - tr * 0.6 + oy - q, tx + ox + q, base - tr * 0.6 + oy + q), fill="#6b7672" if depth == 0 else "#435246")
-        im = im.filter(ImageFilter.GaussianBlur(2.2 - depth))
+        im = im.filter(ImageFilter.GaussianBlur(1.6 - depth))
         d = ImageDraw.Draw(im)
-    d.rectangle((0, 655, w, h), fill="#4d6136")
+    d.rectangle((0, 1290, w, h), fill="#4d6136")
     im.save(path, quality=90)

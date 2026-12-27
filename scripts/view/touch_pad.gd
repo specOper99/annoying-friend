@@ -9,7 +9,7 @@ var active := false
 
 
 func _ready() -> void:
-	set_anchors_preset(PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
@@ -72,6 +72,6 @@ func _draw() -> void:
 	for id: String in buttons:
 		var b: Vector3 = buttons[id]
 		var lit := down(id) or (id == "sneak" and sneak_on)
-		draw_circle(Vector2(b.x, b.y), b.z, Color(1, 0.8, 0.3, 0.75) if lit else Color(0.13, 0.1, 0.22, 0.55))
-		draw_arc(Vector2(b.x, b.y), b.z, 0, TAU, 40, Color(1, 1, 1, 0.7), 3.0, true)
+		draw_circle(Vector2(b.x, b.y), b.z, Color(1, 0.8, 0.3, 0.75) if lit else Color(0.2, 0.12, 0.07, 0.6))
+		draw_arc(Vector2(b.x, b.y), b.z, 0, TAU, 40, Color(0.85, 0.65, 0.35, 0.9), 3.0, true)
 		draw_string(font, Vector2(b.x - b.z, b.y + 7), names[id], HORIZONTAL_ALIGNMENT_CENTER, b.z * 2, 22, Color.WHITE)

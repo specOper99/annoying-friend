@@ -74,11 +74,11 @@
     { "item": "soap",       "spot": "doormat",     "name": "Unwelcome mat",       "category": "slip",   "trigger": "walk", "points": 25, "react": "slip",  "time": 3.0, "line": "The PIZZA!" }
   ],
   "routine": [
-    { "spot": "couch",  "label": "couch time",       "pose": "sit",    "time": 9,  "facing": -1, "z": -1.15, "line": "Just five more episodes." },
-    { "spot": "fridge", "label": "your leftovers",   "pose": "eat",    "time": 6,  "facing": -1, "z": -0.5, "line": "You weren't saving this, right?" },
-    { "spot": "phone",  "label": "calling Mum",      "pose": "phone",  "time": 7,  "facing": -1, "z": -1.0, "line": "No Mum, they LOVE having me." },
-    { "spot": "sink",   "label": "brushing teeth",   "pose": "brush",  "time": 5,  "facing": -1, "z": -1.0, "line": "Is this your toothbrush? Oh well." },
-    { "spot": "shower", "label": "a 'quick' shower", "pose": "shower", "time": 9,  "facing": -1, "z": -1.7, "blind": true, "deaf": true, "line": "Who needs hot water after me?" },
-    { "spot": "bed",    "label": "a nap in YOUR bed","pose": "sleep",  "time": 10, "facing": 1,  "z": -1.3, "blind": true, "line": "Zzz... my house now... zzz" }
+    { "spot": "couch",  "label": "couch time",       "pose": "sit",    "time": 9,  "facing": -1, "z": -1.25, "line": "Just five more episodes." },
+    { "spot": "fridge", "label": "your leftovers",   "pose": "eat",    "time": 6,  "facing": -1, "z": -0.95, "line": "You weren't saving this, right?" },
+    { "spot": "phone",  "label": "calling Mum",      "pose": "phone",  "time": 7,  "facing": -1, "z": -1.5, "line": "No Mum, they LOVE having me." },
+    { "spot": "sink",   "label": "brushing teeth",   "pose": "brush",  "time": 5,  "facing": -1, "z": -1.45, "line": "Is this your toothbrush? Oh well." },
+    { "spot": "shower", "label": "a 'quick' shower", "pose": "shower", "time": 9,  "facing": -1, "z": -1.75, "blind": true, "deaf": true, "line": "Who needs hot water after me?" },
+    { "spot": "bed",    "label": "a nap in YOUR bed","pose": "sleep",  "time": 10, "facing": 1,  "z": -1.6, "blind": true, "line": "Zzz... my house now... zzz" }
   ]
 }

@@ -1,285 +1,503 @@
 class_name CharacterView
 extends Node3D
-## A chunky puppet posed in code. Call show_pose() every frame with the name
-## of the pose; limbs ease towards it.
+## A sculpted figure (made by art/people.py) posed in code. Call show_pose()
+## every frame with the name of the pose; joints ease towards it.
+
+const ART := "res://assets/people/"
+## Slightly larger than life, so they read well from across the house.
+const SIZE := 1.14
+const SKIN_PARTS := ["skin", "lids", "shut"]
 
 var body: Node3D
-var head: Node3D
-var arm_l: Node3D
-var arm_r: Node3D
-var leg_l: Node3D
-var leg_r: Node3D
+var skeleton: Skeleton3D
+var parts: Dictionary = {}
 var skin: StandardMaterial3D
-var skin_color: Color
+var outfit: StandardMaterial3D
+var held: Dictionary = {}
+var blob: MeshInstance3D
 var tint := Color.WHITE
 var tint_left := 0.0
+var tint_all := false
 var clock := 0.0
 var pose_time := 0.0
 var pose := ""
 var is_baz := false
-var hand_prop: MeshInstance3D
+var blink := 2.0
+## Lengths of thigh and shin, to keep the feet on the ground.
+var thigh := 0.0
+var shin := 0.0
+## The current angles, eased towards each pose: joint name -> Vector3.
+var angles: Dictionary = {}
+var talking := 0.0
 
 
 func setup(baz: bool) -> void:
 	is_baz = baz
-	skin_color = Color("f2b591") if baz else Color("c68863")
-	skin = Mk.fresh_mat(skin_color)
+	clock = 0.0 if baz else 1.7
+	var who := "baz" if baz else "player"
+	scale = Vector3.ONE * SIZE
 	body = Mk.pivot(self, Vector3.ZERO)
-	var robe := Color("e9a820") if baz else Color("17a398")
-	var trousers := Color("7d5ba6") if baz else Color("33415c")
-	var wide := 0.36 if baz else 0.25
-	var hip := 0.68 if baz else 0.6
-	var chest := hip + (0.4 if baz else 0.33)
-
-	var torso := Mk.pill(body, wide, wide * 2 + 0.3, Vector3(0, chest, 0), robe)
-	torso.scale.z = 0.9
+	var model: Node3D = load(ART + who + ".glb").instantiate()
+	body.add_child(model)
+	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	skin = _painted(load(ART + who + ".webp"))
+	outfit = _painted(load(ART + who + ".webp"))
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		parts[str(part.name)] = part
+		part.material_override = skin if str(part.name) in SKIN_PARTS else outfit
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.extra_cull_margin = 1.0
+	for i in skeleton.get_bone_count():
+		angles[skeleton.get_bone_name(i)] = Vector3.ZERO
+	thigh = -skeleton.get_bone_rest(skeleton.find_bone("shin.L")).origin.y
+	shin = -skeleton.get_bone_rest(skeleton.find_bone("foot.L")).origin.y
+	_build_blob(0.42 if baz else 0.34)
 	if baz:
-		# Open bathrobe over a vest, tied under the belly.
-		Mk.ball(body, 0.31, Vector3(0, chest - 0.05, 0.11), Props.WHITE)
-		Mk.tube(body, 0.37, 0.38, 0.08, Vector3(0, chest - 0.2, 0), Color("b97f10")).scale.z = 0.95
-		Mk.tube(body, 0.36, 0.42, 0.35, Vector3(0, hip - 0.02, -0.02), robe).scale.z = 0.85
-	else:
-		Mk.box(body, Vector3(0.26, 0.14, 0.05), Vector3(0, chest - 0.12, 0.21), Color("118a80"))
-		Mk.pill(body, 0.15, 0.36, Vector3(0, chest + 0.27, -0.1), Color("118a80")).rotation.z = PI / 2
-
-	head = Mk.pivot(body, Vector3(0, chest + (0.6 if baz else 0.5), 0.02))
-	var r := 0.27 if baz else 0.24
-	Mk.add(head, _sphere(r), Vector3.ZERO, skin)
-	Mk.add(head, _sphere(r * 0.27), Vector3(0, -0.02, r), skin)
-	for side: float in [-1.0, 1.0]:
-		Mk.ball(head, r * 0.27, Vector3(side * r * 0.36, r * 0.22, r * 0.8), Color.WHITE)
-		Mk.ball(head, r * 0.13, Vector3(side * r * 0.36, r * 0.22, r * 1.02), Props.INK)
-		Mk.add(head, _sphere(r * 0.2), Vector3(side * r, 0, 0), skin)
-	if baz:
-		var hair := Color("7a3b1d")
-		Mk.ball(head, 0.27, Vector3(0, 0.07, -0.05), hair)
-		Mk.ball(head, 0.13, Vector3(0, 0.36, -0.06), hair)
-		for side: float in [-1.0, 1.0]:
-			var tache := Mk.pill(head, 0.05, 0.2, Vector3(side * 0.08, -0.1, 0.26), hair)
-			tache.rotation.z = side * 1.2
-			Mk.box(head, Vector3(0.11, 0.03, 0.04), Vector3(side * 0.1, 0.16, 0.24), hair)
-	else:
-		Mk.ball(head, 0.255, Vector3(0, 0.05, -0.03), Color("ff6b35"))
-		Mk.tube(head, 0.255, 0.26, 0.09, Vector3(0, 0.1, 0.0), Color("ffa07a")).rotation.x = -0.15
-		Mk.ball(head, 0.08, Vector3(0, 0.32, -0.05), Props.WHITE)
-
-	var arm := 0.5 if baz else 0.42
-	arm_l = _limb(Vector3(-wide - 0.03, chest + 0.2, 0), arm, 0.09 if baz else 0.075, robe, true)
-	arm_r = _limb(Vector3(wide + 0.03, chest + 0.2, 0), arm, 0.09 if baz else 0.075, robe, true)
-	leg_l = _limb(Vector3(-wide * 0.45, hip, 0), hip - 0.05, 0.11 if baz else 0.09, trousers, false)
-	leg_r = _limb(Vector3(wide * 0.45, hip, 0), hip - 0.05, 0.11 if baz else 0.09, trousers, false)
-	hand_prop = Mk.box(arm_r, Vector3(0.1, 0.24, 0.08), Vector3(0, -arm, 0.08), Color("c1121f"))
-	hand_prop.visible = false
+		_build_held()
 
 
-func _sphere(radius: float) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2
-	mesh.radial_segments = 20
-	mesh.rings = 10
-	return mesh
+func _painted(texture: Texture2D) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = texture
+	m.roughness = 0.75
+	m.metallic_specular = 0.3
+	m.rim_enabled = true
+	m.rim = 0.6
+	m.rim_tint = 0.6
+	m.emission_enabled = true
+	m.emission = Color.BLACK
+	return m
 
 
-func _limb(at: Vector3, length: float, thick: float, color: Color, is_arm: bool) -> Node3D:
-	var joint := Mk.pivot(body, at)
-	Mk.pill(joint, thick, length, Vector3(0, -length / 2, 0), color)
-	if is_arm:
-		Mk.add(joint, _sphere(thick * 1.15), Vector3(0, -length, 0), skin)
-	else:
-		var shoe := Mk.pill(joint, thick * 0.95, thick * 3.2, Vector3(0, -length, thick * 0.6), Color("ef476f") if is_baz else Props.WHITE)
-		shoe.rotation.x = PI / 2
-	return joint
+## A soft patch of shade under the feet.
+func _build_blob(radius: float) -> void:
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.05, 0.02, 0.0, 0.6))
+	fade.set_color(1, Color(0.05, 0.02, 0.0, 0.0))
+	var spot := GradientTexture2D.new()
+	spot.gradient = fade
+	spot.fill = GradientTexture2D.FILL_RADIAL
+	spot.fill_from = Vector2(0.5, 0.5)
+	spot.fill_to = Vector2(1.0, 0.5)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = spot
+	var quad := QuadMesh.new()
+	quad.size = Vector2(radius * 2.6, radius * 2.0)
+	quad.orientation = PlaneMesh.FACE_Y
+	blob = Mk.add(self, quad, Vector3(0, 0.012, 0), m)
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func stain(color: Color, seconds: float) -> void:
+## Things Baz holds in his right hand, by pose.
+func _build_held() -> void:
+	var hand := BoneAttachment3D.new()
+	skeleton.add_child(hand)
+	hand.bone_name = "fore.R"
+	var red := Color("8e2a1e")
+	var phone := Mk.pivot(hand, Vector3(-0.03, -0.36, 0.05))
+	Mk.pill(phone, 0.017, 0.22, Vector3.ZERO, red)
+	for end: float in [-1.0, 1.0]:
+		Mk.tube(phone, 0.034, 0.026, 0.035, Vector3(0.022, end * 0.1, 0), red).rotation.z = PI / 2
+	var brush := Mk.pivot(hand, Vector3(-0.03, -0.38, 0.06))
+	brush.rotation.x = PI / 2 - 0.3
+	Mk.pill(brush, 0.008, 0.2, Vector3(0, 0.03, 0), Color("3f7f8c"))
+	Mk.box(brush, Vector3(0.014, 0.035, 0.022), Vector3(0, 0.12, 0.014), Color("efe6d2"))
+	var snack := Mk.pivot(hand, Vector3(-0.03, -0.4, 0.07))
+	for layer: Array in [[-0.03, "c98f4e", 0.024], [-0.008, "7da047", 0.012], [0.004, "b5422f", 0.012], [0.027, "c98f4e", 0.026]]:
+		Mk.box(snack, Vector3(0.12, layer[2], 0.12), Vector3(0, layer[0], 0), Color(layer[1]))
+	held = {"phone": phone, "stuck_phone": phone, "brush": brush, "eat": snack}
+	for thing: Node3D in held.values():
+		thing.visible = false
+
+
+## Tints the skin, or everything when `all` is set, for a while.
+func stain(color: Color, seconds: float, all := false) -> void:
 	tint = color
 	tint_left = seconds
+	tint_all = all
+
+
+func _show_tint(delta: float) -> void:
+	tint_left = maxf(0.0, tint_left - delta)
+	var k := minf(1.0, delta * 8.0)
+	var on := tint_left > 0.0
+	var mix := tint.lerp(Color.WHITE, 0.25)
+	skin.albedo_color = skin.albedo_color.lerp(mix if on else Color.WHITE, k)
+	skin.emission = skin.emission.lerp(tint * 0.3 if on else Color.BLACK, k)
+	outfit.emission = outfit.emission.lerp(tint * 0.45 if on and tint_all else Color.BLACK, k)
 
 
 func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	clock += delta
 	pose_time += delta
+	talking = maxf(0.0, talking - delta)
 	if new_pose != pose:
 		pose = new_pose
 		pose_time = 0.0
-	tint_left = maxf(0.0, tint_left - delta)
-	skin.albedo_color = skin.albedo_color.lerp(tint if tint_left > 0.0 else skin_color, minf(1.0, delta * 8.0))
+		for key: String in held:
+			held[key].visible = false
+		if held.has(pose):
+			held[pose].visible = true
+	_show_tint(delta)
 
-	# Limb targets are (pitch, roll); a negative pitch swings a limb forwards.
-	var al := Vector2(0, -0.15)
-	var ar := Vector2(0, 0.15)
+	# Arms: (swing, spread); a negative swing or leg angle goes forwards.
+	# Elbows and knees: how far they bend, 0 is straight.
+	var al := Vector2(-0.05, 0.06)
+	var ar := Vector2(-0.05, 0.06)
+	var el := 0.25
+	var er := 0.25
 	var ll := 0.0
 	var lr := 0.0
-	var lean := 0.0
+	var kl := 0.04
+	var kr := 0.04
+	var inward := 0.0 # right forearm, across the body
+	var lean := 0.0 # whole body
+	var bend := 0.08 + sin(clock * 2.0) * 0.012 # at the waist
 	var roll := 0.0
-	var lift := sin(clock * 2.2) * 0.012
+	var sway := 0.0 # chest, sideways
+	var nod := 0.0
+	var tilt := 0.0
+	var look := sin(clock * 0.7) * 0.12
+	var lift := 0.0
 	var shift := 0.0
 	var turn := 0.95
-	var look := 0.0
 	var squash := Vector3.ONE
 	var snap := 14.0
+	var grounded := true
+	var face := "calm"
+	var brow := 0.0
 	var stride := sin(clock * 9.0)
 	var shake := sin(clock * 38.0)
 	match pose:
 		"walk":
-			ll = stride * 0.6
-			lr = -stride * 0.6
-			al.x = -stride * 0.5
-			ar.x = stride * 0.5
-			lift = absf(cos(clock * 9.0)) * 0.05
-			roll = stride * 0.05 if is_baz else 0.0
+			ll = -stride * 0.5
+			lr = stride * 0.5
+			kl = 0.12 + 0.75 * maxf(0.0, cos(clock * 9.0))
+			kr = 0.12 + 0.75 * maxf(0.0, -cos(clock * 9.0))
+			al.x = stride * 0.45
+			ar.x = -stride * 0.45
+			el = 0.35
+			er = 0.35
+			bend = 0.1
+			if is_baz:
+				# A proud waddle, belly first.
+				bend = -0.08
+				roll = stride * 0.045
+				sway = -stride * 0.07
+				al.y = 0.22
+				ar.y = 0.22
 		"run":
-			stride = sin(clock * 15.0)
-			ll = stride
-			lr = -stride
-			lean = 0.3
-			al.x = -2.4 + stride * 0.4
-			ar.x = -2.4 - stride * 0.4
-			lift = absf(cos(clock * 15.0)) * 0.1
+			var w := clock * 15.0
+			ll = -sin(w) * 0.85
+			lr = sin(w) * 0.85
+			kl = 0.2 + 1.3 * maxf(0.0, cos(w))
+			kr = 0.2 + 1.3 * maxf(0.0, -cos(w))
+			bend = 0.3
+			lift = absf(cos(w)) * 0.07
+			al = Vector2(-2.1 + sin(w) * 0.35, 0.35)
+			ar = Vector2(-2.1 - sin(w) * 0.35, 0.35)
+			el = 0.7
+			er = 0.7
 			snap = 25.0
+			face = "shout"
+			brow = -1.0
 		"sneak":
-			stride = sin(clock * 6.0)
-			ll = stride * 0.5 - 0.4
-			lr = -stride * 0.5 - 0.4
-			lean = 0.45
-			al = Vector2(-1.5 + stride * 0.2, -0.2)
-			ar = Vector2(-1.5 - stride * 0.2, 0.2)
-			lift = -0.08
+			var w := clock * 6.0
+			ll = -0.65 - sin(w) * 0.45
+			lr = -0.65 + sin(w) * 0.45
+			kl = 0.95 + 0.4 * maxf(0.0, cos(w))
+			kr = 0.95 + 0.4 * maxf(0.0, -cos(w))
+			bend = 0.55
+			nod = -0.4
+			al = Vector2(-1.0 + sin(w) * 0.15, 0.2)
+			ar = Vector2(-1.0 - sin(w) * 0.15, 0.2)
+			el = 1.7
+			er = 1.7
 		"crouch":
-			ll = -0.4
-			lr = -0.4
-			lean = 0.4
-			al.x = -1.2
-			ar.x = -1.2
-			lift = -0.08
+			ll = -0.85
+			lr = -0.65
+			kl = 1.35
+			kr = 1.25
+			bend = 0.5
+			nod = -0.4
+			al = Vector2(-0.7, 0.2)
+			ar = Vector2(-0.7, 0.2)
+			el = 1.6
+			er = 1.6
+			look = sin(clock * 1.7) * 0.5
 		"climb":
-			al.x = -2.6 + stride * 0.4
-			ar.x = -2.6 - stride * 0.4
-			ll = -0.5 + stride * 0.4
-			lr = -0.5 - stride * 0.4
-			turn = PI / 2 if facing > 0 else PI / 2
+			al = Vector2(-2.5 + stride * 0.35, 0.05)
+			ar = Vector2(-2.5 - stride * 0.35, 0.05)
+			el = 0.6 + stride * 0.4
+			er = 0.6 - stride * 0.4
+			ll = -0.75 + stride * 0.45
+			lr = -0.75 - stride * 0.45
+			kl = 1.1 - stride * 0.5
+			kr = 1.1 + stride * 0.5
+			grounded = false
 		"work":
-			al.x = -1.4 + sin(clock * 16.0) * 0.25
-			ar.x = -1.4 - sin(clock * 16.0) * 0.25
-			lean = 0.2
-			turn = 2.6
+			al = Vector2(-1.0 + sin(clock * 16.0) * 0.15, 0.1)
+			ar = Vector2(-1.0 - sin(clock * 16.0) * 0.15, 0.1)
+			el = 0.9
+			er = 0.9
+			bend = 0.3
+			kl = 0.3
+			kr = 0.3
+			ll = -0.2
+			lr = -0.2
+			turn = 2.5
 		"sit":
-			ll = -1.5
-			lr = -1.5
-			lift = -0.06
+			grounded = false
+			lift = -0.13
 			lean = -0.12
-			al.x = -0.5
-			ar.x = -0.9 + (sin(clock * 3.0) * 0.5 if fmod(clock, 5.0) < 2.0 else 0.0)
-			turn = 0.25
+			bend = -0.05
+			ll = -1.3
+			lr = -1.38
+			kl = 1.05
+			kr = 1.2
+			al = Vector2(-0.35, 0.5)
+			el = 0.7
+			ar = Vector2(-0.55, 0.12)
+			er = 1.1
+			if fmod(clock, 5.0) < 2.2:
+				# A satisfied belly scratch.
+				er = 1.25 + sin(clock * 11.0) * 0.12
+				inward = 0.7
+			nod = 0.12
+			turn = 0.45
 		"eat":
-			ar.x = -1.9 + sin(clock * 7.0) * 0.5
-			al.x = -1.2
-			look = sin(clock * 7.0) * 0.08
+			ar = Vector2(-0.85, 0.1)
+			inward = 0.75
+			er = 1.7 + sin(clock * 7.0) * 0.22
+			al = Vector2(-0.6, 0.15)
+			el = 1.5
+			nod = 0.1 + sin(clock * 7.0) * 0.08
+			turn = 0.6
+			face = "shout" if sin(clock * 7.0) > 0.0 else "calm"
 		"phone":
-			ar = Vector2(-2.7, 0.35)
-			al.x = -0.6 + sin(clock * 4.0) * 0.4
-			look = 0.15
+			ar = Vector2(-0.75, 0.6)
+			er = 2.45
+			al = Vector2(-0.4 + sin(clock * 4.0) * 0.25, 0.25)
+			el = 1.2 + sin(clock * 5.0) * 0.35
+			tilt = -0.15
+			nod = sin(clock * 3.0) * 0.07
+			turn = 0.55
+			talking = 0.1
 		"brush":
-			ar.x = -2.2 + sin(clock * 20.0) * 0.12
-			turn = 0.7
+			ar = Vector2(-0.95, 0.3)
+			inward = 0.85
+			er = 1.7 + sin(clock * 20.0) * 0.1
+			al = Vector2(-0.3, 0.3)
+			el = 1.3
+			nod = 0.05
+			tilt = sin(clock * 20.0) * 0.03
+			turn = 0.65
 		"shower":
-			al = Vector2(-2.7 + sin(clock * 9.0) * 0.3, 0.2)
-			ar = Vector2(-2.7 - sin(clock * 9.0) * 0.3, -0.2)
-			roll = sin(clock * 4.0) * 0.08
+			grounded = false
+			lift = 0.14
+			al = Vector2(-2.1 + sin(clock * 9.0) * 0.2, 0.55)
+			ar = Vector2(-2.1 - sin(clock * 9.0) * 0.2, 0.55)
+			el = 1.7
+			er = 1.7
+			sway = sin(clock * 4.0) * 0.1
+			nod = -0.15
 			turn = 0.4
+			face = "shut"
 		"sleep":
+			grounded = false
 			lean = -PI / 2
-			lift = 0.86 + sin(clock * 1.8) * 0.03
-			shift = 0.85
+			lift = 0.84 + sin(clock * 1.8) * 0.012
+			shift = 0.88
 			turn = PI / 2
+			bend = 0.0
+			al = Vector2(-0.35, 0.15)
+			ar = Vector2(-0.35, 0.15)
+			el = 1.35
+			er = 1.35
+			look = 0.35
+			face = "shut"
 		"look":
-			look = sin(clock * 3.0) * 0.6
+			look = sin(clock * 3.0) * 0.8
+			bend = 0.18
+			brow = 0.6
+			ar = Vector2(-0.7, 0.3)
+			er = 2.2
 		"notice":
-			al = Vector2(-2.6, -0.6)
-			ar = Vector2(-2.6, 0.6)
+			al = Vector2(-1.7, 0.9)
+			ar = Vector2(-1.7, 0.9)
+			el = 1.1
+			er = 1.1
 			lift = maxf(0.0, sin(pose_time * 12.0)) * 0.2 * maxf(0.0, 1.0 - pose_time * 2.0)
 			snap = 25.0
+			look = 0.0
+			face = "wide"
+			brow = 1.0
 		"check":
-			lean = 0.6
-			ar.x = -1.6
-			al.x = 0.6
+			bend = 0.75
+			nod = -0.25
+			ll = -0.3
+			lr = -0.3
+			kl = 0.5
+			kr = 0.5
+			ar = Vector2(-1.3, 0.1)
+			er = 0.5
+			al = Vector2(0.3, 0.3)
+			el = 1.4
 			look = sin(clock * 5.0) * 0.3
+			brow = 0.7
 		"gloat":
-			al = Vector2(0.3, -0.9)
-			ar = Vector2(0.3, 0.9)
-			lift = absf(sin(clock * 9.0)) * 0.05
-			turn = 0.3
+			al = Vector2(0.35, 0.75)
+			ar = Vector2(0.35, 0.75)
+			el = 1.75
+			er = 1.75
+			bend = -0.2
+			lift = absf(sin(clock * 9.0)) * 0.03
+			nod = -0.12 + sin(clock * 9.0) * 0.06
+			turn = 0.35
+			talking = 0.1
 		"cheer":
-			al = Vector2(-2.9, -0.4)
-			ar = Vector2(-2.9, 0.4)
-			lift = absf(sin(clock * 8.0)) * 0.25
+			al = Vector2(-2.7, 0.35)
+			ar = Vector2(-2.7, 0.35)
+			lift = absf(sin(clock * 8.0)) * 0.22
+			kl = 0.5 * absf(cos(clock * 8.0))
+			kr = kl
 			turn = 0.2
+			face = "shout"
+			brow = 1.0
 		"burn":
-			al = Vector2(-2.2 + shake * 0.5, -0.5)
-			ar = Vector2(-2.2 - shake * 0.5, 0.5)
+			al = Vector2(-1.5 + shake * 0.3, 0.7)
+			ar = Vector2(-1.5 - shake * 0.3, 0.7)
+			el = 1.7 + shake * 0.3
+			er = 1.7 - shake * 0.3
 			ll = sin(clock * 20.0) * 0.6
 			lr = -ll
-			lift = absf(sin(clock * 11.0)) * 0.3
-			turn = 0.95 * signf(sin(clock * 5.0))
+			kl = 0.7
+			kr = 0.7
+			nod = -0.35
+			lift = absf(sin(clock * 11.0)) * 0.22
+			turn = 0.75 * signf(sin(clock * 5.0))
 			snap = 30.0
-		"stuck", "stuck_sit":
+			face = "scream"
+			brow = 1.0
+		"stuck":
 			var pull := absf(sin(clock * 3.5))
-			lean = 0.2 + pull * 0.5
-			al = Vector2(-1.2 - pull, -0.5)
-			ar = Vector2(-1.2 - pull, 0.5)
-			roll = shake * 0.03
+			bend = 0.2 + pull * 0.4
+			al = Vector2(-0.9 - pull * 0.6, 0.4)
+			ar = Vector2(-0.9 - pull * 0.6, 0.4)
+			el = 0.8
+			er = 0.8
 			turn = 0.4
-			squash = Vector3(1.0 - pull * 0.1, 1.0 + pull * 0.16, 1.0)
-			if pose == "stuck_sit":
-				ll = -1.5
-				lr = -1.5
-				lift = -0.06
+			face = "scream"
+			brow = -1.0
+		"stuck_sit":
+			var pull := absf(sin(clock * 3.5))
+			grounded = false
+			lift = -0.13 + pull * 0.07
+			ll = -1.3 + pull * 0.25
+			lr = -1.3 + pull * 0.25
+			kl = 1.15
+			kr = 1.15
+			lean = pull * 0.2
+			bend = 0.1 + pull * 0.45
+			al = Vector2(0.15, 0.3)
+			ar = Vector2(0.15, 0.3)
+			el = 0.35
+			er = 0.35
+			roll = shake * 0.02
+			nod = -0.3 * pull
+			turn = 0.4
+			squash = Vector3(1.0 - pull * 0.05, 1.0 + pull * 0.09, 1.0)
+			face = "scream" if pull > 0.4 else "wide"
+			brow = -1.0
 		"stuck_phone":
-			ar = Vector2(-2.7, 0.35)
-			al = Vector2(-2.6 + shake * 0.1, 0.5)
-			roll = sin(clock * 9.0) * 0.25
-			turn = 0.3
+			ar = Vector2(-0.75 + shake * 0.06, 0.6)
+			er = 2.45
+			al = Vector2(-1.3, 0.3)
+			el = 2.1 + shake * 0.1
+			sway = sin(clock * 9.0) * 0.2
+			tilt = sin(clock * 9.0) * 0.3
+			turn = 0.35
+			face = "scream"
+			brow = 1.0
 		"splat":
-			al = Vector2(-1.6, -1.2)
-			ar = Vector2(-1.6, 1.2)
-			squash = Vector3(1.2, 1.05, 0.4)
-			roll = sin(clock * 10.0) * 0.08
-			turn = PI / 2 - 0.3
+			al = Vector2(-1.5, 1.2)
+			ar = Vector2(-1.5, 1.2)
+			el = 1.2
+			er = 1.2
+			squash = Vector3(1.18, 1.03, 0.5)
+			roll = sin(clock * 10.0) * 0.06
+			look = 0.5
+			turn = PI / 2 - 0.35
 			snap = 30.0
+			face = "wide"
+			brow = 1.0
 		"blue", "puff":
-			al = Vector2(-2.7 + shake * 0.06, 0.3)
-			ar = Vector2(-2.7 + shake * 0.06, -0.3)
-			lift = maxf(0.0, sin(pose_time * 9.0)) * 0.25 * maxf(0.0, 1.0 - pose_time)
-			look = sin(clock * 6.0) * 0.4
-			turn = 0.15
+			al = Vector2(-1.0 + shake * 0.03, 0.55)
+			ar = Vector2(-1.0 - shake * 0.03, 0.55)
+			el = 1.5
+			er = 1.5
+			nod = 0.3 if fmod(clock, 1.6) < 0.8 else -0.1
+			look = sin(clock * 4.0) * 0.45
+			lift = maxf(0.0, sin(pose_time * 9.0)) * 0.2 * maxf(0.0, 1.0 - pose_time)
+			turn = 0.2
+			face = "scream"
+			brow = 1.0
 		"slip":
 			var fall := minf(1.0, pose_time * 3.0)
+			grounded = false
 			lean = -PI / 2 * fall
-			lift = 0.25 * fall + sin(fall * PI) * 0.7
+			lift = 0.24 * fall + sin(fall * PI) * 0.6
 			shift = 0.5 * fall
-			ll = -1.1 + sin(clock * 12.0) * 0.3
-			lr = -1.1 - sin(clock * 12.0) * 0.3
-			al = Vector2(-1.0, -1.2)
-			ar = Vector2(-1.0, 1.2)
-			turn = 0.9
+			ll = -0.9 + sin(clock * 12.0) * 0.3
+			lr = -0.9 - sin(clock * 12.0) * 0.3
+			kl = 0.6
+			kr = 0.6
+			al = Vector2(-0.7, 1.2)
+			ar = Vector2(-0.7, 1.2)
+			nod = 0.4
 			snap = 40.0
+			face = "scream"
+			brow = 1.0
 		"tumble":
-			al = Vector2(-2.5, -1.0)
-			ar = Vector2(-2.5, 1.0)
-			ll = -1.0
-			lr = -0.3
+			grounded = false
+			al = Vector2(-1.6, 0.8)
+			ar = Vector2(-1.6, 0.8)
+			ll = -1.6
+			lr = -1.0
+			kl = 1.6
+			kr = 1.2
+			bend = 0.6
 			turn = PI / 2
 			snap = 40.0
+			face = "scream"
+			brow = 1.0
+	if grounded:
+		# Lower the hips just enough for the straighter leg to reach the floor.
+		var reach := maxf(thigh * cos(ll) + shin * cos(ll + kl), thigh * cos(lr) + shin * cos(lr + kr))
+		lift += reach - thigh - shin
 
 	var k := minf(1.0, delta * snap)
-	_ease_limb(arm_l, al, k)
-	_ease_limb(arm_r, ar, k)
-	leg_l.rotation.x = lerpf(leg_l.rotation.x, ll, k)
-	leg_r.rotation.x = lerpf(leg_r.rotation.x, lr, k)
+	_ease("arm.L", Vector3(al.x, 0, al.y), k)
+	_ease("arm.R", Vector3(ar.x, 0, -ar.y), k)
+	_ease("fore.L", Vector3(-el, 0, 0), k)
+	_ease("fore.R", Vector3(-er, 0, inward), k)
+	_ease("leg.L", Vector3(ll, 0, 0.03), k)
+	_ease("leg.R", Vector3(lr, 0, -0.03), k)
+	_ease("shin.L", Vector3(kl, 0, 0), k)
+	_ease("shin.R", Vector3(kr, 0, 0), k)
+	# Soles stay level while they carry weight.
+	var level := 0.85 if grounded and pose != "run" else 0.3
+	_ease("foot.L", Vector3(-(ll + kl) * level, 0, 0), k)
+	_ease("foot.R", Vector3(-(lr + kr) * level, 0, 0), k)
+	_ease("chest", Vector3(bend, 0, sway), k)
+	_ease("head", Vector3(nod - bend * 0.5, look, tilt), k)
+	_show_face(face, brow, delta)
 	rotation.y = lerp_angle(rotation.y, turn * facing if pose != "climb" else PI, minf(1.0, delta * 12.0))
-	head.rotation.y = lerpf(head.rotation.y, look, k)
 	body.scale = body.scale.lerp(squash, k)
+	blob.visible = pose not in ["climb", "tumble", "sleep", "sit", "stuck_sit", "shower"]
+	blob.scale = Vector3.ONE * clampf(1.0 - body.position.y, 0.6, 1.1)
 	if pose == "tumble":
 		body.rotation.x = -pose_time * 16.0
 		var up := Vector3(0, cos(body.rotation.x), sin(body.rotation.x))
@@ -290,6 +508,26 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	body.position = body.position.lerp(Vector3(0, lift, shift), k)
 
 
-func _ease_limb(limb: Node3D, goal: Vector2, k: float) -> void:
-	limb.rotation.x = lerpf(limb.rotation.x, goal.x, k)
-	limb.rotation.z = lerpf(limb.rotation.z, goal.y, k)
+func _ease(joint: String, goal: Vector3, k: float) -> void:
+	angles[joint] = angles[joint].lerp(goal, k)
+	skeleton.set_bone_pose_rotation(skeleton.find_bone(joint), Quaternion.from_euler(angles[joint]))
+
+
+## calm: heavy lids and blinks; wide: lids gone; shut; shout; scream: wide and shouting.
+func _show_face(face: String, brow: float, delta: float) -> void:
+	blink -= delta
+	if blink < -0.12:
+		blink = randf_range(1.8, 4.5)
+	var speaking := talking > 0.0 and sin(clock * 17.0) + sin(clock * 11.3) > 0.2
+	parts.shut.visible = face == "shut" or (face == "calm" and blink < 0.0)
+	parts.lids.visible = face in ["calm", "shout"]
+	parts.mouth.visible = face in ["shout", "scream"] or speaking
+	var k := minf(1.0, delta * 18.0)
+	angles.brow = angles.brow.lerp(Vector3(0, brow * (0.022 if brow > 0.0 else 0.012), 0), k)
+	var i := skeleton.find_bone("brow")
+	skeleton.set_bone_pose_position(i, skeleton.get_bone_rest(i).origin + angles.brow)
+	var t := skeleton.find_bone("tache")
+	if t >= 0:
+		var up := 0.018 if parts.mouth.visible else 0.0
+		angles.tache = angles.tache.lerp(Vector3(0, up, 0), k)
+		skeleton.set_bone_pose_position(t, skeleton.get_bone_rest(t).origin + angles.tache)

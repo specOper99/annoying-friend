@@ -55,7 +55,7 @@ def shell(name, x0, x1, level, wallpaper, dado, floor_mat, floor_print=None, dad
                     e = x + 1.3 + r.random() * 0.9
                     lo, hi = max(a, x), min(b, e)
                     if hi - lo > 0.05:
-                        box((hi - lo - 0.004, 0.05, d - 0.005), ((lo + hi) / 2, -0.025, z), wood(*floor_mat), 0.003, segs=1)
+                        box((hi - lo - 0.005, 0.05, d - 0.006), ((lo + hi) / 2, -0.025, z), wood(*floor_mat), 0)
                     x = e
         for a, b in back_spans(level, x0, x1):
             box((b - a, 0.04, LANE - BACK), ((a + b) / 2, -0.07, (LANE + BACK) / 2), paint("#2a1c12"), 0)

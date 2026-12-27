@@ -14,6 +14,11 @@ func _run() -> void:
 	root.add_child(main)
 	await process_frame
 	main._begin()
+	await process_frame
+	if main.hud.touch.size.x < 100.0:
+		print("FAIL: the touch controls have no room to show")
+		quit(1)
+		return
 	main.set_physics_process(false) # the bot supplies the input instead
 	var bot := Bot.new(main.sim, [
 		["laptop", "distract"], ["desk", "search"], ["cabinet", "search"], ["shower", "rig"],

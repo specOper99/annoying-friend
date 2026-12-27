@@ -58,7 +58,7 @@ func _build_stage() -> void:
 	environment.sky.sky_material = sky_material
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("cfd4ff")
-	environment.ambient_light_energy = 0.42
+	environment.ambient_light_energy = 0.6
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var world := WorldEnvironment.new()
 	world.environment = environment
@@ -67,8 +67,7 @@ func _build_stage() -> void:
 	sun.rotation_degrees = Vector3(-32, 28, 0)
 	sun.light_color = Color("fff1d6")
 	sun.light_energy = 0.42
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 45
+	sun.shadow_enabled = false # the rooms are already lit
 	add_child(sun)
 	house = HouseView.new()
 	add_child(house)
@@ -189,7 +188,9 @@ func _animate(delta: float) -> void:
 	_show_baz(delta)
 	speech_left = maxf(0.0, speech_left - delta)
 	speech.visible = speech_left > 0.0
-	speech.position = baz_view.position + Vector3(0, 2.05, 0.4)
+	speech.position = baz_view.position + Vector3(0, 2.3, 0.4)
+	if not wide_shot:
+		speech.position.x = clampf(speech.position.x, camera.position.x - 5.2, camera.position.x + 5.2)
 	if pip_left > 0.0:
 		pip_left -= delta
 		var focus := baz_view.position + Vector3(0, 0.95, 0)
@@ -268,7 +269,6 @@ func _show_baz(delta: float) -> void:
 		depth = HouseView.LINK_Z
 	_place(baz_view, sim.baz_pos(), depth, delta)
 	baz_view.show_pose(pose, sim.baz.facing, delta)
-	baz_view.hand_prop.visible = pose in ["phone", "stuck_phone"]
 	_show_sight()
 
 
@@ -293,7 +293,7 @@ func _move_camera(delta: float) -> void:
 	if mode == Mode.TITLE:
 		goal = Vector3(5.5, 4.3, 20)
 	elif not wide_shot:
-		goal = Vector3(clampf(sim.player.pos().x, 5.6, 14.4), 3.9, 14.2)
+		goal = Vector3(clampf(sim.player.pos().x, 5.0, 15.0), 3.7, 13.0)
 	camera.position = camera.position.lerp(goal, minf(1.0, delta * 4.0))
 	camera.rotation.x = -0.055
 
@@ -301,6 +301,7 @@ func _move_camera(delta: float) -> void:
 func _speak(text: String, seconds := 2.6) -> void:
 	speech.text = text
 	speech_left = seconds
+	baz_view.talking = minf(seconds, 0.4 + text.length() * 0.05)
 
 
 func _on_sim_event(kind: String, data: Dictionary) -> void:
@@ -384,7 +385,7 @@ func _play_prank(data: Dictionary) -> void:
 			baz_view.stain(Color("2f6bff"), 40.0)
 			Mk.puff(self, _at_baz(1.6), Color("4895ef"))
 		"puff":
-			baz_view.stain(Color("fffdf7"), 15.0)
+			baz_view.stain(Color("fffdf7"), 15.0, true)
 			Mk.puff(self, _at_baz(1.0), Color("fffdf7"), 90)
 		"splat":
 			Mk.puff(self, _at_baz(1.3), Color("cfe8f3"), 14)

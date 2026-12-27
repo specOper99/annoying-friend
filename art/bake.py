@@ -11,8 +11,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import bpy  # first: it provides the next one
 import bmesh
-import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -23,7 +23,7 @@ import kit
 import preview
 
 ROOMS = ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "shell"]
-OUT = os.path.join(HERE, "..", "assets", "house")
+OUT = os.environ.get("BAKE_OUT") or os.path.join(HERE, "..", "assets", "house")
 # Everywhere the game camera and the close-up camera can look from (x, y, z).
 EYES = [(5.6, 3.9, 14.2), (10, 3.9, 14.2), (14.4, 3.9, 14.2), (10, 4.3, 21.5), (5.5, 4.3, 20)]
 
@@ -37,6 +37,8 @@ def build_all():
     kit.area((6, 14, 20), (10, 0, 0), 5200, (14, 6), "#ffd9b0")
     preview.tag_random()
     preview.setup(64)
+    bpy.context.scene.cycles.sample_clamp_indirect = 3.0
+    bpy.context.scene.cycles.sample_clamp_direct = 12.0
     preview.camera(10, 3.9, 14.2)
 
 
@@ -83,6 +85,9 @@ def split_hidden(merged):
         for p in me.polygons:
             c = p.center
             seen = False
+            if key[1] == "static" and p.area < 0.12 and -0.06 < c.z % common.H - common.H < 0 and abs(p.normal.z) < 0.5 and c.y > -1.49:
+                hidden.append(True)  # sides of floorboards, inside the gaps
+                continue
             close = Vector((c.x, c.y - 4.0, c.z + 0.5))
             pts = [c] + [c.lerp(me.vertices[i].co, 0.92) for i in p.vertices[:8]]
             if p.area > 0.4:
@@ -116,7 +121,7 @@ def split_hidden(merged):
     print("faces kept %d of %d" % (kept, total), flush=True)
 
 
-def unwrap(obs):
+def unwrap(obs, finer=lambda ob: 1.0 if ob.name.endswith(":static") else 1.4):
     bpy.ops.object.select_all(action="DESELECT")
     for ob in obs:
         ob.select_set(True)
@@ -128,7 +133,17 @@ def unwrap(obs):
     bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=0.0012, shape_method="AABB")
+    # Props get finer texels than walls and floors.
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for ob in obs:
+        data = ob.data.uv_layers["bake"].data
+        co = np.empty(len(data) * 2, np.float32)
+        data.foreach_get("uv", co)
+        data.foreach_set("uv", co * finer(ob))
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.uv.select_all(action="SELECT")
+    # The "fraction" margin lets thin pieces land on top of others; "add" does not.
+    bpy.ops.uv.pack_islands(rotate=True, rotate_method="AXIS_ALIGNED", margin_method="ADD", margin=0.002, shape_method="AABB")
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -156,24 +171,40 @@ def bake(obs, size, kind, passes, samples):
     return out.reshape(size, size, 4)[..., :3]
 
 
-def denoise(a, strength):
-    """Smooths light within its own detail: a guided filter on log brightness."""
-    from scipy.ndimage import uniform_filter
-    x = np.log1p(np.clip(a, 0, 50) * 8)
-    guide = x.mean(-1)
-    for r in (2, 4):
-        m = uniform_filter(guide, 2 * r + 1)
-        var = uniform_filter(guide * guide, 2 * r + 1) - m * m
-        k = var / (var + strength)
-        out = np.empty_like(x)
-        for c in range(3):
-            mc = uniform_filter(x[..., c], 2 * r + 1)
-            cov = uniform_filter(guide * x[..., c], 2 * r + 1) - m * mc
-            q = cov / (var + strength)
-            b = mc - q * m
-            out[..., c] = uniform_filter(q, 2 * r + 1) * guide + uniform_filter(b, 2 * r + 1)
-        x, guide = out, out.mean(-1)
-    return np.expm1(x) / 8
+def denoise(a, size):
+    """Cleans up baked light with the Open Image Denoise library that ships
+    inside Blender, then scales it up to the full texture size."""
+    import ctypes as C
+    import glob
+    from scipy.ndimage import zoom
+    a = np.ascontiguousarray(np.clip(np.nan_to_num(a, nan=0.0, posinf=20.0, neginf=0.0), 0, 20), np.float32)
+    out = np.zeros_like(a)
+    n = len(a)
+    lib = C.CDLL(next(f for d in sys.path for f in glob.glob(os.path.join(d, "bpy", "lib", "libOpenImageDenoise.so*"))))
+    ptr, size_t = C.c_void_p, C.c_size_t
+    lib.oidnNewDevice.restype = lib.oidnNewFilter.restype = ptr
+    lib.oidnNewDevice.argtypes = [C.c_int]
+    lib.oidnNewFilter.argtypes = [ptr, C.c_char_p]
+    lib.oidnSetSharedFilterImage.argtypes = [ptr, C.c_char_p, ptr, C.c_int] + [size_t] * 5
+    for fn in (lib.oidnCommitDevice, lib.oidnCommitFilter, lib.oidnExecuteFilter, lib.oidnReleaseFilter, lib.oidnReleaseDevice):
+        fn.argtypes, fn.restype = [ptr], None
+    lib.oidnGetDeviceError.argtypes = [ptr, C.POINTER(C.c_char_p)]
+    device = lib.oidnNewDevice(1)  # the CPU
+    lib.oidnCommitDevice(device)
+    job = lib.oidnNewFilter(device, b"RT")
+    for name, data in ((b"color", a), (b"output", out)):
+        lib.oidnSetSharedFilterImage(job, name, data.ctypes.data, 3, n, n, 0, 0, 0)
+    lib.oidnSetFilterBool.argtypes, lib.oidnSetFilterBool.restype = [ptr, C.c_char_p, C.c_bool], None
+    lib.oidnSetFilterBool(job, b"hdr", True)
+    lib.oidnCommitFilter(job)
+    lib.oidnExecuteFilter(job)
+    why = C.c_char_p()
+    if lib.oidnGetDeviceError(device, C.byref(why)):
+        raise RuntimeError("denoiser: " + str(why.value))
+    lib.oidnReleaseFilter(job)
+    lib.oidnReleaseDevice(device)
+    k = size // n
+    return np.clip(out if k == 1 else zoom(out, (k, k, 1), order=1, grid_mode=True, mode="nearest"), 0, None)
 
 
 def export(room, obs, spots):
@@ -214,11 +245,12 @@ def main():
         obs = [o for k, o in merged.items() if k[0] == room and len(o.data.polygons)]
         tris = sum(len(p.vertices) - 2 for o in obs for p in o.data.polygons)
         unwrap(obs)
+        # Light is smooth, so half the resolution is plenty; colour stays sharp.
         color = bake(obs, size, "DIFFUSE", {"COLOR"}, 4)
-        light = denoise(bake(obs, size, "DIFFUSE", {"DIRECT", "INDIRECT"}, samples), 0.02)
-        shine = denoise(bake(obs, size, "GLOSSY", {"DIRECT", "INDIRECT", "COLOR"}, max(16, samples // 3)), 0.02)
+        light = denoise(bake(obs, size // 2, "DIFFUSE", {"DIRECT", "INDIRECT"}, samples), size)
+        shine = denoise(bake(obs, size // 2, "GLOSSY", {"DIRECT", "INDIRECT", "COLOR"}, max(16, samples // 3)), size)
         emit = bake(obs, size, "EMIT", None, 1)
-        x = np.clip((color * light + shine + emit) * 1.25, 0, None)
+        x = np.clip(np.nan_to_num(color * light + shine + emit) * 1.25, 0, 50)
         # Gentle shoulder, so lamps glow without hard clipped edges.
         x = np.where(x > 0.7, 0.7 + 0.3 * (1 - np.exp(-(x - 0.7) / 0.3)), x)
         srgb = np.where(x <= 0.0031308, x * 12.92, 1.055 * np.maximum(x, 1e-6) ** (1 / 2.4) - 0.055)

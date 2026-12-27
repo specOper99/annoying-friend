@@ -6,17 +6,19 @@ signal start_pressed
 signal resume_pressed
 signal restart_pressed
 
-const INK := Color("2a2140")
-const CREAM := Color("fff6e5")
-const PINK := Color("ff4d9d")
-const GOLD := Color("ffc533")
+const INK := Color("2b1a10")
+const CREAM := Color("fbeed3")
+const PINK := Color("e2553a")
+const GOLD := Color("f2b544")
+const PAPER := Color("f3e2bf")
+const BRASS := Color("b98a45")
 const MEDALS := {"bronze": Color("d08c4f"), "silver": Color("c3cfd9"), "gold": GOLD}
 
 var level: LevelData
 var play: Control
 var menu: Control
 var annoy_fill: ColorRect
-var annoy_width := 420.0
+var annoy_width := 340.0
 var annoy_label: Label
 var fume_fill: ColorRect
 var fume_label: Label
@@ -46,7 +48,7 @@ func setup(level_data: LevelData) -> void:
 	level = level_data
 	play = _full()
 	hidden_shade = ColorRect.new()
-	hidden_shade.color = Color(0.1, 0.06, 0.2, 0.0)
+	hidden_shade.color = Color(0.08, 0.04, 0.02, 0.0)
 	hidden_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hidden_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	play.add_child(hidden_shade)
@@ -81,9 +83,19 @@ func _style(color: Color, radius := 16, pad := 14, border := Color.TRANSPARENT) 
 	return s
 
 
+## A walnut board with a brass edge.
+func _board(radius := 12, pad := 9) -> StyleBoxFlat:
+	var s := _style(Color("3a2416", 0.94), radius, pad, BRASS)
+	s.set_border_width_all(2)
+	s.shadow_color = Color(0.05, 0.02, 0.0, 0.35)
+	s.shadow_size = 5
+	s.shadow_offset = Vector2(0, 3)
+	return s
+
+
 func _panel(parent: Control, preset: Control.LayoutPreset, offset: Vector2) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _style(Color(INK, 0.86)))
+	p.add_theme_stylebox_override("panel", _board())
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(p)
 	p.set_anchors_and_offsets_preset(preset)
@@ -117,18 +129,19 @@ func _bar(parent: Control, height: float, color: Color) -> ColorRect:
 
 func _build_annoyance() -> void:
 	var box := VBoxContainer.new()
-	_panel(play, Control.PRESET_CENTER_TOP, Vector2(0, 14)).add_child(box)
-	annoy_label = _label(box, "Annoyance", 20)
+	_panel(play, Control.PRESET_CENTER_TOP, Vector2(0, 10)).add_child(box)
+	box.add_theme_constant_override("separation", 3)
+	annoy_label = _label(box, "Annoyance", 18)
 	annoy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	annoy_fill = _bar(box, 22, PINK)
+	annoy_fill = _bar(box, 18, PINK)
 	for medal: String in MEDALS:
 		var tick := Panel.new()
-		tick.add_theme_stylebox_override("panel", _style(MEDALS[medal], 14, 0, INK))
-		tick.size = Vector2(28, 28)
-		tick.position = Vector2(annoy_width * level.raw.medals[medal] / _scale_max() - 14, -3)
+		tick.add_theme_stylebox_override("panel", _style(MEDALS[medal], 12, 0, INK))
+		tick.size = Vector2(24, 24)
+		tick.position = Vector2(annoy_width * level.raw.medals[medal] / _scale_max() - 12, -3)
 		annoy_fill.get_parent().add_child(tick)
-	fume_fill = _bar(box, 8, GOLD)
-	fume_label = _label(box, " ", 16, GOLD)
+	fume_fill = _bar(box, 5, GOLD)
+	fume_label = _label(box, " ", 15, GOLD)
 	fume_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
@@ -138,14 +151,15 @@ func _scale_max() -> float:
 
 func _build_clock() -> void:
 	var box := VBoxContainer.new()
-	_panel(play, Control.PRESET_TOP_LEFT, Vector2(16, 14)).add_child(box)
-	time_label = _label(box, "0:00", 34)
+	_panel(play, Control.PRESET_TOP_LEFT, Vector2(14, 10)).add_child(box)
+	box.add_theme_constant_override("separation", 0)
+	time_label = _label(box, "0:00", 28)
 	var row := HBoxContainer.new()
 	box.add_child(row)
-	_label(row, "Chances", 16)
+	_label(row, "Chances", 15)
 	for i in int(level.raw.lives):
 		var heart := Panel.new()
-		heart.custom_minimum_size = Vector2(18, 18)
+		heart.custom_minimum_size = Vector2(15, 15)
 		row.add_child(heart)
 		heart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hearts.append(heart)
@@ -153,30 +167,31 @@ func _build_clock() -> void:
 
 func _build_baz() -> void:
 	var box := VBoxContainer.new()
-	_panel(play, Control.PRESET_TOP_RIGHT, Vector2(-16, 14)).add_child(box)
-	baz_now = _label(box, "Baz", 20)
-	baz_next = _label(box, "Next", 16, Color(CREAM, 0.7))
+	_panel(play, Control.PRESET_TOP_RIGHT, Vector2(-14, 10)).add_child(box)
+	box.add_theme_constant_override("separation", 0)
+	baz_now = _label(box, "Baz", 18)
+	baz_next = _label(box, "Next", 15, Color(CREAM, 0.75))
 
 
 func _build_pockets() -> void:
 	var box := VBoxContainer.new()
-	pocket_panel = _panel(play, Control.PRESET_BOTTOM_LEFT, Vector2(16, -14))
+	pocket_panel = _panel(play, Control.PRESET_BOTTOM_LEFT, Vector2(14, -10))
 	pocket_panel.add_child(box)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	for i in GameSim.POCKETS:
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(90, 58)
-		slot.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.1), 10, 6))
+		slot.custom_minimum_size = Vector2(76, 52)
+		slot.add_theme_stylebox_override("panel", _style(Color(PAPER, 0.13), 8, 4))
 		row.add_child(slot)
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", 0)
 		slot.add_child(stack)
 		var dot := Panel.new()
-		dot.custom_minimum_size = Vector2(22, 22)
+		dot.custom_minimum_size = Vector2(20, 20)
 		dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		stack.add_child(dot)
-		var text := _label(stack, "", 14)
+		var text := _label(stack, "", 13)
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pockets.append({"dot": dot, "text": text})
 	craft_label = _label(box, "", 17, GOLD)
@@ -184,7 +199,7 @@ func _build_pockets() -> void:
 
 
 func _build_prompt() -> void:
-	prompt = _panel(play, Control.PRESET_CENTER_BOTTOM, Vector2(210, -22))
+	prompt = _panel(play, Control.PRESET_CENTER_BOTTOM, Vector2(230, -10))
 	var box := VBoxContainer.new()
 	prompt.add_child(box)
 	var row := HBoxContainer.new()
@@ -201,22 +216,27 @@ func _build_prompt() -> void:
 	progress.add_theme_stylebox_override("background", _style(Color(1, 1, 1, 0.15), 6, 0))
 	progress.add_theme_stylebox_override("fill", _style(PINK, 6, 0))
 	box.add_child(progress)
-	toast = _label(play, "", 30, CREAM)
-	toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast = _label(play, "", 25, CREAM)
 	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toast.custom_minimum_size.x = 590
-	toast.offset_left = -295
-	toast.offset_right = 295
-	toast.position.y += 142
+	toast.custom_minimum_size.x = 760
+	_place_toast(Control.PRESET_CENTER_BOTTOM, -116)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.add_theme_color_override("font_outline_color", INK)
 	toast.add_theme_constant_override("outline_size", 12)
 
 
+func _place_toast(preset: Control.LayoutPreset, away: float) -> void:
+	toast.set_anchors_and_offsets_preset(preset)
+	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast.grow_vertical = Control.GROW_DIRECTION_BEGIN if away < 0 else Control.GROW_DIRECTION_END
+	toast.offset_left = -380
+	toast.offset_right = 380
+	toast.position.y += away
+
+
 func _build_pip() -> void:
-	pip = _panel(play, Control.PRESET_TOP_RIGHT, Vector2(-16, 104))
-	pip.add_theme_stylebox_override("panel", _style(INK, 14, 8, PINK))
+	pip = _panel(play, Control.PRESET_TOP_RIGHT, Vector2(-14, 78))
+	pip.add_theme_stylebox_override("panel", _style(PAPER, 6, 10, BRASS))
 	var box := VBoxContainer.new()
 	pip.add_child(box)
 	var holder := SubViewportContainer.new()
@@ -227,8 +247,8 @@ func _build_pip() -> void:
 	pip_view.msaa_3d = Viewport.MSAA_2X
 	pip_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	holder.add_child(pip_view)
-	pip_title = _label(box, "", 20)
-	pip_points = _label(box, "", 22, GOLD)
+	pip_title = _label(box, "", 20, INK)
+	pip_points = _label(box, "", 22, PINK)
 	for l: Label in [pip_title, pip_points]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pip.visible = false
@@ -260,7 +280,8 @@ func _use_touch_layout() -> void:
 		p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		p.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	pocket_panel.position.y -= 12
-	prompt.position.y -= 130
+	_place_toast(Control.PRESET_CENTER_TOP, 104)
+	prompt.position.y -= 94
 
 
 func refresh(sim: GameSim, delta: float) -> void:
@@ -271,7 +292,7 @@ func refresh(sim: GameSim, delta: float) -> void:
 	time_label.text = "%d:%02d" % [int(sim.time_left) / 60, int(sim.time_left) % 60]
 	time_label.add_theme_color_override("font_color", PINK if sim.time_left < 30.0 else CREAM)
 	for i in hearts.size():
-		hearts[i].add_theme_stylebox_override("panel", _style(PINK if i < sim.lives else Color(1, 1, 1, 0.15), 9, 0))
+		hearts[i].add_theme_stylebox_override("panel", _style(PINK if i < sim.lives else Color(1, 1, 1, 0.15), 8, 0))
 	annoy_label.text = "Annoyance  %d" % sim.score
 	annoy_fill.size.x = lerpf(annoy_fill.size.x, annoy_width * minf(1.0, sim.score / _scale_max()), minf(1.0, delta * 6.0))
 	fume_fill.size.x = annoy_width * sim.fuming / GameSim.FUME_TIME
@@ -351,10 +372,19 @@ func close_menu() -> void:
 	play.visible = true
 
 
+func _note() -> StyleBoxFlat:
+	var s := _style(PAPER, 10, 32, BRASS)
+	s.set_border_width_all(3)
+	s.shadow_color = Color(0.05, 0.02, 0.0, 0.5)
+	s.shadow_size = 18
+	s.shadow_offset = Vector2(0, 8)
+	return s
+
+
 func _open_menu(preset: Control.LayoutPreset, offset: Vector2) -> VBoxContainer:
 	close_menu()
 	var p := _panel(menu, preset, offset)
-	p.add_theme_stylebox_override("panel", _style(Color(INK, 0.95), 26, 34))
+	p.add_theme_stylebox_override("panel", _note())
 	if preset == Control.PRESET_CENTER_LEFT or preset == Control.PRESET_CENTER:
 		p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var box := VBoxContainer.new()
@@ -384,23 +414,23 @@ func _controls_help(box: Node) -> void:
 	box.add_child(grid)
 	for row: Array in [["A / D", "Walk"], ["W / S", "Stairs and ladder"], ["Shift", "Sneak (he hears footsteps)"],
 			["E or Space", "Search, rig, hide"], ["C", "Mix two items"], ["Tab", "See the whole house"], ["Esc", "Pause"]]:
-		_label(grid, row[0], 18, GOLD)
-		_label(grid, row[1], 18)
+		_label(grid, row[0], 18, PINK)
+		_label(grid, row[1], 18, INK)
 
 
 func show_title() -> void:
 	var box := _open_menu(Control.PRESET_CENTER_LEFT, Vector2(50, 0))
 	play.visible = false
-	_label(box, "Annoying Friend", 54, GOLD)
-	_label(box, level.raw.intro, 20)
-	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.", 18, Color(CREAM, 0.8))
+	_label(box, "Annoying Friend", 54, PINK)
+	_label(box, level.raw.intro, 20, INK)
+	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.", 18, Color(INK, 0.8))
 	_controls_help(box)
 	_button(box, "Start: " + level.raw.title, start_pressed)
 
 
 func show_pause() -> void:
 	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
-	_label(box, "Paused", 42, GOLD)
+	_label(box, "Paused", 42, PINK)
 	_controls_help(box)
 	_button(box, "Start over", restart_pressed)
 	_button(box, "Keep going", resume_pressed)
@@ -410,25 +440,25 @@ func show_result(r: Dictionary) -> void:
 	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
 	play.visible = false
 	var heading := "Baz is packing a bag!" if r.medal == "gold" else ("Baz is having second thoughts" if r.won else "Baz is staying another month")
-	_label(box, heading, 40, GOLD if r.won else PINK)
+	_label(box, heading, 40, INK if r.won else PINK)
 	if r.won:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		box.add_child(row)
 		var disc := Panel.new()
 		disc.custom_minimum_size = Vector2(52, 52)
-		disc.add_theme_stylebox_override("panel", _style(MEDALS[r.medal], 26, 0, CREAM))
+		disc.add_theme_stylebox_override("panel", _style(MEDALS[r.medal], 26, 0, INK))
 		row.add_child(disc)
-		_label(row, str(r.medal).capitalize() + " medal", 30, MEDALS[r.medal])
+		_label(row, str(r.medal).capitalize() + " medal", 30, INK)
 	elif r.reason == "caught":
-		_label(box, "He caught you three times. Now he's telling you about his podcast.", 20)
+		_label(box, "He caught you three times. Now he's telling you about his podcast.", 20, INK)
 	else:
-		_label(box, "You ran out of time before he was annoyed enough.", 20)
+		_label(box, "You ran out of time before he was annoyed enough.", 20, INK)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 40)
 	box.add_child(grid)
 	for row: Array in [["Annoyance", r.score], ["Pranks landed", r.pranks], ["Best chain", r.best_chain], ["Times spotted", r.spotted]]:
-		_label(grid, row[0], 22)
-		_label(grid, str(row[1]), 22, GOLD)
+		_label(grid, row[0], 22, INK)
+		_label(grid, str(row[1]), 22, PINK)
 	_button(box, "Play again", restart_pressed)
