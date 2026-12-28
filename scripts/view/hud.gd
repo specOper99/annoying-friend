@@ -556,13 +556,14 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 ## One card per place he has moved into; the open one is lit.
 func _level_cards(box: Node, progress: Progress) -> void:
 	var row := _button_row(box)
+	var tight := levels.size() > 2
 	for one: LevelData in levels:
 		var id: String = one.raw.id
 		var open := one == level
 		var card := _button(row, one.raw.title, start_pressed, false)
 		card.pressed.disconnect(card.pressed.get_connections()[0].callable)
-		card.add_theme_font_size_override("font_size", 21)
-		card.custom_minimum_size.x = 270
+		card.add_theme_font_size_override("font_size", 18 if tight else 21)
+		card.custom_minimum_size.x = 222 if tight else 270
 		if open:
 			for state: String in ["normal", "hover", "pressed", "focus"]:
 				card.add_theme_stylebox_override(state, _style(Color("fff3d2"), 14, 12, PINK))

@@ -11,17 +11,17 @@ const SKIN_PARTS := ["skin", "lids", "shut"]
 const FACE_PARTS := ["eyes", "mouth", "lips"]
 ## Heads are this much larger than life. Faces do the comedy, and the camera
 ## is far away.
-const HEADS := {"baz": 1.42, "player": 1.5, "landlady": 1.5, "driver": 1.42}
+const HEADS := {"baz": 1.42, "player": 1.5, "landlady": 1.5, "ranger": 1.5, "driver": 1.42}
 ## Eyebrows, likewise: they have to be read from across the house.
-const BROWS := {"baz": 1.4, "player": 1.2, "landlady": 1.15, "driver": 1.15}
+const BROWS := {"baz": 1.4, "player": 1.2, "landlady": 1.15, "ranger": 1.2, "driver": 1.15}
 ## How far each head is pushed down into its collar.
-const NECKS := {"player": 0.05, "landlady": 0.045, "driver": 0.02}
+const NECKS := {"player": 0.05, "landlady": 0.045, "ranger": 0.045, "driver": 0.02}
 ## How far each upper lid hangs when nothing is going on, in radians.
-const LIDS := {"baz": 0.12, "player": -0.45, "landlady": -0.05, "driver": -0.6}
+const LIDS := {"baz": 0.12, "player": -0.45, "landlady": -0.05, "ranger": -0.1, "driver": -0.6}
 ## Where Baz's chest was sculpted, before his legs were shortened.
 const SCULPTED_CHEST := 0.98
 ## Reactions that open with a "take": he freezes, then it hits him.
-const TAKES := ["burn", "stuck", "stuck_sit", "stuck_phone", "nip", "feathers", "net", "itch", "blue", "puff", "kelp", "soot", "notice", "gasp"]
+const TAKES := ["burn", "stuck", "stuck_sit", "stuck_phone", "nip", "feathers", "net", "itch", "blue", "puff", "kelp", "soot", "glow", "notice", "gasp"]
 const TAKE_TIME := 0.5
 
 var body: Node3D
@@ -538,6 +538,24 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 				inward = 0.7
 			nod = 0.12
 			turn = 0.45
+		"fish":
+			# On the stool, holding on to the rod, nodding off
+			grounded = false
+			lift = -0.1 + drop
+			ll = -1.3
+			lr = -1.38
+			kl = 1.15
+			kr = 1.25
+			var tug := maxf(0.0, sin(clock * 2.6) - 0.8) * 0.8
+			al = Vector2(-0.75 - tug, 0.05)
+			ar = Vector2(-0.85 - tug, 0.05)
+			el = 0.75
+			er = 0.6
+			inward = 0.35
+			lean = -0.04 - tug * 0.3
+			nod = 0.1 + 0.16 * absf(sin(clock * 0.45))
+			turn = 1.15
+			face = "shut" if fmod(clock, 7.0) < 2.5 else "calm"
 		"soak":
 			# Elbows on the rim, not a care in the world
 			grounded = false
@@ -827,7 +845,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			turn = 0.3 + sin(clock * 2.5) * 0.4
 			face = "scream"
 			brow = -1.0
-		"blue", "puff", "kelp", "soot":
+		"blue", "puff", "kelp", "soot", "glow":
 			lift = maxf(0.0, sin(pose_time * 9.0)) * 0.2 * maxf(0.0, 1.0 - pose_time)
 			look = 0.0
 			turn = 0.12
@@ -1027,7 +1045,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		jet.emitting = temper > 0.35 and not (pose in TAKES and pose_time < TAKE_TIME)
 	rotation.y = lerp_angle(rotation.y, turn * facing if pose != "climb" else PI, minf(1.0, delta * 12.0))
 	body.scale = body.scale.lerp(squash, k)
-	blob.visible = pose not in ["climb", "tumble", "sleep", "sit", "stuck_sit", "shower"]
+	blob.visible = pose not in ["climb", "tumble", "sleep", "sit", "fish", "stuck_sit", "shower"]
 	blob.scale = Vector3.ONE * clampf(1.0 - body.position.y, 0.6, 1.1)
 	if pose == "tumble":
 		body.rotation.x = -pose_time * 16.0

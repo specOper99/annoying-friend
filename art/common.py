@@ -18,11 +18,20 @@ SETS = {
         "rooms": ["galley", "den", "washroom", "bunkroom", "deck", "terrace", "beach"], "outside": "seaside", "exposure": 1.0,
         "holes": [(1, 9.0, 12.2), (1, 13.1, 14.1)],
     },
+    "camp": {
+        "level": "camp", "modules": ["camper", "woods"],
+        "rooms": ["van", "treehouse", "clearing", "canopy", "jetty", "lookout", "woods"], "outside": "woods", "exposure": 1.1,
+        "holes": [(1, 0.1, 1.1), (1, 10.4, 13.3), (1, 14.2, 14.8)],
+        "key": (2400, "#93adf2"), "fill": (190, "#aab9f2"),
+    },
 }
 HOLES = list(SETS["house"]["holes"])
+place = SETS["house"]
 
 
 def choose(name):
+    global place
+    place = SETS[name]
     HOLES[:] = SETS[name]["holes"]
     return SETS[name]
 
@@ -147,8 +156,14 @@ def window(x, y, w, h, sea=False):
     im, d = canvas(256, 340, "#000")
     for j in range(340):
         t = j / 340
-        c = [int(a * (1 - t) + b * t) for a, b in zip((62, 92, 128), (232, 170, 120))]
+        c = [int(a * (1 - t) + b * t) for a, b in zip(*(((20, 32, 72), (92, 128, 158)) if "key" in place else ((62, 92, 128), (232, 170, 120))))]
         d.line((0, j, 256, j), fill=tuple(c))
+    if "key" in place:  # night
+        r = random.Random(x)
+        for _ in range(26):
+            q, j = r.randint(4, 250), r.randint(4, 190)
+            d.ellipse((q - 3, j - 3, q + 3, j + 3), fill="#eef2ff")
+        d.ellipse((168, 40, 212, 84), fill="#faf4de")
     for px, pr in ((40, 70), (130, 50), (215, 80)):
         d.ellipse((px - pr, 270 - pr * 0.4, px + pr, 270 + pr * 1.8), fill="#2f4438")
     if sea:
@@ -236,7 +251,25 @@ def kit_mats():
 def fill_light(level):
     """Soft light from the open side, so nothing falls into murk."""
     y = level * H
-    area((10, y + 2.3, 9), (10, y + 1.2, -2), 520, (22, 3), "#ffe9cf")
+    power, color = place.get("fill", (520, "#ffe9cf"))
+    area((10, y + 2.3, 9), (10, y + 1.2, -2), power, (22, 3), color)
+
+
+def key_light():
+    """The low sun, or the moon."""
+    power, color = place.get("key", (5200, "#ffd9b0"))
+    area((6, 14, 20), (10, 0, 0), power, (14, 6), color)
+
+
+def bark():
+    if "bark" not in kit_mats():
+        n = Nodes("bark")
+        ridge = n.noise(5.5, 7, (1, 1, 0.16), 0.62, False)
+        c = n.ramp(ridge, [(0.36, lin("#22160e")), (0.5, lin("#5d4430")), (0.68, lin("#8f7355"))])
+        c = n.mix(c, lin("#5f7038"), n.ramp(n.noise(1.7, 5, shift=False), [(0.55, (0, 0, 0, 1)), (0.68, (0.75,) * 3 + (1,))]))
+        n.bump(ridge, 1.0, 0.05)
+        kit_mats()["bark"] = n.done(c, 0.95, spec=0.1)
+    return kit_mats()["bark"]
 
 
 def shoe(at, mat, rot=0.0, size=1.0):

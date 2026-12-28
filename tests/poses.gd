@@ -8,11 +8,12 @@ const PLAYER := ["idle", "walk", "sneak", "crouch", "climb", "work", "cheer"]
 const MORE := [["landlady", "idle"], ["landlady", "walk"], ["landlady", "inspect"], ["landlady", "scold"], ["landlady", "gasp"], ["landlady", "slip"], ["driver", "idle"], ["driver", "walk"], ["driver", "gasp"],
 	["cat", "idle"], ["cat", "walk"], ["cat", "loaf"], ["cat", "sit"], ["cat", "flee"], ["cat", "slip"], ["baz", "sheepish"]]
 
-## who, pose, seconds into it, how angry he is
+## who, pose, seconds into it, how angry he is, and what he wears if not the usual
 const FACES := [["baz", "idle", 5.0, 0.0], ["baz", "sit", 3.0, 0.0], ["baz", "idle", 8.2, 0.0], ["baz", "gloat", 1.0, 0.0], ["baz", "look", 0.5, 0.0], ["baz", "notice", 0.9, 0.0],
 	["baz", "soot", 0.2, 0.5], ["baz", "soot", 0.45, 0.5], ["baz", "soot", 1.2, 0.5], ["baz", "soot", 2.1, 0.5], ["baz", "soot", 2.9, 1.0], ["baz", "soot", 3.75, 1.0], ["baz", "walk", 1.0, 1.0],
 	["player", "idle", 2.0, 0.0], ["player", "sneak", 1.2, 0.0], ["player", "cheer", 1.0, 0.0], ["landlady", "idle", 2.0, 0.0], ["landlady", "scold", 1.0, 0.0], ["landlady", "gasp", 0.8, 0.0],
-	["driver", "idle", 2.0, 0.0], ["driver", "gasp", 0.8, 0.0], ["baz", "burn", 1.0, 1.0], ["baz", "stuck_sit", 1.1, 1.0], ["baz", "sleep", 1.0, 0.0]]
+	["driver", "idle", 2.0, 0.0], ["driver", "gasp", 0.8, 0.0], ["baz", "burn", 1.0, 1.0], ["baz", "stuck_sit", 1.1, 1.0], ["baz", "sleep", 1.0, 0.0],
+	["baz", "idle", 5.0, 0.0, "campbaz"], ["baz", "glow", 1.2, 0.5, "campbaz"], ["baz", "fish", 1.0, 0.0, "campbaz"], ["ranger", "idle", 2.0, 0.0], ["ranger", "scold", 1.0, 0.0], ["ranger", "gasp", 0.8, 0.0]]
 
 
 func _initialize() -> void:
@@ -70,7 +71,7 @@ func _faces(dir: String) -> void:
 		var row: Array = FACES[i]
 		var view := CharacterView.new()
 		root.add_child(view)
-		view.setup(row[0])
+		view.setup.callv([row[0]] + row.slice(4))
 		view.clock = 0.0
 		view.position = Vector3((i % 6) * 2.0, -(i / 6) * 2.5, 0)
 		Mk.box(view, Vector3(1.5, 0.02, 0.5), Vector3(0, -0.01, 0), Color("4a3a2e"))
@@ -79,8 +80,8 @@ func _faces(dir: String) -> void:
 			view.show_pose(row[1], 1, 1.0 / 60.0)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 10.2
-	camera.position = Vector3(5, -2.75, 10)
+	camera.size = 12.7
+	camera.position = Vector3(5, -4.0, 10)
 	root.add_child(camera)
 	camera.make_current()
 	for f in 30:

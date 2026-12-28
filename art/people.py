@@ -34,7 +34,8 @@ GOB = []
 # How far each figure is pushed from life: length of the legs, size of hands
 # and feet. The heads are enlarged by the game (CharacterView.HEADS).
 SHAPES = {"baz": (0.6, 1.3, 1.15), "player": (0.74, 1.4, 1.4), "landlady": (0.62, 1.3, 1.2), "driver": (0.92, 1.4, 1.45), "lifeguard": (0.86, 1.4, 1.4)}
-SHAPES["beachbaz"] = SHAPES["baz"]
+SHAPES["beachbaz"] = SHAPES["campbaz"] = SHAPES["baz"]
+SHAPES["ranger"] = (0.66, 1.3, 1.3)
 
 
 def ellipsoid(c, r):
@@ -345,7 +346,14 @@ def _holiday_print():
     return im
 
 
-def baz(beach=False):
+def _disc(p, c, axis, radius):
+    """A flat round badge."""
+    d = p - c
+    h = d @ axis
+    return np.maximum(np.linalg.norm(d - h[..., None] * axis, axis=-1) - radius, np.abs(h) - 0.007)
+
+
+def baz(beach=False, camp=False):
     """35 going on 14: pear-shaped, sleepy, magnificent moustache, your robe."""
     face = "#dc9f7a"
     sk = skin(face, "#b8432f", [((0, 1.505, 0.22), 0.085, 0.75), ((0.095, 1.48, 0.12), 0.085, 0.4), ((-0.095, 1.48, 0.12), 0.085, 0.4),
@@ -374,8 +382,9 @@ def baz(beach=False):
     loose = blend(0.01, limb([(0.02, 1.8, -0.03), (0.07, 1.85, -0.01), (0.1, 1.83, 0.01)], [0.014, 0.008, 0.003]),
                   limb([(0, 1.8, -0.05), (-0.04, 1.86, -0.05), (-0.085, 1.86, -0.03)], [0.014, 0.008, 0.003]),
                   limb([(-0.09, 1.7, 0.1), (-0.12, 1.66, 0.15), (-0.115, 1.61, 0.17)], [0.014, 0.009, 0.004]))
-    objs.append(part("hair", ripple(blend(0.02, cap, burns, bun, loose), strands), (-0.2, 1.36, -0.2), (0.2, 1.9, 0.24), 0.0055, hm, 4200))
-    objs.append(part("hair", ripple(limb([(0.0, 1.715, -0.04), (0.012, 1.728, -0.04)], [0.047, 0.047]), lambda p: 0 * p[..., 0]), (-0.08, 1.64, -0.12), (0.1, 1.79, 0.04), 0.006, flatmat("#a8322a"), 200))
+    objs.append(part("hair", ripple(blend(0.02, cap, burns) if camp else blend(0.02, cap, burns, bun, loose), strands), (-0.2, 1.36, -0.2), (0.2, 1.9, 0.24), 0.0055, hm, 4200))
+    if not camp:
+        objs.append(part("hair", ripple(limb([(0.0, 1.715, -0.04), (0.012, 1.728, -0.04)], [0.047, 0.047]), lambda p: 0 * p[..., 0]), (-0.08, 1.64, -0.12), (0.1, 1.79, 0.04), 0.006, flatmat("#a8322a"), 200))
     tache = both(lambda s: limb([(s * 0.01, 1.462, 0.215), (s * 0.06, 1.448, 0.208), (s * 0.115, 1.422, 0.172), (s * 0.158, 1.446, 0.142), (s * 0.162, 1.478, 0.138)], [0.024, 0.032, 0.022, 0.012, 0.005]))
     objs.append(part("tache", ripple(tache, lambda p: 0.0025 * np.sin(p[..., 1] * 200 + np.abs(p[..., 0]) * 100)), (-0.2, 1.37, 0.1), (0.2, 1.52, 0.27), 0.0048, hm, 1800))
     objs += gob((0, 1.375, 0.135), (0.082, 0.066, 0.05))
@@ -390,7 +399,17 @@ def baz(beach=False):
         c = n.mix(c, lin("#a4532a"), spot_mask(n, at, r, 0.55))
     objs.append(part("vest", ripple(vest, folds(((0.3, 1, 0), 34, 0.004, 0))), (-0.28, 0.68, -0.18), (0.28, 1.35, 0.34), 0.011, n.done(c, 0.95), 900))
 
-    if beach:
+    if camp:
+        # Scout shorts, socks pulled right up
+        shins = both(lambda s: limb([(s * 0.095, 0.8, 0.0), (s * 0.105, 0.46, 0.01), (s * 0.108, 0.24, -0.012), (s * 0.108, 0.07, -0.01)], [0.09, 0.068, 0.066, 0.045]))
+        objs.append(part("legs", shins, (-0.24, 0.0, -0.18), (0.24, 0.9, 0.18), 0.01, skin(face, "#b8432f", []), 900))
+        sock = both(lambda s: limb([(s * 0.107, 0.35, 0.0), (s * 0.108, 0.24, -0.012), (s * 0.108, 0.07, -0.01)], [0.078, 0.076, 0.056]))
+        objs.append(part("legs", lambda p: np.maximum(sock(p), p[..., 1] - 0.385), (-0.24, 0.0, -0.14), (0.24, 0.42, 0.14), 0.009, kit.cloth("#5b6b3a", "#414e28", 120), 900))
+        cuffs = both(lambda s: limb([(s * 0.107, 0.385, 0.0), (s * 0.107, 0.36, 0.0)], [0.084, 0.084]))
+        objs.append(part("legs", lambda p: np.maximum(cuffs(p), np.abs(p[..., 1] - 0.37) - 0.022), (-0.24, 0.3, -0.14), (0.24, 0.44, 0.14), 0.008, kit.cloth("#c8452f", "#9c3220", 120), 500))
+        trunks = both(lambda s: blend(0.05, limb([(s * 0.095, 0.82, 0.0), (s * 0.115, 0.52, 0.01)], [0.12, 0.13]), ellipsoid((s * 0.05, 0.8, 0.0), (0.145, 0.095, 0.145))))
+        objs.append(part("legs", ripple(lambda p: np.maximum(trunks(p), 0.52 - p[..., 1]), folds(((0.15, 1, 0.2), 30, 0.006, 1))), (-0.28, 0.44, -0.2), (0.28, 0.95, 0.2), 0.0105, kit.cloth("#56643a", "#3d4a29", 170), 1500))
+    elif beach:
         # Swimming trunks, bare shins
         shins = both(lambda s: limb([(s * 0.095, 0.8, 0.0), (s * 0.105, 0.46, 0.01), (s * 0.108, 0.24, -0.012), (s * 0.108, 0.07, -0.01)], [0.09, 0.068, 0.066, 0.045]))
         objs.append(part("legs", shins, (-0.24, 0.0, -0.18), (0.24, 0.9, 0.18), 0.01, skin(face, "#b8432f", []), 1200))
@@ -402,8 +421,8 @@ def baz(beach=False):
         objs.append(part("legs", ripple(legs, folds(((0.15, 1, 0.2), 30, 0.006, 1), ((0.4, 1, -0.2), 55, 0.003, 0))), (-0.26, 0.0, -0.18), (0.26, 0.95, 0.18), 0.011, striped("#58708a", "#c9c3b0", 0.034), 2000))
 
     # Your old tartan bathrobe, hanging open
-    robe_mat = kit.printed("holiday_shirt", _holiday_print(), (0.3, 0.3), 0.85) if beach else tartan("robe", "#b3812e", "#7a3a22", "#e6cf9a", 0.26)
-    hem = 0.73 if beach else 0.4
+    robe_mat = kit.printed("holiday_shirt", _holiday_print(), (0.3, 0.3), 0.85) if beach else kit.cloth("#b39f66", "#94824f", 170) if camp else tartan("robe", "#b3812e", "#7a3a22", "#e6cf9a", 0.26)
+    hem = 0.73 if beach or camp else 0.4
 
     def robe(p):
         x, y, z = p[..., 0], p[..., 1], p[..., 2]
@@ -418,7 +437,7 @@ def baz(beach=False):
         body = np.maximum(body, y - 1.345)
         body = np.maximum(body, hem + 0.012 * np.sin(a * 7) - y)
         # The front gap: a V at the chest, parting again below the belly
-        gap = (0.11 if beach else 0.075) + 0.34 * np.maximum(0, y - 1.05) + 0.16 * np.maximum(0, 0.86 - y)
+        gap = (0.11 if beach else 0.05 if camp else 0.075) + 0.34 * np.maximum(0, y - 1.05) + 0.16 * np.maximum(0, 0.86 - y)
         front = np.where(z > 0, gap - np.abs(x), -1.0)
         return np.maximum(body, front)
     yoke = both(lambda s: limb([(s * 0.075, 1.318, -0.03), (s * 0.17, 1.275, -0.015)], [0.05, 0.066]))
@@ -427,7 +446,7 @@ def baz(beach=False):
     torso = ripple(blend(0.03, robe, yoke), folds(((0.5, 1, 0), 21, 0.004, 0)))
     objs.append(part("robe", torso, (-0.4, 0.36, -0.31), (0.4, 1.42, 0.37), 0.0095, robe_mat, 4200))
     objs.append(part("sleeve", ripple(arms, folds(((0.2, 1, 0.3), 42, 0.007, 0.5))), (-0.42, 0.7, -0.13), (0.42, 1.36, 0.13), 0.0095, robe_mat, 2200))
-    objs.append(part("collar", collar, (-0.18, 1.0, -0.12), (0.18, 1.4, 0.25), 0.008, robe_mat if beach else kit.cloth("#6b2d1c", "#54200f", 160), 700))
+    objs.append(part("collar", collar, (-0.18, 1.0, -0.12), (0.18, 1.4, 0.25), 0.008, robe_mat if beach or camp else kit.cloth("#6b2d1c", "#54200f", 160), 700))
     cord = kit.cloth("#6b2d1c", "#54200f", 160)
 
     def belt(p):
@@ -435,13 +454,42 @@ def baz(beach=False):
         k = np.sqrt((x / 0.313) ** 2 + ((z - 0.026) / 0.281) ** 2)
         return np.maximum(np.sqrt(((k - 1) * 0.24) ** 2 + (y - 0.93 + 0.03 * z) ** 2) - 0.017, np.where(z > 0, 0.095 - np.abs(x), -1))
     tails = blend(0.01, limb([(0.1, 0.925, 0.287), (0.135, 0.8, 0.285), (0.13, 0.62, 0.25)], [0.016, 0.013, 0.018]), limb([(-0.1, 0.925, 0.287), (-0.12, 0.84, 0.29), (-0.14, 0.7, 0.26)], [0.016, 0.013, 0.018]))
-    if not beach:
+    if camp:
+        # Badges he awarded himself, sewn on wherever there was room
+        for x, y, r, col in ((0.115, 1.16, 0.026, "#b8402c"), (0.165, 1.13, 0.023, "#2f7f8c"), (0.125, 1.095, 0.025, "#e0ab30"), (0.18, 1.06, 0.022, "#5b8d3a"), (0.14, 1.025, 0.026, "#8a5296"), (-0.14, 1.12, 0.032, "#e06a35"), (0.17, 0.985, 0.022, "#b8402c")):
+            t = (1.3 - y) / 0.9
+            rx, rz = 0.21 + 0.075 * math.sin(min(t * 1.7, 1) * math.pi / 2) + 0.03 * t, 0.14 + 0.11 * math.exp(-((y - 0.95) / 0.2) ** 2) + 0.03 * t
+            z = 0.03 * math.exp(-((y - 0.95) / 0.22) ** 2) + rz * math.sqrt(1 - (x / rx) ** 2) + 0.012
+            out = np.array((x / rx ** 2, 0, z / rz ** 2)); out /= np.linalg.norm(out)
+            disc = lambda rad, off: (lambda p: _disc(p, np.array((x, y, z)) + out * off, out, rad))
+            for rad, off, c in ((r, 0, "#f0e6cc"), (r * 0.76, 0.006, col)):
+                objs.append(part("hoodie", disc(rad, off), (x - 0.05, y - 0.05, z - 0.05), (x + 0.05, y + 0.05, z + 0.05), 0.0045, kit.cloth(c), 130))
+        # Neckerchief with a wooden toggle
+        scarf = blend(0.012, limb([(-0.115, 1.335, -0.02), (-0.09, 1.315, 0.09), (0.0, 1.235, 0.155), (0.09, 1.315, 0.09), (0.115, 1.335, -0.02), (0.0, 1.35, -0.11), (-0.115, 1.335, -0.02)], [0.03] * 7),
+                      limb([(0, 1.22, 0.16), (-0.03, 1.13, 0.2), (-0.055, 1.06, 0.235)], [0.02, 0.03, 0.012]), limb([(0, 1.22, 0.16), (0.03, 1.14, 0.2), (0.05, 1.08, 0.23)], [0.02, 0.03, 0.012]))
+        objs.append(part("collar", scarf, (-0.17, 1.02, -0.16), (0.17, 1.4, 0.28), 0.0075, striped("#c8452f", "#e8b83a", 0.03), 1100))
+        objs.append(part("collar", limb([(0, 1.232, 0.165), (0, 1.195, 0.18)], [0.027, 0.027]), (-0.05, 1.14, 0.1), (0.05, 1.29, 0.24), 0.006, kit.wood("#a87a4a", "#6a4526"), 200))
+    if not beach and not camp:
         objs.append(part("belt", lambda p: np.minimum(belt(p), tails(p)), (-0.35, 0.56, -0.3), (0.35, 1.0, 0.34), 0.0085, cord, 700))
 
     for s in (1, -1):
         objs.append(part("hand", hand(s, (s * 0.315, 0.77, 0.025), sk, 1.22), (s * 0.315 - 0.11, 0.55, -0.09), (s * 0.315 + 0.11, 0.88, 0.16), 0.0055, sk, 620))
 
-    if beach:
+    if camp:
+        # Walking boots that have never walked, and a beret far too small for him
+        boot = both(lambda s: blend(0.025, ellipsoid((s * 0.114, 0.062, 0.045), (0.066, 0.052, 0.135)), limb([(s * 0.108, 0.15, -0.012), (s * 0.108, 0.07, -0.02)], [0.07, 0.068])))
+        objs.append(part("feet", boot, (-0.22, -0.01, -0.13), (0.22, 0.24, 0.22), 0.0075, kit.cloth("#7a4a28", "#59331a", 90), 1100))
+        sole = both(lambda s: lambda p: np.maximum(ellipsoid((s * 0.114, 0.02, 0.042), (0.074, 0.09, 0.15))(p), np.abs(p[..., 1] - 0.014) - 0.018))
+        objs.append(part("feet", sole, (-0.21, -0.02, -0.14), (0.21, 0.06, 0.23), 0.007, kit.gloss("#3a2a1e", 0.7, 0.3), 420))
+        lace = both(lambda s: lambda p: np.minimum.reduce([limb([(s * 0.114 - 0.03, 0.105 + i * 0.022, 0.105 - i * 0.022), (s * 0.114 + 0.03, 0.105 + i * 0.022, 0.105 - i * 0.022)], [0.008, 0.008])(p) for i in range(3)]))
+        objs.append(part("feet", lace, (-0.18, 0.08, 0.02), (0.18, 0.18, 0.14), 0.005, flatmat("#e8b83a"), 400))
+        tilt = lambda p: (p - np.array((-0.025, 1.725, 0.0))) @ np.array([[0.95, 0.31, 0], [-0.31, 0.95, -0.1], [0, 0.1, 0.99]]).T
+        beret = lambda p: ellipsoid((-0.02, 0.022, 0), (0.158, 0.048, 0.15))(tilt(p))
+        objs.append(part("hat", ripple(beret, lambda p: 0.004 * np.sin(np.arctan2(p[..., 0], p[..., 2]) * 7)), (-0.23, 1.63, -0.19), (0.2, 1.84, 0.19), 0.0068, kit.cloth("#4e6b34", "#374d24", 120), 1500))
+        rim = lambda p: np.sqrt((np.hypot(tilt(p)[..., 0], tilt(p)[..., 2]) - 0.118) ** 2 + (tilt(p)[..., 1] + 0.012) ** 2) - 0.013
+        objs.append(part("hat", rim, (-0.2, 1.62, -0.17), (0.17, 1.8, 0.17), 0.006, kit.cloth("#33251a"), 700))
+        objs.append(part("hat", ellipsoid((0.045, 1.715, 0.133), (0.026, 0.03, 0.012)), (0.0, 1.67, 0.1), (0.09, 1.76, 0.17), 0.0045, kit.gloss("#e0b04a", 0.25, 0.4), 300))
+    elif beach:
         # Flip-flops, and a straw hat that has seen better days
         foot = both(lambda s: blend(0.03, ellipsoid((s * 0.112, 0.055, 0.05), (0.05, 0.035, 0.12)), ellipsoid((s * 0.108, 0.075, -0.02), (0.046, 0.05, 0.055))))
         objs.append(part("feet", foot, (-0.2, 0.0, -0.12), (0.2, 0.16, 0.2), 0.007, skin(face, "#b8432f", []), 800))
@@ -560,11 +608,12 @@ def ring(c, radius, tube, squash=1.0):
     return f
 
 
-def landlady():
-    """Mrs. Crumb: small, stout, immaculate, and never impressed."""
-    face = "#e0ab8a"
+def landlady(ranger=False):
+    """Mrs. Crumb: small, stout, immaculate, and never impressed. Or Ranger
+    Fern, who keeps the woods the same way."""
+    face = "#96603f" if ranger else "#e0ab8a"
     sk = skin(face, "#b8503f", [((0, 1.258, 0.19), 0.05, 0.4), ((0.075, 1.24, 0.11), 0.055, 0.5), ((-0.075, 1.24, 0.11), 0.055, 0.5)])
-    lidm = skin("#8f86a6", "#8a6f90", [])
+    lidm = skin("#7d4d33", "#6a3a28", []) if ranger else skin("#8f86a6", "#8a6f90", [])
     skull = blend(0.04, ellipsoid((0, 1.325, 0.025), (0.108, 0.112, 0.122)), ellipsoid((0, 1.232, 0.045), (0.103, 0.08, 0.096)),
                   ellipsoid((0, 1.17, 0.08), (0.045, 0.032, 0.044)), limb([(0, 1.2, 0), (0, 1.03, -0.02)], [0.07, 0.076]))
     nose = blend(0.012, limb([(0, 1.29, 0.13), (0, 1.262, 0.175), (0, 1.264, 0.2)], [0.014, 0.022, 0.021]))
@@ -572,20 +621,21 @@ def landlady():
     head = blend(0.015, blend(0.03, skull, both(lambda s: ellipsoid((s * 0.076, 1.225, 0.09), (0.052, 0.044, 0.044)))), nose, ears)
     objs = [part("head", head, (-0.16, 0.99, -0.13), (0.16, 1.47, 0.25), 0.0055, sk, 2800)]
     objs += goggles(0.046, 1.308, 0.118, 0.037, lidm)
-    objs.append(part("lips", limb([(-0.022, 1.185, 0.13), (0, 1.196, 0.144), (0.022, 1.185, 0.13)], [0.007, 0.012, 0.007]), (-0.05, 1.17, 0.1), (0.05, 1.23, 0.18), 0.004, flatmat("#a5303a"), 260))
+    objs.append(part("lips", limb([(-0.022, 1.185, 0.13), (0, 1.196, 0.144), (0.022, 1.185, 0.13)], [0.007, 0.012, 0.007]), (-0.05, 1.17, 0.1), (0.05, 1.23, 0.18), 0.004, flatmat("#7a3a30" if ranger else "#a5303a"), 260))
     objs += gob((0, 1.163, 0.108), (0.046, 0.044, 0.043))
     # A set of stiff silver curls
     curls = lambda p: 0.0085 * np.sin(p[..., 0] * 88) * np.sin(p[..., 1] * 92 + 1) * np.sin(p[..., 2] * 84)
-    hm = hair_mat("#8b8c98", "#dcdad8")
+    hm = hair_mat("#17100d", "#4a3023") if ranger else hair_mat("#8b8c98", "#dcdad8")
     cap_ = carve(ellipsoid((0, 1.345, -0.012), (0.134, 0.13, 0.137)), limb([(0, 1.3, 0.17), (0, 1.22, 0.1)], [0.095, 0.115]), 0.02)
     objs.append(part("hair", ripple(blend(0.02, cap_, ellipsoid((0, 1.455, -0.045), (0.075, 0.055, 0.07))), curls), (-0.17, 1.17, -0.18), (0.17, 1.54, 0.16), 0.0058, hm, 3600))
     brows = both(lambda s: limb([(s * 0.02, 1.372, 0.138), (s * 0.05, 1.388, 0.13), (s * 0.085, 1.376, 0.1)], [0.006, 0.007, 0.003]))
-    objs.append(part("brow", brows, (-0.1, 1.345, 0.07), (0.1, 1.41, 0.17), 0.0036, hair_mat("#6b6874", "#8d8a94"), 500))
+    objs.append(part("brow", brows, (-0.1, 1.345, 0.07), (0.1, 1.41, 0.17), 0.0036, hair_mat("#17100d", "#33211a") if ranger else hair_mat("#6b6874", "#8d8a94"), 500))
     # Winged spectacles
     specs = lambda s: blend(0.004, ring((s * 0.051, 1.306, 0.16), 0.045, 0.0052, 0.92), limb([(s * 0.088, 1.33, 0.157), (s * 0.118, 1.356, 0.142)], [0.008, 0.004]), limb([(s * 0.098, 1.32, 0.15), (s * 0.115, 1.3, 0.02)], [0.0045, 0.0035]))
-    objs.append(part("specs", blend(0.003, both(specs), limb([(-0.01, 1.306, 0.165), (0.01, 1.306, 0.165)], [0.005, 0.005])), (-0.14, 1.23, 0.0), (0.14, 1.38, 0.19), 0.0034, kit.gloss("#5b1f33", 0.3, 0.6), 1500))
+    if not ranger:
+        objs.append(part("specs", blend(0.003, both(specs), limb([(-0.01, 1.306, 0.165), (0.01, 1.306, 0.165)], [0.005, 0.005])), (-0.14, 1.23, 0.0), (0.14, 1.38, 0.19), 0.0034, kit.gloss("#5b1f33", 0.3, 0.6), 1500))
     # Plum cardigan over a cream blouse, heather tweed skirt
-    plum = kit.cloth("#6d3350", "#512339", 150)
+    plum = kit.cloth("#4d6640", "#38502f", 150) if ranger else kit.cloth("#6d3350", "#512339", 150)
     body = blend(0.06, ellipsoid((0, 0.95, -0.005), (0.158, 0.13, 0.112)), ellipsoid((0, 0.86, 0.05), (0.158, 0.1, 0.118)), ellipsoid((0, 0.7, 0.005), (0.18, 0.14, 0.142)))
     body = blend(0.012, body, limb([(-0.1, 0.61, 0.0), (0.1, 0.61, 0.0)], [0.088, 0.088]))
     slit = lambda p: np.maximum(np.abs(p[..., 0]) - 0.012 - 0.32 * np.maximum(0, p[..., 1] - 0.88), 0.03 - p[..., 2])
@@ -599,7 +649,17 @@ def landlady():
         a = math.radians(-78 + 13 * i)
         b = ellipsoid((math.sin(a) * 0.076, 1.055 - 0.052 * math.cos(a) ** 2, 0.012 + 0.098 * math.cos(a)), (0.0105,) * 3)
         beads = b if beads is None else (lambda p, x=beads, y=b: np.minimum(x(p), y(p)))
-    objs.append(part("collar", beads, (-0.1, 0.98, -0.02), (0.1, 1.08, 0.14), 0.0042, kit.gloss("#f3ead8", 0.2, 0.7), 900))
+    if ranger:
+        objs.append(part("collar", limb([(0, 1.03, 0.098), (0, 0.97, 0.125), (0, 0.9, 0.16)], [0.014, 0.017, 0.02], 0.6), (-0.04, 0.86, 0.06), (0.04, 1.06, 0.2), 0.005, kit.cloth("#8a4a24"), 300))
+        objs.append(part("hoodie", ellipsoid((0.085, 0.97, 0.098), (0.024, 0.028, 0.012)), (0.04, 0.92, 0.06), (0.13, 1.02, 0.14), 0.0045, kit.gloss("#e0b04a", 0.25, 0.4), 260))
+        straw = kit.cloth("#a3794a", "#83603a", 130)
+        wide = lambda p: np.maximum(np.hypot(p[..., 0], p[..., 2] + 0.0) - 0.235, np.abs(p[..., 1] - 1.4 - 0.1 * p[..., 2] * 0 - 0.02 * np.cos(2 * np.arctan2(p[..., 0], p[..., 2]))) - 0.008)
+        top = blend(0.02, limb([(0, 1.42, -0.005), (0, 1.5, -0.005)], [0.122, 0.1]), ellipsoid((0, 1.56, -0.005), (0.05, 0.06, 0.05)))
+        dents = both(lambda s: ellipsoid((s * 0.075, 1.59, 0.06), (0.045, 0.06, 0.045)))
+        objs.append(part("hat", lift(0.045, blend(0.015, wide, lambda p: np.maximum(carve(top, dents, 0.02)(p), 1.395 - p[..., 1]))), (-0.25, 1.38, -0.25), (0.25, 1.71, 0.25), 0.007, straw, 2400))
+        objs.append(part("hat", lift(0.045, lambda p: np.maximum(limb([(0, 1.42, -0.005), (0, 1.5, -0.005)], [0.129, 0.107])(p), np.abs(p[..., 1] - 1.43) - 0.016)), (-0.15, 1.43, -0.15), (0.15, 1.52, 0.15), 0.0065, kit.cloth("#4a2a18"), 500))
+    else:
+        objs.append(part("collar", beads, (-0.1, 0.98, -0.02), (0.1, 1.08, 0.14), 0.0042, kit.gloss("#f3ead8", 0.2, 0.7), 900))
 
     def skirt(p):
         x, y, z = p[..., 0], p[..., 1], p[..., 2]
@@ -607,10 +667,12 @@ def landlady():
         a = np.arctan2(x, z)
         k = np.sqrt((x / (0.175 + 0.05 * t)) ** 2 + (z / (0.14 + 0.045 * t)) ** 2) / (1 + 0.035 * t * np.sin(a * 12))
         return np.maximum(np.maximum((k - 1) * 0.16, y - 0.68), 0.3 - y)
-    objs.append(part("robe", skirt, (-0.26, 0.26, -0.22), (0.26, 0.72, 0.22), 0.009, tartan("tweed", "#7b6f63", "#5a4a50", "#b39a72", 0.15), 1700))
-    stock = kit.cloth("#a9826a", "#8d6a55", 200)
-    legs = both(lambda s: limb([(s * 0.075, 0.56, 0), (s * 0.078, 0.32, 0.004), (s * 0.08, 0.09, -0.01)], [0.07, 0.053, 0.036]))
-    objs.append(part("legs", legs, (-0.17, 0.03, -0.1), (0.17, 0.62, 0.1), 0.008, stock, 900))
+    if not ranger:
+        objs.append(part("robe", skirt, (-0.26, 0.26, -0.22), (0.26, 0.72, 0.22), 0.009, tartan("tweed", "#7b6f63", "#5a4a50", "#b39a72", 0.15), 1700))
+    stock = kit.cloth("#6f6244", "#544a33", 170) if ranger else kit.cloth("#a9826a", "#8d6a55", 200)
+    wide_ = (0.092, 0.075, 0.062) if ranger else (0.07, 0.053, 0.036)
+    legs = both(lambda s: limb([(s * 0.075, 0.56, 0), (s * 0.078, 0.32, 0.004), (s * 0.08, 0.09, -0.01)], wide_))
+    objs.append(part("legs", legs, (-0.19, 0.03, -0.12), (0.19, 0.67, 0.12), 0.008, stock, 1100 if ranger else 900))
     shoe = both(lambda s: blend(0.018, ellipsoid((s * 0.083, 0.045, 0.045), (0.041, 0.034, 0.088)), limb([(s * 0.082, 0.065, -0.02), (s * 0.082, 0.022, -0.04)], [0.036, 0.024])))
     objs.append(part("feet", shoe, (-0.15, -0.005, -0.1), (0.15, 0.13, 0.16), 0.0062, kit.gloss("#4a2616", 0.35, 0.5), 900))
     arms = both(lambda s: limb([(s * 0.148, 1.01, -0.01), (s * 0.215, 0.81, -0.012), (s * 0.238, 0.635, 0.015)], [0.06, 0.053, 0.046]))
@@ -620,7 +682,7 @@ def landlady():
     # The handbag of doom
     bag = blend(0.02, limb([(0.262, 0.47, -0.035), (0.262, 0.47, 0.075)], [0.045, 0.045]), limb([(0.262, 0.41, -0.055), (0.262, 0.41, 0.095)], [0.048, 0.048]))
     strap = lambda p: np.sqrt((np.sqrt((p[..., 2] - 0.02) ** 2 + ((p[..., 1] - 0.52) / 1.5) ** 2) - 0.055) ** 2 + (p[..., 0] - 0.262) ** 2) - 0.0065
-    objs.append(part("bag", lambda p: np.minimum(bag(p), strap(p)), (0.18, 0.33, -0.13), (0.34, 0.64, 0.17), 0.0062, kit.gloss("#6e1f22", 0.35, 0.5), 1100))
+    objs.append(part("bag", lambda p: np.minimum(bag(p), strap(p)), (0.18, 0.33, -0.13), (0.34, 0.64, 0.17), 0.0062, kit.gloss("#7a5230" if ranger else "#6e1f22", 0.35, 0.5), 1100))
     bones = {
         "hips": ((0, 0.58, 0), (0, 0.74, 0), None), "chest": ((0, 0.74, 0), (0, 1.02, 0), "hips"), "head": ((0, 1.08, 0.0), (0, 1.45, 0.0), "chest"),
         "brow": ((0, 1.38, 0.12), (0, 1.42, 0.12), "head"),
@@ -744,8 +806,9 @@ def gull():
     return objs, bones
 
 
-def cat():
-    """Biscuit: a well-fed ginger tabby who was here first."""
+def cat(raccoon=False):
+    """Biscuit: a well-fed ginger tabby who was here first. Or Bandit, a
+    raccoon with the same views on ownership."""
     n = kit.Nodes("fur")
     w = n.new("ShaderNodeTexWave", bands_direction="Y")
     w.inputs["Scale"].default_value = 6.5
@@ -756,19 +819,38 @@ def cat():
     c = n.mix(c, n.ramp(n.noise(140, 4, shift=False), [(0.3, (0.72,) * 3 + (1,)), (0.7, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
     for at, r in (((0, 0.21, 0.2), 0.1), ((0, 0.325, 0.325), 0.062), ((0.052, 0.02, 0.15), 0.06), ((-0.052, 0.02, 0.15), 0.06), ((0.06, 0.02, -0.17), 0.06), ((-0.06, 0.02, -0.17), 0.06), ((0, 0.65, -0.3), 0.06)):
         c = n.mix(c, lin("#f0e3cc"), spot_mask(n, at, r, 0.7))
+    if raccoon:
+        speck = n.noise(150, 4, (1, 0.35, 1), shift=False)
+        c = n.ramp(speck, [(0.32, lin("#4b4744")), (0.55, lin("#8a837b")), (0.72, lin("#b9b0a4"))])
+        light, dark = "#ddd4c4", "#171312"
+        # Rings up the tail
+        axes = n.new("ShaderNodeSeparateXYZ")
+        n.link(n.pos, axes.inputs[0])
+        stops = []
+        for k in range(5):
+            stops += [(0.345 + k * 0.066, lin(dark)), (0.372 + k * 0.066, lin(dark)), (0.38 + k * 0.066, lin(light)), (0.403 + k * 0.066, lin(light))]
+        behind = n.ramp(axes.outputs["Y"], [(0.262, (0, 0, 0, 1)), (0.285, (1, 1, 1, 1))])
+        c = n.mix(c, n.ramp(axes.outputs["Z"], stops), behind)
+        # Black mask, then a pale brow and muzzle
+        for at, r, col, soft in (((0, 0.2, 0.2), 0.09, "#c9bfae", 0.3), ((0.07, 0.38, 0.285), 0.078, dark, 0.75), ((-0.07, 0.38, 0.285), 0.078, dark, 0.75), ((0, 0.4, 0.33), 0.03, dark, 0.5),
+                                 ((0, 0.33, 0.35), 0.062, light, 0.75), ((0.06, 0.462, 0.29), 0.052, light, 0.6), ((-0.06, 0.462, 0.29), 0.052, light, 0.6), ((0.125, 0.4, 0.2), 0.05, light, 0.5), ((-0.125, 0.4, 0.2), 0.05, light, 0.5)):
+            c = n.mix(c, lin(col), spot_mask(n, at, r, soft))
+        for s in (1, -1):
+            for z in (0.15, -0.18):
+                c = n.mix(c, lin("#221d1b"), spot_mask(n, (s * 0.055, 0.02, z), 0.075, 0.4))
     fur = n.done(c, 0.95)
     fuzz = lambda p: 0.0022 * np.sin(p[..., 0] * 190 + p[..., 1] * 60) * np.sin(p[..., 2] * 170 + p[..., 1] * 90)
     trunk = blend(0.05, limb([(0, 0.25, -0.17), (0, 0.245, 0.0), (0, 0.258, 0.14)], [0.1, 0.104, 0.086]), ellipsoid((0, 0.2, -0.03), (0.1, 0.085, 0.15)), limb([(0, 0.27, 0.15), (0, 0.35, 0.215)], [0.074, 0.066]))
     fore = both(lambda s: blend(0.015, limb([(s * 0.05, 0.21, 0.13), (s * 0.052, 0.1, 0.135), (s * 0.052, 0.03, 0.14)], [0.046, 0.031, 0.027]), ellipsoid((s * 0.052, 0.025, 0.158), (0.031, 0.025, 0.041))))
     hind = both(lambda s: blend(0.015, limb([(s * 0.057, 0.215, -0.16), (s * 0.066, 0.11, -0.185), (s * 0.06, 0.03, -0.19)], [0.066, 0.036, 0.027]), ellipsoid((s * 0.06, 0.025, -0.168), (0.031, 0.025, 0.043))))
-    tail = limb([(0, 0.285, -0.25), (0, 0.4, -0.335), (0, 0.55, -0.35), (0, 0.65, -0.295)], [0.031, 0.029, 0.028, 0.021])
+    tail = limb([(0, 0.285, -0.25), (0, 0.4, -0.335), (0, 0.55, -0.35), (0, 0.65, -0.295)], [0.036, 0.052, 0.054, 0.026] if raccoon else [0.031, 0.029, 0.028, 0.021])
     objs = [part("fur", ripple(blend(0.028, trunk, fore, hind, tail), fuzz), (-0.17, -0.01, -0.42), (0.17, 0.7, 0.31), 0.0068, fur, 5200)]
     skull = blend(0.03, ellipsoid((0, 0.378, 0.235), (0.103, 0.088, 0.086)), both(lambda s: ellipsoid((s * 0.036, 0.338, 0.3), (0.042, 0.032, 0.034))), ellipsoid((0, 0.315, 0.29), (0.03, 0.022, 0.028)))
-    ears = both(lambda s: carve(limb([(s * 0.058, 0.43, 0.228), (s * 0.084, 0.515, 0.22)], [0.042, 0.007]), ellipsoid((s * 0.071, 0.462, 0.265), (0.02, 0.036, 0.022)), 0.006))
+    ears = both(lambda s: carve(limb([(s * 0.058, 0.43, 0.228), (s * 0.084, 0.49 if raccoon else 0.515, 0.22)], [0.042, 0.026 if raccoon else 0.007]), ellipsoid((s * 0.071, 0.462, 0.265), (0.02, 0.036, 0.022)), 0.006))
     sockets = both(lambda s: ellipsoid((s * 0.045, 0.392, 0.312), (0.026, 0.024, 0.018)))
     objs.append(part("cathead", ripple(blend(0.012, carve(skull, sockets, 0.01), ears), fuzz), (-0.14, 0.26, 0.12), (0.14, 0.55, 0.36), 0.0052, fur, 3200))
-    objs += eyes((0, 0.37, 0.2), 0.044, 0.022, 0.085, 0.027, "#a9b83a", flatmat("#c47a34"), 0.25)
-    objs.append(part("nose", blend(0.004, ellipsoid((0, 0.352, 0.334), (0.012, 0.008, 0.008)), limb([(0, 0.345, 0.335), (0, 0.334, 0.334)], [0.004, 0.003])), (-0.02, 0.325, 0.315), (0.02, 0.37, 0.35), 0.003, flatmat("#b4505a"), 160))
+    objs += eyes((0, 0.37, 0.2), 0.044, 0.022, 0.085, 0.027, "#6b4a22" if raccoon else "#a9b83a", flatmat("#2a2422" if raccoon else "#c47a34"), 0.25)
+    objs.append(part("nose", blend(0.004, ellipsoid((0, 0.352, 0.334), (0.012, 0.008, 0.008)), limb([(0, 0.345, 0.335), (0, 0.334, 0.334)], [0.004, 0.003])), (-0.02, 0.325, 0.315), (0.02, 0.37, 0.35), 0.003, flatmat("#1a1514" if raccoon else "#b4505a"), 160))
     objs += shout((0, 0.318, 0.312), (0.02, 0.02, 0.022))
     whisk = None
     for s in (1, -1):
@@ -783,8 +865,9 @@ def cat():
         h = q @ ax
         rad = np.linalg.norm(q - h[..., None] * ax, axis=-1)
         return np.sqrt((rad - 0.077) ** 2 + (h * 0.5) ** 2) - 0.0085
-    objs.append(part("band", band, (-0.1, 0.2, 0.08), (0.1, 0.4, 0.29), 0.0052, kit.cloth("#2f6f7a", "#235761", 150), 700))
-    objs.append(part("band", ellipsoid((0, 0.238, 0.248), (0.016, 0.016, 0.016)), (-0.03, 0.21, 0.22), (0.03, 0.27, 0.28), 0.004, kit.gloss("#d9a441", 0.25, 0.8), 160))
+    if not raccoon:
+        objs.append(part("band", band, (-0.1, 0.2, 0.08), (0.1, 0.4, 0.29), 0.0052, kit.cloth("#2f6f7a", "#235761", 150), 700))
+        objs.append(part("band", ellipsoid((0, 0.238, 0.248), (0.016, 0.016, 0.016)), (-0.03, 0.21, 0.22), (0.03, 0.27, 0.28), 0.004, kit.gloss("#d9a441", 0.25, 0.8), 160))
     bones = {
         "hips": ((0, 0.25, -0.16), (0, 0.25, -0.02), None), "chest": ((0, 0.25, 0.0), (0, 0.26, 0.15), "hips"), "head": ((0, 0.31, 0.18), (0, 0.4, 0.25), "chest"),
         "tail": ((0, 0.285, -0.25), (0, 0.4, -0.335), "hips"), "tip": ((0, 0.42, -0.34), (0, 0.65, -0.3), "tail"),
@@ -987,7 +1070,8 @@ def finish(name, objs, bones, size=1024):
 if __name__ == "__main__":
     who = sys.argv[1]
     kit.reset()
-    objs, bones = {"baz": baz, "player": player, "landlady": landlady, "driver": driver, "cat": cat, "beachbaz": lambda: baz(True), "lifeguard": lambda: driver(True), "gull": gull}[who]()
+    objs, bones = {"baz": baz, "player": player, "landlady": landlady, "driver": driver, "cat": cat, "beachbaz": lambda: baz(True), "lifeguard": lambda: driver(True), "gull": gull,
+                   "campbaz": lambda: baz(camp=True), "ranger": lambda: landlady(True), "raccoon": lambda: cat(True)}[who]()
     if len(sys.argv) > 2:
         import preview
         preview.tag_random()
@@ -1002,7 +1086,7 @@ if __name__ == "__main__":
         r = bpy.context.scene.render
         r.resolution_x, r.resolution_y = 560, 760
         shots = []
-        for i, (dist, y, fov, ang) in enumerate({"cat": ((2.0, 0.32, 28, 1.0), (1.2, 0.36, 22, 0.45)), "gull": ((1.6, 0.27, 26, 1.0), (1.0, 0.42, 22, 0.5))}.get(who, ((4.2, 0.95, 28, 0.55), (1.9, {"baz": 1.52, "beachbaz": 1.6, "lifeguard": 1.5, "landlady": 1.28, "driver": 1.5}.get(who, 1.4), 18, 0.45)))):
+        for i, (dist, y, fov, ang) in enumerate({"cat": ((2.0, 0.32, 28, 1.0), (1.2, 0.36, 22, 0.45)), "raccoon": ((2.0, 0.32, 28, 1.0), (1.2, 0.36, 22, 0.45)), "gull": ((1.6, 0.27, 26, 1.0), (1.0, 0.42, 22, 0.5))}.get(who, ((4.2, 0.95, 28, 0.55), (1.9, {"baz": 1.52, "beachbaz": 1.6, "campbaz": 1.55, "ranger": 1.35, "lifeguard": 1.5, "landlady": 1.28, "driver": 1.5}.get(who, 1.4), 18, 0.45)))):
             preview.camera(0)
             cam = bpy.context.scene.camera
             cam.location = (math.sin(ang) * dist, -math.cos(ang) * dist, y)

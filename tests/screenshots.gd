@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders a few staged moments to PNG, for checking the look by eye. Add
-## `seaside` after the folder for the second level, `lesson` for the
+## `seaside` or `camp` after the folder for the other levels, `lesson` for the
 ## tutorial, or `film` and a level id for its highlights:
 ##   godot --path . --fixed-fps 60 --script res://tests/screenshots.gd -- /output/folder
 
@@ -63,7 +63,7 @@ func _run() -> void:
 		quit()
 		return
 	if OS.get_cmdline_user_args().size() > 1:
-		await _seaside()
+		await call("_" + OS.get_cmdline_user_args()[1])
 		quit()
 		return
 	await _snap("1_title", 1.0)
@@ -176,6 +176,65 @@ func _caught_out(index: int, item: String, floor_index: int, x: float) -> void:
 	main.sim._trigger(main.level.find_prank(item, main.sim.task.spot))
 
 
+func _camp() -> void:
+	main.hud.level_picked.emit("camp")
+	await _snap("c01_title", 1.0)
+	_busy(0, 0, 8.6)
+	await _snap("c02_bed", 1.8)
+	_busy(1, 0, 11.6)
+	await _snap("c03_chair", 1.6)
+	_busy(2, 0, 11.0)
+	await _snap("c04_smores", 1.6)
+	_busy(3, 1, 7.2)
+	await _snap("c05_cream", 1.6)
+	_busy(4, 1, 13.4)
+	await _snap("c06_owls", 1.6)
+	_busy(5, 0, 15.0)
+	await _snap("c07_fish", 1.8)
+	main.wide_shot = true
+	await _snap("c08_wide", 1.6)
+	main.wide_shot = false
+	_busy(4, 1, 10.6)
+	main.sim.cooldowns["decklamp"] = GameSim.LANTERN_OUT + GameSim.LANTERN_REST
+	main.sim.baz.place(1, 12.6)
+	main.sim.baz.facing = -1
+	main.sim.state = GameSim.Baz.WALK
+	await _snap("c09_dark", 0.8)
+	_caught_out(3, "goo", 1, 4.6)
+	await _snap("c10_glow", 1.2)
+	_caught_out(5, "line", 0, 15.2)
+	main.sim.rigged["lake"] = main.level.find_prank("ice", "lake")
+	await _snap("c11_lake", 2.0)
+	_busy(4, 1, 13.0)
+	main.sim.rigged["lake"] = main.level.find_prank("ice", "lake")
+	main.sim.baz.place(1, 16.15)
+	main.sim._trigger(main.level.find_prank("soap", "lookout_floor"))
+	await _snap("c12_over", 0.5)
+	_busy(3, 1, 9.6)
+	main.sim.baz.place(1, 6.8)
+	main.sim.rigged["canopy_floor"] = main.level.find_prank("pinecones", "canopy_floor")
+	main.sim._trigger(main.level.find_prank("syrup", "tree_door"))
+	await _snap("c13_door", 1.0)
+	_busy(0, 0, 15.2)
+	main.sim.rigged["jetty_boards"] = main.level.find_prank("net", "jetty_boards")
+	var fern: Bystander = main.sim.bystander("ranger")
+	fern.come()
+	fern.actor.place(0, 17.6)
+	main.sim.bystander("raccoon").actor.place(0, 13.0)
+	await _snap("c14_fern", 1.4)
+	main.sim._startle("raccoon")
+	await _snap("c15_raccoon", 0.5)
+	main.sim.player.place(1, 14.5)
+	main.sim.player.enter_link(main.level.raw.links[2], false)
+	await _snap("c16_pole", 0.12)
+	main.sim.score = 500
+	main.sim._finish("left")
+	await _snap("c17_result", 0.3)
+	main._to_title()
+	main.hud.show_book(main.progress)
+	await _snap("c18_book", 0.3)
+
+
 func _seaside() -> void:
 	main.hud.level_picked.emit("seaside")
 	await _snap("s1_title", 1.0)
@@ -242,7 +301,7 @@ func _film(id: String) -> void:
 	main._begin()
 	main.set_physics_process(false)
 	RenderingServer.render_loop_enabled = false
-	var bot := Bot.new(main.sim, (Bot.SEASIDE_PLAN if id == "seaside" else Bot.HOME_PLAN).duplicate())
+	var bot := Bot.new(main.sim, {"seaside": Bot.SEASIDE_PLAN, "camp": Bot.CAMP_PLAN}.get(id, Bot.HOME_PLAN).duplicate())
 	while not main.sim.finished:
 		main._advance(1.0 / 60.0, bot.input())
 	await _snap("f0_result", 0.3)

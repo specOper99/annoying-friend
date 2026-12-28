@@ -18,6 +18,14 @@ const SEASIDE_PLAN := [
 	["craft"], ["suncream", "rig"], ["tin", "rig"], ["wash_floor", "rig"],
 ]
 
+## A night in the woods that ends in gold.
+const CAMP_PLAN := [
+	["baitbox", "search"], ["rod", "rig"], ["cooler", "search"], ["lake", "rig"], ["campchair", "rig"],
+	["larder", "search"], ["firepit", "rig"], ["van_door", "rig"], ["washbag", "search"], ["bugspray", "rig"], ["tree_door", "rig"],
+	["forage", "search"], ["canopy_floor", "rig"], ["decklamp", "snuff"], ["lookout_floor", "rig"], ["chest", "search"],
+	["log", "search"], ["vanbed", "rig"], ["jetty_boards", "rig"],
+]
+
 var sim: GameSim
 var errands: Array # [spot id] or [spot id, "craft"], or ["wait", spot id, state]
 var index := 0
@@ -50,7 +58,7 @@ func input() -> Dictionary:
 			if sim.rigged.has(spot.id) or _landed_at(spot.id):
 				index += 1
 				return {}
-		"distract":
+		"distract", "snuff":
 			if sim.cooldowns.get(spot.id, 0.0) > 0.0:
 				index += 1
 				return {}

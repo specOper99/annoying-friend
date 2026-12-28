@@ -44,14 +44,17 @@ def tag_random():
 if __name__ == "__main__":
     out, rooms = sys.argv[1], sys.argv[2].split(",")
     import common
-    if "cabin" in rooms or "seaside" in rooms:
-        common.choose("cabin")
+    for name, place in common.SETS.items():
+        if rooms[0] in place["modules"]:
+            common.choose(name)
     kit.reset()
     for r in rooms:
         importlib.import_module(r).build()
     tag_random()
     for level in (0, 1):
         common.fill_light(level)
+    if common.place is not common.SETS["house"]:
+        common.key_light()
     setup(int(sys.argv[4]) if len(sys.argv) > 4 else 48)
     camera(float(sys.argv[3]) if len(sys.argv) > 3 else 9.5, *(float(v) for v in sys.argv[5:7]))
     r = bpy.context.scene.render
