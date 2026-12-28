@@ -2,7 +2,7 @@
 texture per room, so the game only has to show finished pictures on simple
 geometry.
 
-    python art/bake.py [house|cabin] [texture size] [samples] [room,room,...]
+    python art/bake.py [house|cabin|camp] [texture size] [samples] [room,room,...]
 """
 import json
 import os
@@ -32,7 +32,7 @@ def build_all(modules):
         __import__(r).build()
     for level in (0, 1):
         common.fill_light(level)
-    kit.area((6, 14, 20), (10, 0, 0), 5200, (14, 6), "#ffd9b0")
+    common.key_light()
     preview.tag_random()
     preview.setup(64)
     bpy.context.scene.cycles.sample_clamp_indirect = 3.0

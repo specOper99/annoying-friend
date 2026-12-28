@@ -1,6 +1,6 @@
 class_name CatView
 extends Node3D
-## Biscuit. Same idea as CharacterView, but on four legs.
+## Biscuit or Bandit. Same idea as CharacterView, but on four legs.
 
 const SIZE := 1.3
 
@@ -14,13 +14,13 @@ var blink := 2.0
 var talking := 0.0
 
 
-func setup(_who: String) -> void:
+func setup(who: String) -> void:
 	scale = Vector3.ONE * SIZE
 	body = Mk.pivot(self, Vector3.ZERO)
-	var model: Node3D = load(CharacterView.ART + "cat.glb").instantiate()
+	var model: Node3D = load(CharacterView.ART + who + ".glb").instantiate()
 	body.add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
-	var paint := CharacterView.painted(load(CharacterView.ART + "cat.webp"))
+	var paint := CharacterView.painted(load(CharacterView.ART + who + ".webp"))
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		parts[str(part.name)] = part
 		part.material_override = paint

@@ -78,6 +78,9 @@ func validate() -> Array[String]:
 		var brings: String = spot.get("distraction", {}).get("brings", "")
 		if brings != "" and not raw.get("bystanders", []).any(func(w: Dictionary) -> bool: return w.id == brings):
 			problems.append("distraction %s brings unknown %s" % [spot.id, brings])
+	for spot: Dictionary in raw.spots:
+		if spot.has("lantern") and room_at(int(spot.floor), spot.x).get("id", "") != spot.lantern:
+			problems.append("lantern %s is not in %s" % [spot.id, spot.lantern])
 	for task: Dictionary in raw.routine:
 		if not spots.has(task.spot):
 			problems.append("routine visits unknown spot %s" % task.spot)

@@ -28,8 +28,13 @@ A level is a file in `data/levels` plus a set of baked rooms in
 1. Write the level file. `place` names the art folder and `front` the part that
    is outside every room; `cast`, `lines`, `leave` and `results` are optional.
    Prank spots need ids no other level uses, since the prank book is shared.
+   A spot with `lantern` can be blown out to make the room it names dark for a
+   while, `wet` marks water to fall into, and `night` turns on the moonlight.
 2. Model the rooms in `art/`, add the place to `SETS` in `art/common.py`, then
-   run `python art/bake.py <place> 2048 24`.
+   run `python art/bake.py <place> 2048 24`. `key` and `fill` in `SETS` replace
+   the evening light, as in the camp site's moonlight.
+   Copy the `[params]` import settings from the seaside's `.import` files, or
+   Godot stores the textures three times as large.
 3. Add the file to `LEVELS` in `scripts/main.gd`.
 4. List its art in `exclude_filter` in `export_presets.cfg`. Only the first level
    comes with the game; `tools/export_web.sh` packs each of the others into

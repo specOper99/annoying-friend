@@ -19,19 +19,27 @@ static func build_trap(item: String, parent: Node3D) -> void:
 			bar.rotation.y = 0.4
 			for i in 9:
 				Mk.ball(parent, 0.03 + 0.015 * (i % 3), Vector3(sin(i * 1.9) * 0.32, 0.03, 0.15 + cos(i * 1.3) * 0.25), Color(1, 1, 1, 0.45))
-		"flour":
+		"flour", "mix":
 			# A bucket balanced over the door
 			Mk.tube(parent, 0.15, 0.115, 0.26, Vector3(0, 1.98, 0.92), Color("8f9a9c"))
 			Mk.tube(parent, 0.158, 0.158, 0.025, Vector3(0, 2.11, 0.92), Color("6d777a"))
 			var heap := Mk.ball(parent, 0.13, Vector3(0, 2.11, 0.92), Color("f4ecd8"))
 			heap.scale.y = 0.5
 			Mk.tube(parent, 0.008, 0.008, 0.2, Vector3(0, 2.18, 0.92), Color("5a4632"))
-		"honey", "glue":
+		"honey", "glue", "syrup":
+			var goo := Color("a4551e") if item == "syrup" else Color("e8c23a")
 			# Smeared over both handles, with a few drips
 			for side: float in [-1.0, 1.0]:
 				for blob: Array in [[0.0, 0.0, 0.075], [0.05, 0.03, 0.045], [-0.05, 0.01, 0.05], [0.01, -0.09, 0.035], [-0.03, -0.15, 0.026], [0.02, -0.21, 0.02]]:
-					var drop := Mk.ball(parent, blob[2], Vector3(side * 0.1, 1.05 + blob[1], 0.605 + blob[0]), Color("e8c23a"))
-					drop.material_override = Mk.shiny(Color("e8c23a"))
+					var drop := Mk.ball(parent, blob[2], Vector3(side * 0.1, 1.05 + blob[1], 0.605 + blob[0]), goo)
+					drop.material_override = Mk.shiny(goo)
+		"pinecones":
+			for i in 11:
+				var cone := Mk.ball(parent, 0.05, Vector3(sin(i * 2.4) * 0.42, 0.05, 0.1 + cos(i * 1.7) * 0.42), Color("8a5a35").darkened(0.12 * (i % 3)))
+				cone.scale = Vector3(1.0, 0.95, 1.5)
+				cone.rotation.y = i * 1.3
+				for ring: float in [-0.03, 0.0, 0.03]:
+					Mk.tube(cone, 0.036, 0.056 - absf(ring) * 0.5, 0.02, Vector3(0, 0, ring), Color("6d4426")).rotation.x = PI / 2
 		"net":
 			# Spread flat, with floats round the edge and a tripping cord
 			var weave := Mk.box(parent, Vector3(1.0, 0.012, 1.3), Vector3(0, 0.02, 0.2), Color.WHITE)

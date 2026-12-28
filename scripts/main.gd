@@ -1,7 +1,7 @@
 extends Node3D
 ## Wires the simulation to the 3D view, the HUD and the player's input.
 
-const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json"]
+const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json", "res://data/levels/camp.json"]
 const H := LevelData.FLOOR_HEIGHT
 
 enum Mode { TITLE, PLAY, PAUSE, RESULT, REPLAY }
@@ -24,6 +24,9 @@ var sfx: Sfx
 var camera: Camera3D
 var close_up: Camera3D
 var sight: MeshInstance3D
+var environment: Environment
+var sun: DirectionalLight3D
+var baz_lift := 0.0 # standing in a bathtub, or sunk in a lake
 var speech: Label3D
 var speech_left := 0.0
 var extras: Dictionary = {} # bystander id -> view
@@ -84,7 +87,7 @@ func _ready() -> void:
 
 
 func _build_stage() -> void:
-	var environment := Environment.new()
+	environment = Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color("4aa8e0")
@@ -94,16 +97,12 @@ func _build_stage() -> void:
 	environment.sky = Sky.new()
 	environment.sky.sky_material = sky_material
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("cfd4ff")
-	environment.ambient_light_energy = 0.6
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-32, 28, 0)
-	sun.light_color = Color("fff1d6")
-	sun.light_energy = 0.42
 	sun.shadow_enabled = false # the rooms are already lit
 	add_child(sun)
 	sight = MeshInstance3D.new()
@@ -176,6 +175,12 @@ func _build_level(data: LevelData) -> void:
 	house = HouseView.new()
 	stage.add_child(house)
 	house.setup(level)
+	# Moonlight for the characters, or a low sun
+	var night: bool = level.raw.get("night", false)
+	sun.light_color = Color("a9bcff") if night else Color("fff1d6")
+	sun.light_energy = 0.34 if night else 0.42
+	environment.ambient_light_color = Color("a3b1ee") if night else Color("cfd4ff")
+	environment.ambient_light_energy = 0.5 if night else 0.6
 	player_view = CharacterView.new()
 	stage.add_child(player_view)
 	player_view.setup("player")
@@ -184,7 +189,7 @@ func _build_level(data: LevelData) -> void:
 	baz_view.setup("baz", level.raw.get("cast", {}).get("baz", "baz"))
 	for info: Dictionary in level.raw.get("bystanders", []):
 		var model: String = info.get("model", info.id)
-		var view: Node3D = {"cat": CatView, "gull": GullView}.get(model, CharacterView).new()
+		var view: Node3D = {"cat": CatView, "raccoon": CatView, "gull": GullView}.get(model, CharacterView).new()
 		stage.add_child(view)
 		view.setup(model)
 		view.visible = false
@@ -553,12 +558,16 @@ func _show_baz(delta: float) -> void:
 	if not sim.baz.link.is_empty() or sim.state == GameSim.Baz.THROWN:
 		depth = HouseView.LINK_Z
 	var pip := sim.bystander("driver")
-	baz_view.visible = not sim.baz_in_chute()
+	# Over the edge of a deck he stays in full view.
+	baz_view.visible = not sim.baz_in_chute() or not level.raw.links.any(func(link: Dictionary) -> bool: return link.kind == "chute")
 	baz_view.pizza.visible = pip != null and pip.served and sim.state == GameSim.Baz.USE and sim.task.spot == level.entrance
 	# Standing in the bathtub, not through it.
 	var using: bool = sim.state == GameSim.Baz.USE or (sim.state == GameSim.Baz.REACT and sim.reaction.trigger == "use")
 	var lift := 0.24 if using and sim.task.pose == "shower" else 0.0
-	_place(baz_view, sim.baz_pos() + Vector2(0, lift), depth, delta)
+	if sim.state == GameSim.Baz.REACT and level.spots.values().any(func(spot: Dictionary) -> bool: return spot.get("wet", false) and int(spot.floor) == sim.baz.floor_index and absf(spot.x - sim.baz.x) < 0.1):
+		lift = -0.7 # up to his waist
+	baz_lift = lerpf(baz_lift, lift, minf(1.0, delta * 9.0))
+	_place(baz_view, sim.baz_pos() + Vector2(0, baz_lift), depth, delta)
 	baz_view.show_pose(pose, sim.baz.facing, delta)
 	_show_sight()
 
@@ -634,7 +643,16 @@ func _show_sight() -> void:
 	var beyond := maxf(reach, GameSim.DOORWAY_SIGHT)
 	if not sim.shut_door_between(b.floor_index, b.x, b.x + beyond * b.facing):
 		reach = beyond
+	# In the dark, only what is right in front of him.
+	if sim.is_dark(room.id):
+		reach = minf(reach, GameSim.DARK_SIGHT)
+	else:
+		var edge: float = (room.x[1] - b.x) if b.facing > 0 else (b.x - room.x[0])
+		if sim.is_dark(level.room_at(b.floor_index, b.x + (edge + 0.1) * b.facing).get("id", "")):
+			reach = minf(reach, maxf(edge, GameSim.DARK_SIGHT))
 	var end := clampf(b.x + reach * b.facing, 0.05, 19.95)
+	if level.room_at(b.floor_index, end).is_empty(): # not out over the lake
+		end = room.x[1] if b.facing > 0 else room.x[0]
 	sight.mesh.size = Vector3(absf(end - b.x), 0.02, 0.9)
 	sight.position = Vector3((end + b.x) / 2, b.floor_index * H + 0.03, 0.55)
 	sight.material_override.albedo_color = Color(1, 0.15, 0.25, 0.55) if angry else Color(1, 0.95, 0.35, 0.42)
@@ -678,7 +696,16 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("craft")
 		"distract":
 			hud.say("Set. He'll hear it soon.")
-			sfx.play({"pipe": "moan", "kettle": "steam", "icebell": "bell"}.get(data.spot, "pop"))
+			sfx.play({"pipe": "moan", "kettle": "steam", "icebell": "bell", "howl": "howl", "bitebell": "bell"}.get(data.spot, "pop"))
+			house.bump(data.spot)
+		"snuffed":
+			hud.say("Lights out! He can't see you in here, or your traps.")
+			sfx.play("snuff")
+			house.bump(data.spot)
+			var lantern: Dictionary = level.spots[data.spot]
+			Mk.puff(self, Vector3(lantern.x + 0.2, lantern.floor * H + 1.7, lantern.z + 0.2), Color("8d93a8"), 10)
+		"relit":
+			sfx.play("relit")
 			house.bump(data.spot)
 		"lured":
 			_speak(data.line)
@@ -718,7 +745,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			if data.task.has("line"):
 				_speak(data.task.line)
 		"suspicious":
-			_speak("Squirrels in the roof. AGAIN." if data.overhead else "Hm? Who's there?", 1.8)
+			_speak(level.say("overhead", "Squirrels in the roof. AGAIN.") if data.overhead else "Hm? Who's there?", 1.8)
 			sfx.play("huh")
 		"checking":
 			_speak("Wait... I know this one.", 1.8)
@@ -780,9 +807,10 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play(_cry(data.who) if data.who.data.get("resident", false) else "slip")
 			Mk.puff(self, Vector3(data.who.actor.pos().x, data.who.actor.pos().y + 0.2, 0.3), Color("fff3b0"), 14)
 		"landed":
-			sfx.play("thud")
+			var wet: bool = level.spots[data.spot].get("wet", false)
+			sfx.play("splash" if wet else "thud")
 			house.bump(data.spot)
-			Mk.puff(self, _at_baz(0.4), Color("ddb892"), 16)
+			Mk.puff(self, _at_baz(0.4) + (Vector3(0, 0, -1.2) if wet else Vector3.ZERO), Color("bfe0ee") if wet else Color("ddb892"), 60 if wet else 16)
 		"medal" when lesson == null:
 			var leave: Dictionary = level.raw.get("leave", {"early": "Leave by the front door, or push for more.", "gold": "Slip out the front door!"})
 			var text := "%s reached! " % str(data.medal).capitalize()
@@ -802,7 +830,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 
 
 func _cry(who: Bystander) -> String:
-	return "squawk" if who.data.get("model", "") == "gull" else "yowl"
+	return {"gull": "squawk", "raccoon": "chitter"}.get(who.data.get("model", ""), "yowl")
 
 
 func _at_baz(height: float) -> Vector3:
@@ -843,6 +871,9 @@ func _play_prank(data: Dictionary) -> void:
 		"freeze":
 			baz_view.stain(Color("7fc4ff"), 9.0)
 			Mk.puff(self, _at_baz(1.0), Color("dff4fa"), 60)
+		"glow":
+			baz_view.stain(Color("6dff2e"), 16.0, true)
+			Mk.puff(self, _at_baz(1.4), Color("9dff63"), 40)
 		"kelp":
 			baz_view.stain(Color("7fae4a"), 14.0)
 			Mk.puff(self, _at_baz(1.1), Color("6d8f3a"), 40)

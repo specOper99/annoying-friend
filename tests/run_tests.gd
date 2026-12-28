@@ -6,6 +6,7 @@ extends SceneTree
 const Bot := preload("res://tests/bot.gd")
 const LEVEL := "res://data/levels/couch_dweller.json"
 const SEASIDE := "res://data/levels/seaside.json"
+const CAMP := "res://data/levels/camp.json"
 const SEASIDE_PLAN := Bot.SEASIDE_PLAN
 const DT := 1.0 / 60.0
 
@@ -523,7 +524,7 @@ func test_seaside_is_consistent() -> void:
 	check(level.validate().is_empty(), str(level.validate()))
 	check(level.entrance == "boardwalk", "the boardwalk is the way out")
 	var keys := {}
-	for path: String in [LEVEL, SEASIDE]:
+	for path: String in [LEVEL, SEASIDE, CAMP]:
 		for prank: Dictionary in LevelData.load_file(path).raw.pranks:
 			check(not keys.has(Progress.key(prank)), "the prank book tells %s apart" % prank.name)
 			keys[Progress.key(prank)] = true
@@ -609,6 +610,91 @@ func test_seaside_can_be_won_with_gold() -> void:
 		if kind in ["prank", "disarmed", "spotted", "caught", "rigged", "bystander_hit", "witness", "finished"]:
 			print("    %5.1f %s %s %d" % [330.0 - sim.time_left, kind, data.get("prank", {}).get("name", ""), sim.score]))
 	var bot := Bot.new(sim, SEASIDE_PLAN.duplicate())
+	for i in roundi(331.0 / DT):
+		sim.step(DT, bot.input())
+	print("    ", sim.result, " errands done: ", bot.index)
+	check(sim.result.get("medal", "") == "gold", "bot earns gold")
+
+
+# --- The third level -------------------------------------------------------
+
+func camp() -> GameSim:
+	return GameSim.new(LevelData.load_file(CAMP))
+
+
+func test_camp_is_consistent() -> void:
+	var level := LevelData.load_file(CAMP)
+	check(level.validate().is_empty(), str(level.validate()))
+	check(level.entrance == "trail", "the trail is the way out")
+
+
+func test_camp_routine_repeats() -> void:
+	var sim := camp()
+	sim.player.place(1, 3.85)
+	sim.hidden_in = "bags"
+	var visits := {}
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind == "use":
+			visits[data.task.spot] = visits.get(data.task.spot, 0) + 1)
+	run_for(sim, 320)
+	print("    ", visits)
+	check(visits.size() == 6 and visits.values().min() >= 2, "every stop, more than once")
+
+
+func test_dark_hides_you_until_the_lantern_is_back() -> void:
+	var sim := camp()
+	sim.player.place(1, 9.4)
+	sim.baz.place(1, 13.5)
+	sim.baz.facing = -1
+	check(sim.can_see_player(), "seen in the light")
+	check(sim.available_action().kind == "snuff", "the lantern can be blown out")
+	sim._complete_action({"kind": "snuff", "spot": "decklamp"})
+	check(sim.is_dark("canopy") and not sim.is_dark("lookout"), "only this room goes dark")
+	check(not sim.can_see_player(), "and he cannot see you")
+	check(sim.available_action().kind == "hint", "not twice")
+	sim.baz.place(1, 10.3)
+	check(sim.can_see_player(), "unless he is right next to you")
+	sim.player.place(0, 15.0)
+	sim.hidden_in = "canoe"
+	var heard := []
+	sim.event.connect(func(kind: String, _data: Dictionary) -> void: heard.append(kind))
+	run_for(sim, GameSim.LANTERN_OUT + 0.1)
+	check(not sim.is_dark("canopy") and heard.count("relit") == 1, "it flickers back on")
+	run_for(sim, GameSim.LANTERN_REST)
+	check(sim.cooldowns.decklamp == 0.0, "and is ready again")
+
+
+func test_dark_hides_traps_he_knows() -> void:
+	var sim := camp()
+	var prank := sim.level.find_prank("pinecones", "canopy_floor")
+	sim.wary["slip"] = true
+	sim.baz.place(1, 9.0)
+	check(sim.would_notice(prank), "spots it in the light")
+	sim._complete_action({"kind": "snuff", "spot": "decklamp"})
+	check(not sim.would_notice(prank), "but not in the dark")
+	var again := Snapshot.restore(sim.level, Snapshot.unpack(Snapshot.pack(Snapshot.take(sim))))
+	check(again != null and again.is_dark("canopy"), "a saved day remembers the dark")
+
+
+func test_soap_sends_him_into_the_lake() -> void:
+	var sim := camp()
+	sim.player.place(1, 3.85)
+	sim.hidden_in = "bags"
+	rig(sim, "soap", "lookout_floor")
+	rig(sim, "ice", "lake")
+	sim.baz.place(1, 15.0)
+	sim.task = sim.level.raw.routine[4]
+	check(run_until(sim, func() -> bool: return sim.landed.size() == 2, 5.0), str(sim.landed))
+	check(sim.baz.floor_index == 0 and absf(sim.baz.x - 18.6) < 0.01, "he ends up in the water")
+	check(run_until(sim, func() -> bool: return sim.state == GameSim.Baz.WALK, 8.0), "and climbs out")
+
+
+func test_camp_can_be_won_with_gold() -> void:
+	var sim := camp()
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind in ["prank", "disarmed", "spotted", "caught", "rigged", "bystander_hit", "witness", "finished"]:
+			print("    %5.1f %s %s %d" % [330.0 - sim.time_left, kind, data.get("prank", {}).get("name", ""), sim.score]))
+	var bot := Bot.new(sim, Bot.CAMP_PLAN.duplicate())
 	for i in roundi(331.0 / DT):
 		sim.step(DT, bot.input())
 	print("    ", sim.result, " errands done: ", bot.index)

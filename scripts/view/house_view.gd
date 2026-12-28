@@ -13,6 +13,7 @@ var spot_nodes: Dictionary = {}
 var markers: Dictionary = {}
 var traps: Dictionary = {}
 var room_materials: Dictionary = {}
+var lamps: Dictionary = {} # room id -> the light that falls on characters there
 var clock := 0.0
 var doors: Array[DoorView] = []
 var door_hinge: Node3D
@@ -38,6 +39,8 @@ func setup(level_data: LevelData) -> void:
 		_build_marker(spot)
 	for room: Dictionary in level.raw.rooms:
 		_build_lamp(room)
+	if level.raw.get("night", false):
+		_build_night()
 
 
 ## The textures already contain the light, so they are shown exactly as painted.
@@ -120,6 +123,54 @@ func _build_lamp(room: Dictionary) -> void:
 	lamp.light_color = Color("ffcf9a")
 	lamp.light_energy = 2.4
 	add_child(lamp)
+	lamps[room.id] = lamp
+
+
+## Sparks from the campfire and fireflies over the grass.
+func _build_night() -> void:
+	var fire: Dictionary = level.spots.firepit
+	var sparks := _specks(Color("ffb04a"), 16, 0.016, 2.2)
+	sparks.position = Vector3(fire.x, 0.55, fire.z + 0.05)
+	sparks.emission_box_extents = Vector3(0.12, 0.05, 0.08)
+	sparks.spread = 14.0
+	sparks.initial_velocity_min = 0.5
+	sparks.initial_velocity_max = 1.1
+	sparks.tangential_accel_min = -0.5
+	sparks.tangential_accel_max = 0.5
+	for at: Vector3 in [Vector3(9.5, 1.2, -3.2), Vector3(3.0, 0.9, 2.6), Vector3(12.0, 4.4, -3.4)]:
+		var flies := _specks(Color("d8ff7a"), 9, 0.018, 5.0)
+		flies.position = at
+		flies.emission_box_extents = Vector3(3.4, 0.8, 0.5)
+		flies.spread = 180.0
+		flies.initial_velocity_min = 0.08
+		flies.initial_velocity_max = 0.25
+
+
+func _specks(color: Color, count: int, size: float, seconds: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = size
+	ball.height = size * 2.0
+	ball.radial_segments = 6
+	ball.rings = 3
+	p.mesh = ball
+	p.material_override = Mk.fresh_mat(color)
+	p.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	p.amount = count
+	p.lifetime = seconds
+	p.preprocess = seconds
+	p.randomness = 0.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.direction = Vector3.UP
+	p.gravity = Vector3.ZERO
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var swell := Curve.new()
+	swell.add_point(Vector2(0, 0))
+	swell.add_point(Vector2(0.4, 1))
+	swell.add_point(Vector2(1, 0))
+	p.scale_amount_curve = swell
+	add_child(p)
+	return p
 
 
 func _build_marker(spot: Dictionary) -> void:
@@ -141,7 +192,12 @@ func refresh(sim: GameSim, delta: float, filming := false) -> void:
 	for id: String in room_materials:
 		var level_of_light := 1.0 if id in [here, front] or here == "" else 0.8
 		var m: StandardMaterial3D = room_materials[id]
-		m.albedo_color = m.albedo_color.lerp(Color(level_of_light, level_of_light, level_of_light), minf(1.0, delta * 5.0))
+		var shade := Color(level_of_light, level_of_light, level_of_light)
+		if sim.is_dark(id):
+			shade = Color(0.3, 0.38, 0.62)
+		m.albedo_color = m.albedo_color.lerp(shade, minf(1.0, delta * 5.0))
+		if lamps.has(id):
+			lamps[id].light_energy = lerpf(lamps[id].light_energy, 0.25 if sim.is_dark(id) else 2.4, minf(1.0, delta * 5.0))
 	var pet: Actor = null
 	for who in sim.bystanders:
 		if who.data.get("flap", false):
@@ -162,7 +218,8 @@ func refresh(sim: GameSim, delta: float, filming := false) -> void:
 			marker.material_override.emission = color
 		if is_rigged and not traps.has(id):
 			traps[id] = Mk.pivot(self, Vector3(level.spots[id].x, level.spots[id].floor * H, 0))
-			Props.build_trap(sim.rigged[id].item, traps[id])
+			if sim.rigged[id].trigger == "walk": # the rest stays out of sight in the prop
+				Props.build_trap(sim.rigged[id].item, traps[id])
 		elif not is_rigged and traps.has(id):
 			traps[id].queue_free()
 			traps.erase(id)

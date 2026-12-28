@@ -398,6 +398,24 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 				inward = 0.7
 			nod = 0.12
 			turn = 0.45
+		"fish":
+			# On the stool, holding on to the rod, nodding off
+			grounded = false
+			lift = -0.1
+			ll = -1.3
+			lr = -1.38
+			kl = 1.15
+			kr = 1.25
+			var tug := maxf(0.0, sin(clock * 2.6) - 0.8) * 0.8
+			al = Vector2(-0.75 - tug, 0.05)
+			ar = Vector2(-0.85 - tug, 0.05)
+			el = 0.75
+			er = 0.6
+			inward = 0.35
+			lean = -0.04 - tug * 0.3
+			nod = 0.1 + 0.16 * absf(sin(clock * 0.45))
+			turn = 1.15
+			face = "shut" if fmod(clock, 7.0) < 2.5 else "calm"
 		"soak":
 			# Elbows on the rim, not a care in the world
 			grounded = false
@@ -671,7 +689,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			turn = 0.3 + sin(clock * 2.5) * 0.4
 			face = "scream"
 			brow = -1.0
-		"blue", "puff", "kelp", "soot":
+		"blue", "puff", "kelp", "soot", "glow":
 			al = Vector2(-1.0 + shake * 0.03, 0.55)
 			ar = Vector2(-1.0 - shake * 0.03, 0.55)
 			el = 1.5
@@ -812,7 +830,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	_show_face(face, brow, delta)
 	rotation.y = lerp_angle(rotation.y, turn * facing if pose != "climb" else PI, minf(1.0, delta * 12.0))
 	body.scale = body.scale.lerp(squash, k)
-	blob.visible = pose not in ["climb", "tumble", "sleep", "sit", "stuck_sit", "shower"]
+	blob.visible = pose not in ["climb", "tumble", "sleep", "sit", "fish", "stuck_sit", "shower"]
 	blob.scale = Vector3.ONE * clampf(1.0 - body.position.y, 0.6, 1.1)
 	if pose == "tumble":
 		body.rotation.x = -pose_time * 16.0

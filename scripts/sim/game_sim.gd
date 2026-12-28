@@ -37,6 +37,9 @@ const CREAK := 5.0 # how far away he hears a door you open at a walk
 const OVERHEAD := 2.5 # footsteps in the attic, heard from the room below
 const OVERHEAD_AGAIN := 12.0
 const SLEEP_CREAK := 2.5
+const LANTERN_OUT := 22.0 # how long a lantern stays out, and then how long
+const LANTERN_REST := 14.0 # until you can blow it out again
+const DARK_SIGHT := 1.2
 const WARNING := 12.0 # seconds of notice before a visitor arrives
 
 var level: LevelData
@@ -122,7 +125,10 @@ func step(dt: float, input: Dictionary) -> void:
 		if fuming == 0.0:
 			chain = 0
 	for id: String in cooldowns.keys():
-		cooldowns[id] = maxf(0.0, cooldowns[id] - dt)
+		var before: float = cooldowns[id]
+		cooldowns[id] = maxf(0.0, before - dt)
+		if before > LANTERN_REST and cooldowns[id] <= LANTERN_REST and level.spots.get(id, {}).has("lantern"):
+			event.emit("relit", {"spot": id})
 	_step_doors(dt)
 	_step_player(dt, input)
 	_push_doors(player, "player")
@@ -351,6 +357,10 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		if way.cooldown > 0.0:
 			return {"kind": "hint", "spot": id, "text": "Wedge: ready in %d s" % ceili(way.cooldown)}
 		return wedge if _can_wedge(way) else {}
+	if spot.has("lantern"):
+		if cooldowns.get(id, 0.0) > 0.0:
+			return {"kind": "hint", "spot": id, "text": "Out. He can't see much in here" if is_dark(spot.lantern) else "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
+		return {"kind": "snuff", "spot": id, "text": "Blow out: " + spot.name}
 	if spot.has("distraction"):
 		if cooldowns.get(id, 0.0) > 0.0:
 			return {"kind": "hint", "spot": id, "text": "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
@@ -397,6 +407,8 @@ func _interact() -> void:
 			_begin(option, STARTLE_TIME)
 		"distract":
 			_begin(option, DISTRACT_TIME)
+		"snuff":
+			_begin(option, STARTLE_TIME)
 		"hide":
 			hide_blown = state in [Baz.NOTICE, Baz.CHASE] and can_see_player()
 			hidden_in = option.spot
@@ -442,6 +454,9 @@ func _complete_action(done: Dictionary) -> void:
 				one.open_left = 0.0
 				one.hold_left = Door.WEDGE_HOLDS
 				event.emit("wedged", {"spot": id})
+		"snuff":
+			cooldowns[id] = LANTERN_OUT + LANTERN_REST
+			event.emit("snuffed", {"spot": id, "room": level.spots[id].lantern})
 		"distract":
 			var info: Dictionary = level.spots[id].distraction
 			cooldowns[id] = float(info.cooldown)
@@ -470,6 +485,15 @@ func craft() -> void:
 	_spend(recipe.b)
 	pockets[recipe.result] = pockets.get(recipe.result, 0) + int(level.raw.items[recipe.result].uses)
 	event.emit("crafted", {"item": recipe.result})
+
+
+# --- Lanterns --------------------------------------------------------------
+
+## A room whose lantern is out. Kept with the other cooldowns, so the lantern
+## comes back by itself.
+func is_dark(room: String) -> bool:
+	return room != "" and cooldowns.keys().any(func(id: String) -> bool:
+		return cooldowns[id] > LANTERN_REST and level.spots.get(id, {}).get("lantern", "") == room)
 
 
 # --- Baz ------------------------------------------------------------------
@@ -635,9 +659,10 @@ func _crossed_trap(before: float) -> bool:
 
 
 ## He looks before he leaps at tricks he already knows, unless he is too angry
-## to think. Running after someone also leaves no time to look.
+## to think. Running after someone also leaves no time to look, and in the dark
+## there is nothing to see.
 func would_notice(prank: Dictionary) -> bool:
-	return wary.has(prank.category) and fuming == 0.0 and state != Baz.CHASE
+	return wary.has(prank.category) and fuming == 0.0 and state != Baz.CHASE and not is_dark(baz.room_id())
 
 
 func _meet_prank(prank: Dictionary) -> void:
@@ -731,6 +756,8 @@ func can_see_player() -> bool:
 		if player.floor_index != baz.floor_index:
 			return false
 		if shut_door_between(baz.floor_index, player.x, baz.x):
+			return false
+		if absf(gap.x) > DARK_SIGHT and is_dark(player.room_id()):
 			return false
 		return player.room_id() == baz.room_id() or absf(gap.x) < DOORWAY_SIGHT
 	if gap.length() > LINK_SIGHT:
