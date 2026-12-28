@@ -570,9 +570,10 @@ func _show_baz(delta: float) -> void:
 	var using: bool = sim.state == GameSim.Baz.USE or (sim.state == GameSim.Baz.REACT and sim.reaction.trigger == "use")
 	var lift: float = {"shower": 0.24, "jog": 0.24, "belt": 0.09}.get(sim.task.pose, 0.0) if using else 0.0
 	if sim.state == GameSim.Baz.REACT and level.spots.values().any(func(spot: Dictionary) -> bool: return spot.get("wet", false) and int(spot.floor) == sim.baz.floor_index and absf(spot.x - sim.baz.x) < 0.1):
-		lift = -0.7 # up to his waist
+		lift = -0.7 + baz_view.drop * CharacterView.SIZE # up to his waist
 	baz_lift = lerpf(baz_lift, lift, minf(1.0, delta * 9.0))
 	_place(baz_view, sim.baz_pos() + Vector2(0, baz_lift), depth, delta)
+	baz_view.temper = sim.fuming / GameSim.FUME_TIME
 	baz_view.show_pose(pose, sim.baz.facing, delta)
 	_show_sight()
 

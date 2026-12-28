@@ -7,6 +7,22 @@ const ART := "res://assets/people/"
 ## Slightly larger than life, so they read well from across the house.
 const SIZE := 1.14
 const SKIN_PARTS := ["skin", "lids", "shut"]
+## Stay clean whatever is thrown at them: a face without eyes is only eerie.
+const FACE_PARTS := ["eyes", "mouth", "lips"]
+## Heads are this much larger than life. Faces do the comedy, and the camera
+## is far away.
+const HEADS := {"baz": 1.42, "player": 1.5, "landlady": 1.5, "ranger": 1.5, "driver": 1.42, "tiny": 1.3, "pearl": 1.5, "coach": 1.42}
+## Eyebrows, likewise: they have to be read from across the house.
+const BROWS := {"baz": 1.4, "player": 1.2, "landlady": 1.15, "ranger": 1.2, "driver": 1.15, "tiny": 1.3, "pearl": 1.15, "coach": 1.15}
+## How far each head is pushed down into its collar.
+const NECKS := {"player": 0.05, "landlady": 0.045, "ranger": 0.045, "driver": 0.02, "tiny": 0.03, "pearl": 0.045, "coach": 0.02}
+## How far each upper lid hangs when nothing is going on, in radians.
+const LIDS := {"baz": 0.12, "player": -0.45, "landlady": -0.05, "ranger": -0.1, "driver": -0.6, "tiny": 0.05, "pearl": -0.45, "coach": -0.35}
+## Where Baz's chest was sculpted, before his legs were shortened.
+const SCULPTED_CHEST := 0.98
+## Reactions that open with a "take": he freezes, then it hits him.
+const TAKES := ["burn", "stuck", "stuck_sit", "stuck_phone", "nip", "feathers", "net", "itch", "blue", "puff", "kelp", "soot", "glow", "smoothie", "stuck_curl", "notice", "gasp"]
+const TAKE_TIME := 0.5
 
 var body: Node3D
 var skeleton: Skeleton3D
@@ -23,6 +39,21 @@ var pose_time := 0.0
 var pose := ""
 var is_baz := false
 var blink := 2.0
+var head_size := 1.0
+var lid_rest := 0.0
+var neck := 0.0
+## What the shortened legs took off his height.
+var drop := 0.0
+## How angry he still is, 0 to 1: a red face, steam and stamping about.
+var temper := 0.0
+var steam: Array[CPUParticles3D] = []
+## Which way the eyes point: x to his left, y up, in radians.
+var gaze := Vector2.ZERO
+var glance := Vector2.ZERO
+var glance_left := 0.0
+var gape := 0.0
+var lids := 0.0
+var bulge := 1.0
 ## Lengths of thigh and shin, to keep the feet on the ground.
 var thigh := 0.0
 var shin := 0.0
@@ -45,20 +76,35 @@ func setup(who: String, look := "") -> void:
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	skin = painted(load(ART + (look if look != "" else who) + ".webp"))
 	outfit = painted(load(ART + (look if look != "" else who) + ".webp"))
+	# Dull, or the black of the eyes would catch the light and look blind.
+	var clean := StandardMaterial3D.new()
+	clean.albedo_texture = outfit.albedo_texture
+	clean.metallic_specular = 0.0
+	clean.roughness = 1.0
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		parts[str(part.name)] = part
-		part.material_override = skin if str(part.name) in SKIN_PARTS else outfit
+		part.material_override = skin if str(part.name) in SKIN_PARTS else (clean if str(part.name) in FACE_PARTS else outfit)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		part.extra_cull_margin = 1.0
 	for i in skeleton.get_bone_count():
 		angles[skeleton.get_bone_name(i)] = Vector3.ZERO
 	thigh = -skeleton.get_bone_rest(skeleton.find_bone("shin.L")).origin.y
 	shin = -skeleton.get_bone_rest(skeleton.find_bone("foot.L")).origin.y
+	head_size = HEADS.get(who, 1.42) if skeleton.find_bone("jaw") >= 0 else 1.0
+	for side: String in [".L", ".R"]:
+		if skeleton.find_bone("brow" + side) >= 0:
+			_ease_part("brow" + side, Vector3(minf(1.15, BROWS.get(who, 1.15)), BROWS.get(who, 1.15), 1.15), 1.0)
+	neck = NECKS.get(who, 0.03) if head_size > 1.0 and not baz else 0.0
+	lid_rest = LIDS.get(who, -0.4)
+	lids = lid_rest
+	if baz:
+		drop = SCULPTED_CHEST - skeleton.get_bone_global_rest(skeleton.find_bone("chest")).origin.y
 	blob = soft_shadow(Vector2(1.09, 0.84) if baz else Vector2(0.88, 0.68))
 	add_child(blob)
 	if baz:
 		_build_held()
 		_build_worn()
+		_build_steam()
 	if who == "tiny":
 		_build_barbell()
 	if who in ["baz", "driver"]:
@@ -71,7 +117,7 @@ static func painted(texture: Texture2D) -> StandardMaterial3D:
 	m.roughness = 0.75
 	m.metallic_specular = 0.3
 	m.rim_enabled = true
-	m.rim = 0.6
+	m.rim = 0.35
 	m.rim_tint = 0.6
 	m.emission_enabled = true
 	m.emission = Color.BLACK
@@ -131,6 +177,9 @@ func _build_held() -> void:
 	Mk.tube(glass, 0.052, 0.04, 0.19, Vector3(0, 0.03, 0), Color("8fbf4a")).material_override = Mk.shiny(Color("8fbf4a"))
 	Mk.tube(glass, 0.054, 0.054, 0.02, Vector3(0, 0.13, 0), Color("dfeccb"))
 	Mk.tube(glass, 0.007, 0.007, 0.16, Vector3(0.02, 0.19, 0), Color("d8452f"))
+	for thing: Node3D in [phone, brush, snack, bell, glass]:
+		thing.position += Vector3(0, -0.03, 0.01)
+		thing.scale = Vector3.ONE * 1.3
 	held = {"phone": phone, "stuck_phone": phone, "brush": brush, "eat": snack, "curl": bell, "stuck_curl": bell, "drink": glass}
 	for thing: Node3D in held.values():
 		thing.visible = false
@@ -148,12 +197,41 @@ func _build_barbell() -> void:
 	held = {"press": bar}
 
 
-## A holder that follows one bone. `at` is measured as when standing upright.
+## Two jets from the ears.
+func _build_steam() -> void:
+	for side: float in [-1.0, 1.0]:
+		var jet := CPUParticles3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.055
+		ball.height = 0.11
+		ball.radial_segments = 10
+		ball.rings = 5
+		ball.material = Mk.fresh_mat(Color(1, 1, 1, 0.75))
+		jet.mesh = ball
+		jet.amount = 12
+		jet.lifetime = 0.6
+		jet.direction = Vector3(side, 0.55, 0)
+		jet.spread = 12.0
+		jet.initial_velocity_min = 0.9
+		jet.initial_velocity_max = 1.3
+		jet.gravity = Vector3(0, 0.9, 0)
+		var swell := Curve.new()
+		swell.add_point(Vector2(0, 0.35))
+		swell.add_point(Vector2(0.45, 1.0))
+		swell.add_point(Vector2(1, 0.0))
+		jet.scale_amount_curve = swell
+		jet.emitting = false
+		_follow("head", Vector3(side * 0.18, 1.55, 0.01)).add_child(jet)
+		steam.append(jet)
+
+
+## A holder that follows one bone. `at` is measured on the figure as sculpted:
+## standing upright, with a lifelike head and legs.
 func _follow(bone: String, at: Vector3) -> Node3D:
 	var holder := BoneAttachment3D.new()
 	skeleton.add_child(holder)
 	holder.bone_name = bone
-	return Mk.pivot(holder, at - skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin)
+	return Mk.pivot(holder, at - Vector3(0, drop, 0) - skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin)
 
 
 func _build_worn() -> void:
@@ -210,10 +288,10 @@ func _build_worn() -> void:
 		cube.rotation = Vector3(i, i * 2.0, i * 0.7)
 		cube.material_override = icy
 	# A sooty ring round one eye
-	var ring := _follow("head", Vector3(-0.054, 1.556, 0.178))
+	var ring := _follow("head", Vector3(-0.046, 1.582, 0.165))
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.029
-	torus.outer_radius = 0.055
+	torus.inner_radius = 0.034
+	torus.outer_radius = 0.062
 	torus.rings = 24
 	torus.ring_segments = 8
 	var smudge := Mk.add(ring, torus, Vector3.ZERO, Mk.mat(Color("17161a")))
@@ -274,9 +352,10 @@ func _show_tint(delta: float) -> void:
 	var k := minf(1.0, delta * 8.0)
 	var on := tint_left > 0.0
 	var mix := tint.lerp(Color.WHITE, 0.25)
-	skin.albedo_color = skin.albedo_color.lerp(mix if on else Color.WHITE, k)
-	skin.emission = skin.emission.lerp(tint * 0.3 if on else Color.BLACK, k)
-	outfit.emission = outfit.emission.lerp(tint * 0.45 if on and tint_all else Color.BLACK, k)
+	var plain := Color.WHITE.lerp(Color(1.0, 0.62, 0.54), temper)
+	skin.albedo_color = skin.albedo_color.lerp(mix if on else plain, k)
+	skin.emission = skin.emission.lerp(tint * (0.22 if tint_all else 0.3) if on else Color.BLACK, k)
+	outfit.emission = outfit.emission.lerp(tint * 0.3 if on and tint_all else Color.BLACK, k)
 
 
 func show_pose(new_pose: String, facing: int, delta: float) -> void:
@@ -318,15 +397,48 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	var look := sin(clock * 0.7) * 0.12
 	var lift := 0.0
 	var shift := 0.0
-	var turn := 0.95
+	var turn := 0.72 # the face has to show, whichever way he walks
 	var squash := Vector3.ONE
 	var snap := 14.0
 	var grounded := true
 	var face := "calm"
 	var brow := 0.0
+	var aim := Vector2.INF # where the eyes go; left alone, they wander
 	var stride := sin(clock * 9.0)
 	var shake := sin(clock * 38.0)
 	match pose:
+		"idle":
+			var beat := fmod(clock, 9.0)
+			if is_baz:
+				# Belly out, weight on one leg; now and then a thorough scratch
+				bend = -0.1 + sin(clock * 1.8) * 0.02
+				roll = sin(clock * 0.9) * 0.02
+				al = Vector2(0.1, 0.42)
+				ar = Vector2(-0.45, 0.25)
+				er = 1.25
+				inward = 0.75
+				if beat < 2.0:
+					al = Vector2(0.75, 0.2)
+					el = 0.35 + sin(clock * 15.0) * 0.18
+					roll = 0.05
+					aim = Vector2(0.0, 0.3)
+				elif beat > 7.2:
+					# A yawn with everything in it
+					al = Vector2(-2.5, 0.5)
+					el = 1.2
+					bend = -0.25
+					nod = -0.25
+					face = "yawn"
+			else:
+				kl = 0.22
+				ll = -0.12
+				roll = sin(clock * 1.1) * 0.015
+				sway = sin(clock * 1.1) * 0.04
+				al = Vector2(0.1, 0.16)
+				ar = Vector2(-0.12, 0.16)
+				el = 0.45
+				er = 0.5
+				look = 0.5 * signf(sin(clock * 0.8)) * smoothstep(0.3, 0.6, absf(sin(clock * 0.8)))
 		"walk":
 			ll = -stride * 0.5
 			lr = stride * 0.5
@@ -337,13 +449,36 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			el = 0.35
 			er = 0.35
 			bend = 0.1
-			if is_baz:
-				# A proud waddle, belly first.
-				bend = -0.08
-				roll = stride * 0.045
-				sway = -stride * 0.07
-				al.y = 0.22
-				ar.y = 0.22
+			if is_baz and temper > 0.35:
+				# Stamping off, fists down, chin out
+				ll *= 1.25
+				lr *= 1.25
+				kl *= 1.5
+				kr *= 1.5
+				bend = 0.3
+				nod = -0.2
+				roll = stride * 0.06
+				al = Vector2(0.15 + stride * 0.35, 0.42)
+				ar = Vector2(0.15 - stride * 0.35, 0.42)
+				el = 0.5
+				er = 0.5
+				look = 0.0
+				face = "cross"
+				snap = 24.0
+			elif is_baz:
+				# A proud waddle, belly first, hands along for the ride
+				bend = -0.16
+				nod = -0.05
+				roll = stride * 0.1
+				sway = -stride * 0.12
+				lift = absf(cos(clock * 9.0)) * 0.025
+				al = Vector2(0.1 + stride * 0.3, 0.5)
+				ar = Vector2(0.1 - stride * 0.3, 0.5)
+				el = 0.55
+				er = 0.55
+			else:
+				roll = stride * 0.03
+				lift = absf(cos(clock * 9.0)) * 0.03
 		"run":
 			var w := clock * 15.0
 			ll = -sin(w) * 0.85
@@ -360,17 +495,22 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			face = "shout"
 			brow = -1.0
 		"sneak":
-			var w := clock * 6.0
-			ll = -0.65 - sin(w) * 0.45
-			lr = -0.65 + sin(w) * 0.45
-			kl = 0.95 + 0.4 * maxf(0.0, cos(w))
-			kr = 0.95 + 0.4 * maxf(0.0, -cos(w))
-			bend = 0.55
-			nod = -0.4
-			al = Vector2(-1.0 + sin(w) * 0.15, 0.2)
-			ar = Vector2(-1.0 - sin(w) * 0.15, 0.2)
-			el = 1.7
-			er = 1.7
+			# Enormous tiptoe steps, paws up, forever checking behind
+			var w := clock * 6.5
+			ll = -0.55 - sin(w) * 0.6 - 0.35 * maxf(0.0, cos(w))
+			lr = -0.55 + sin(w) * 0.6 - 0.35 * maxf(0.0, -cos(w))
+			kl = 0.75 + 1.0 * maxf(0.0, cos(w))
+			kr = 0.75 + 1.0 * maxf(0.0, -cos(w))
+			lift = absf(sin(w)) * 0.05
+			bend = 0.45 + sin(w * 2.0) * 0.06
+			nod = -0.3
+			al = Vector2(-1.0 + sin(w) * 0.25, 0.3)
+			ar = Vector2(-1.0 - sin(w) * 0.25, 0.3)
+			el = 1.9
+			er = 1.9
+			face = "wide" if fmod(clock, 2.6) < 0.7 else "calm"
+			aim = Vector2(-0.5, 0.0) if fmod(clock, 2.6) < 0.7 else Vector2(0.35, 0.0)
+			look = -0.7 if fmod(clock, 2.6) < 0.7 else 0.1
 		"crouch":
 			ll = -0.85
 			lr = -0.65
@@ -406,7 +546,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			turn = 2.5
 		"sit":
 			grounded = false
-			lift = -0.13
+			lift = -0.13 + drop
 			lean = -0.12
 			bend = -0.05
 			ll = -1.3
@@ -426,7 +566,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		"fish":
 			# On the stool, holding on to the rod, nodding off
 			grounded = false
-			lift = -0.1
+			lift = -0.1 + drop
 			ll = -1.3
 			lr = -1.38
 			kl = 1.15
@@ -444,7 +584,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		"soak":
 			# Elbows on the rim, not a care in the world
 			grounded = false
-			lift = -0.1 + sin(clock * 1.4) * 0.012
+			lift = -0.1 + drop + sin(clock * 1.4) * 0.012
 			lean = -0.2
 			ll = -1.3
 			lr = -1.38
@@ -534,15 +674,24 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			face = "shut"
 		"look":
 			look = sin(clock * 3.0) * 0.8
+			aim = Vector2(sin(clock * 3.0) * 0.5, 0.0)
 			bend = 0.18
-			brow = 0.6
+			brow = -0.5
+			face = "suspicious"
 			ar = Vector2(-0.7, 0.3)
 			er = 2.2
 		"notice":
-			al = Vector2(-1.7, 0.9)
-			ar = Vector2(-1.7, 0.9)
-			el = 1.1
-			er = 1.1
+			# "YOU!" One finger out, the other fist ready
+			ar = Vector2(-1.5, 0.05)
+			er = 0.1 + shake * 0.04
+			al = Vector2(0.75, 0.8)
+			el = 1.7
+			# Lunging from the back foot
+			bend = 0.3
+			nod = -0.2
+			ll = 0.45
+			lr = -0.5
+			kr = 0.6
 			lift = maxf(0.0, sin(pose_time * 12.0)) * 0.2 * maxf(0.0, 1.0 - pose_time * 2.0)
 			snap = 25.0
 			look = 0.0
@@ -560,17 +709,21 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			al = Vector2(0.3, 0.3)
 			el = 1.4
 			look = sin(clock * 5.0) * 0.3
-			brow = 0.7
+			aim = Vector2(0.0, -0.4)
+			brow = -0.4
+			face = "suspicious"
 		"gloat":
 			al = Vector2(0.35, 0.75)
 			ar = Vector2(0.35, 0.75)
 			el = 1.75
 			er = 1.75
-			bend = -0.2
-			lift = absf(sin(clock * 9.0)) * 0.03
+			bend = -0.38
+			roll = sin(clock * 4.5) * 0.06
+			lift = absf(sin(clock * 9.0)) * 0.05
 			nod = -0.12 + sin(clock * 9.0) * 0.06
 			turn = 0.35
 			talking = 0.1
+			face = "smug"
 		"cheer":
 			al = Vector2(-2.7, 0.35)
 			ar = Vector2(-2.7, 0.35)
@@ -578,13 +731,14 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			kl = 0.5 * absf(cos(clock * 8.0))
 			kr = kl
 			turn = 0.2
-			face = "shout"
+			face = "joy"
 			brow = 1.0
 		"burn":
-			al = Vector2(-1.5 + shake * 0.3, 0.7)
-			ar = Vector2(-1.5 - shake * 0.3, 0.7)
-			el = 1.7 + shake * 0.3
-			er = 1.7 - shake * 0.3
+			# Fanning the fire with both hands
+			al = Vector2(-1.15, 0.35 + shake * 0.12)
+			ar = Vector2(-1.15, 0.35 - shake * 0.12)
+			el = 1.75 + shake * 0.35
+			er = 1.75 - shake * 0.35
 			ll = sin(clock * 20.0) * 0.6
 			lr = -ll
 			kl = 0.7
@@ -603,12 +757,13 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			el = 0.8
 			er = 0.8
 			turn = 0.4
-			face = "scream"
+			squash = Vector3(1.0 - pull * 0.08, 1.0 + pull * 0.13, 1.0)
+			face = "strain" if pull > 0.35 else "wide"
 			brow = -1.0
 		"stuck_sit":
 			var pull := absf(sin(clock * 3.5))
 			grounded = false
-			lift = -0.13 + pull * 0.07
+			lift = -0.13 + drop + pull * 0.07
 			ll = -1.3 + pull * 0.25
 			lr = -1.3 + pull * 0.25
 			kl = 1.15
@@ -622,8 +777,9 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			roll = shake * 0.02
 			nod = -0.3 * pull
 			turn = 0.4
+			look = shake * 0.05 * pull
 			squash = Vector3(1.0 - pull * 0.05, 1.0 + pull * 0.09, 1.0)
-			face = "scream" if pull > 0.4 else "wide"
+			face = "strain" if pull > 0.35 else "deadpan"
 			brow = -1.0
 		"stuck_phone":
 			ar = Vector2(-0.75 + shake * 0.06, 0.6)
@@ -715,16 +871,50 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			face = "scream"
 			brow = -1.0
 		"blue", "puff", "kelp", "soot", "glow":
-			al = Vector2(-1.0 + shake * 0.03, 0.55)
-			ar = Vector2(-1.0 - shake * 0.03, 0.55)
-			el = 1.5
-			er = 1.5
-			nod = 0.3 if fmod(clock, 1.6) < 0.8 else -0.1
-			look = sin(clock * 4.0) * 0.45
 			lift = maxf(0.0, sin(pose_time * 9.0)) * 0.2 * maxf(0.0, 1.0 - pose_time)
-			turn = 0.2
-			face = "scream"
-			brow = 1.0
+			look = 0.0
+			turn = 0.12
+			if pose_time < 1.5:
+				# Nothing. Just a long look at the audience.
+				al = Vector2(0.0, 0.3)
+				ar = Vector2(0.0, 0.3)
+				bend = 0.05
+				face = "deadpan"
+			elif pose_time < 2.3:
+				# So what has happened to these hands?
+				al = Vector2(-0.95, 0.2)
+				ar = Vector2(-0.95, 0.2)
+				el = 1.3
+				er = 1.3
+				nod = 0.4
+				look = 0.35 if pose_time > 1.9 else -0.35
+				aim = Vector2(look, -0.45)
+				face = "wide"
+				brow = 1.0
+			else:
+				# Ah. THAT has happened.
+				# One fist at the heavens, the whole of him thrown off balance,
+				# then the same again the other way.
+				var stamp := sin(clock * 13.0)
+				var flip := 1.0 if fmod(pose_time, 1.7) < 0.95 else -1.0
+				var high := Vector2(-2.75 + stamp * 0.3, 0.3)
+				var wide := Vector2(-0.5, 1.05 + stamp * 0.1)
+				al = high if flip > 0.0 else wide
+				ar = wide if flip > 0.0 else high
+				el = 0.5 + stamp * 0.35 if flip > 0.0 else 0.9
+				er = 0.9 if flip > 0.0 else 0.5 + stamp * 0.35
+				ll = -0.95 * maxf(0.0, stamp) if flip < 0.0 else 0.1
+				lr = -0.95 * maxf(0.0, stamp) if flip > 0.0 else 0.1
+				kl = maxf(0.0, -ll) * 1.7
+				kr = maxf(0.0, -lr) * 1.7
+				roll = flip * 0.2
+				sway = flip * 0.16
+				tilt = -flip * 0.12
+				nod = -0.25
+				turn = flip * 0.3
+				snap = 26.0
+				face = "shout"
+				brow = -1.0
 		"smoothie":
 			# Dripping, from the eyebrows down
 			var wipe := sin(clock * 7.0)
@@ -985,6 +1175,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			el = 1.3
 			turn = 1.1 + sin(clock * 0.8) * 0.5
 			brow = -0.8
+			face = "suspicious"
 		"scold":
 			bend = 0.16
 			ar = Vector2(-1.15, 0.15)
@@ -994,6 +1185,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			nod = sin(clock * 6.0) * 0.08
 			look = 0.0
 			brow = -1.0
+			face = "cross"
 			talking = 0.1
 		"sheepish":
 			# Hands clasped, best behaviour.
@@ -1031,6 +1223,15 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			snap = 40.0
 			face = "scream"
 			brow = 1.0
+	if pose in TAKES and pose_time < TAKE_TIME:
+		# Shrink down with eyes like saucers, then shoot up.
+		var up := pose_time > TAKE_TIME * 0.45
+		squash = Vector3(0.88, 1.16, 0.88) if up else Vector3(1.14, 0.8, 1.14)
+		look = 0.0
+		face = "scream" if up else "deadpan"
+		brow = 1.0
+		aim = Vector2.ZERO
+		snap = 30.0
 	if pizza and pizza.visible:
 		ar = Vector2(-0.45, 0.12)
 		al = Vector2(-0.45, 0.12)
@@ -1058,7 +1259,21 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	_ease("head", Vector3(nod - bend * 0.5, look, tilt), k)
 	if pose == "press":
 		_hold_barbell()
-	_show_face(face, brow, delta)
+	if face == "calm" and temper > 0.35 and pose != "sleep":
+		face = "cross"
+	if aim == Vector2.INF:
+		# At rest the eyes flick about by themselves.
+		glance_left -= delta
+		if glance_left < 0.0:
+			glance_left = randf_range(0.6, 2.2)
+			glance = Vector2(randf_range(-0.45, 0.45), randf_range(-0.15, 0.15)) if randf() < 0.65 else Vector2.ZERO
+		aim = glance if face in ["calm", "smug", "cross"] else Vector2.ZERO
+	if face == "deadpan":
+		# Straight at the audience, whichever way he stands
+		aim = Vector2(clampf(-rotation.y - look, -0.5, 0.5), 0.0)
+	_show_face(face, brow, aim, delta)
+	for jet in steam:
+		jet.emitting = temper > 0.35 and not (pose in TAKES and pose_time < TAKE_TIME)
 	rotation.y = lerp_angle(rotation.y, turn * facing if pose != "climb" else PI, minf(1.0, delta * 12.0))
 	body.scale = body.scale.lerp(squash, k)
 	blob.visible = pose not in ["climb", "tumble", "sleep", "sit", "fish", "stuck_sit", "shower", "steam"]
@@ -1066,7 +1281,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	if pose == "tumble":
 		body.rotation.x = -pose_time * 16.0
 		var up := Vector3(0, cos(body.rotation.x), sin(body.rotation.x))
-		body.position = Vector3(0, 0.8, 0) - up * 0.8
+		body.position = Vector3(0, 0.75, 0) - up * 0.75
 		return
 	body.rotation.x = lerp_angle(body.rotation.x, lean, k)
 	body.rotation.z = lerpf(body.rotation.z, roll, k)
@@ -1087,21 +1302,87 @@ func _ease(joint: String, goal: Vector3, k: float) -> void:
 	skeleton.set_bone_pose_rotation(skeleton.find_bone(joint), Quaternion.from_euler(angles[joint]))
 
 
-## calm: heavy lids and blinks; wide: lids gone; shut; shout; scream: wide and shouting.
-func _show_face(face: String, brow: float, delta: float) -> void:
+## Every face: how far the lids hang (added to the usual droop, unless `set`),
+## their slant (inner corner down is cross), how far the eyes pop out and how
+## wide the mouth is open.
+const FACES := {
+	"calm": {"lid": 0.0, "slant": 0.0, "bulge": 1.0, "gape": 0.0},
+	"smug": {"lid": 0.35, "slant": 0.0, "bulge": 1.0, "gape": 0.0},
+	"deadpan": {"lid": -0.1, "set": true, "slant": 0.0, "bulge": 1.12, "gape": 0.0},
+	"suspicious": {"lid": 0.3, "set": true, "slant": 0.25, "bulge": 1.0, "gape": 0.0},
+	"cross": {"lid": -0.05, "set": true, "slant": 0.45, "bulge": 1.05, "gape": 0.0},
+	"wide": {"lid": -1.2, "set": true, "slant": 0.0, "bulge": 1.25, "gape": 0.25},
+	"shut": {"lid": 1.35, "set": true, "slant": 0.0, "bulge": 1.0, "gape": 0.0},
+	"yawn": {"lid": 1.2, "set": true, "slant": -0.2, "bulge": 1.0, "gape": 1.0},
+	"strain": {"lid": 1.0, "set": true, "slant": 0.4, "bulge": 1.1, "gape": 0.45},
+	"shout": {"lid": -0.25, "set": true, "slant": 0.45, "bulge": 1.1, "gape": 0.85},
+	"joy": {"lid": -0.7, "set": true, "slant": -0.15, "bulge": 1.12, "gape": 0.8},
+	"scream": {"lid": -1.3, "set": true, "slant": 0.0, "bulge": 1.4, "gape": 1.15},
+}
+
+
+## brow: 1 is up in surprise, -1 is down in anger.
+func _show_face(face: String, brow: float, aim: Vector2, delta: float) -> void:
 	blink -= delta
 	if blink < -0.12:
 		blink = randf_range(1.8, 4.5)
 	var speaking := talking > 0.0 and sin(clock * 17.0) + sin(clock * 11.3) > 0.2
-	parts.shut.visible = face == "shut" or (face == "calm" and blink < 0.0)
-	parts.lids.visible = face in ["calm", "shout"]
-	parts.mouth.visible = face in ["shout", "scream"] or speaking
 	var k := minf(1.0, delta * 18.0)
+	_ease_part("head", Vector3.ONE * head_size, k)
+	_shift("head", Vector3(0, -neck, 0))
+	if skeleton.find_bone("jaw") < 0:
+		_show_plain_face(face, brow, speaking, k)
+		return
+	var f: Dictionary = FACES[face]
+	var lid: float = f.lid if f.has("set") else lid_rest + f.lid
+	if blink < 0.0 and face != "scream":
+		lid = 1.35
+	lids = lerpf(lids, lid, minf(1.0, delta * 30.0))
+	bulge = lerpf(bulge, f.bulge, k)
+	gaze = gaze.lerp(aim, minf(1.0, delta * 22.0))
+	# A mouth that shakes a little says more than one that is merely open.
+	var open: float = maxf(f.gape, 0.45 if speaking else 0.0)
+	if face == "scream":
+		open += sin(clock * 34.0) * 0.08
+	gape = lerpf(gape, open, minf(1.0, delta * 26.0))
+	parts.mouth.visible = gape > 0.06
+	if parts.has("lips"):
+		parts.lips.visible = gape <= 0.06
+	_ease_part("gape", Vector3(0.6 + 0.4 * minf(1.0, gape), maxf(0.05, gape), 1.0), 1.0)
+	_shift("jaw", Vector3(0, -0.085 * gape, -0.012 * gape))
+	for side: float in [1.0, -1.0]:
+		var end := ".L" if side > 0.0 else ".R"
+		_ease_part("eye" + end, Vector3.ONE * bulge, 1.0)
+		_ease_part("lid" + end, Vector3.ONE * bulge, 1.0)
+		skeleton.set_bone_pose_rotation(skeleton.find_bone("eye" + end), Quaternion.from_euler(Vector3(-gaze.y, gaze.x, 0)))
+		skeleton.set_bone_pose_rotation(skeleton.find_bone("lid" + end), Quaternion.from_euler(Vector3(lids, 0, side * f.slant)))
+		# One brow has a mind of its own.
+		var up := brow * (0.03 if brow > 0.0 else 0.022)
+		if face in ["smug", "deadpan", "suspicious"] and side < 0.0:
+			up += 0.022
+		var key := "brow" + end
+		angles[key] = angles[key].lerp(Vector3(0, up, side * (f.slant * 1.1 - 0.35 * maxf(0.0, brow))), k)
+		_shift(key, Vector3(0, angles[key].y + (bulge - 1.0) * 0.03, 0))
+		skeleton.set_bone_pose_rotation(skeleton.find_bone(key), Quaternion.from_euler(Vector3(0, 0, angles[key].z)))
+	if skeleton.find_bone("tache") >= 0:
+		_shift("tache", Vector3(0, 0.014 * minf(1.0, gape), 0))
+
+
+## For figures made without hinged eyes and jaw.
+func _show_plain_face(face: String, brow: float, speaking: bool, k: float) -> void:
+	parts.shut.visible = face in ["shut", "yawn", "strain"] or (face not in ["wide", "scream"] and blink < 0.0)
+	parts.lids.visible = face not in ["wide", "scream", "shut", "yawn", "strain"]
+	parts.mouth.visible = face in ["shout", "scream", "yawn", "joy"] or speaking
 	angles.brow = angles.brow.lerp(Vector3(0, brow * (0.022 if brow > 0.0 else 0.012), 0), k)
-	var i := skeleton.find_bone("brow")
-	skeleton.set_bone_pose_position(i, skeleton.get_bone_rest(i).origin + angles.brow)
-	var t := skeleton.find_bone("tache")
-	if t >= 0:
-		var up := 0.018 if parts.mouth.visible else 0.0
-		angles.tache = angles.tache.lerp(Vector3(0, up, 0), k)
-		skeleton.set_bone_pose_position(t, skeleton.get_bone_rest(t).origin + angles.tache)
+	_shift("brow", angles.brow)
+
+
+func _ease_part(joint: String, goal: Vector3, k: float) -> void:
+	var i := skeleton.find_bone(joint)
+	skeleton.set_bone_pose_scale(i, skeleton.get_bone_pose_scale(i).lerp(goal, k))
+
+
+## Moves a joint away from where it rests.
+func _shift(joint: String, by: Vector3) -> void:
+	var i := skeleton.find_bone(joint)
+	skeleton.set_bone_pose_position(i, skeleton.get_bone_rest(i).origin + by)

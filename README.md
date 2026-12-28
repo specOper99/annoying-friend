@@ -20,6 +20,24 @@ never saved as a day and adds nothing to the prank book.
 plays the best chain back by running the simulation again. That only works
 while the simulation has no randomness of its own.
 
+## Characters
+
+Lifelike materials and habits, cartoon shapes and timing. Figures that are
+lifelike in shape and face as well turn out creepy, so:
+
+- `art/people.py` sculpts in lifelike measures, then `SHAPES` shortens the legs
+  and enlarges hands and feet. The game enlarges the head (`HEADS` in
+  `scripts/view/character_view.gd`).
+- Eyes are `goggles()`: white balls, a black pupil, one lid. No iris, no bags.
+  Mouths are `gob()`. The rig hinges both, with the jaw and each brow.
+- `FACES` in `character_view.gd` lists the expressions. A pose picks one, and
+  may say where the eyes go (`aim`); otherwise they wander.
+- Big reactions (`TAKES`) start with a freeze, then a jump. After a prank
+  Baz stays red, steams and stamps about for as long as he is fuming.
+
+After changing a figure run `python art/people.py <name>`, then look at it with
+`tests/poses.gd`, whose `faces` option draws close-ups.
+
 ## Levels
 
 A level is a file in `data/levels` plus a set of baked rooms in
