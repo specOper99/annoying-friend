@@ -81,6 +81,9 @@ func validate() -> Array[String]:
 	for spot: Dictionary in raw.spots:
 		if spot.has("lantern") and room_at(int(spot.floor), spot.x).get("id", "") != spot.lantern:
 			problems.append("lantern %s is not in %s" % [spot.id, spot.lantern])
+	for spot: Dictionary in raw.spots:
+		if spot.has("dial") and find_prank("power", spot.dial).is_empty():
+			problems.append("dial %s has nothing to turn up" % spot.id)
 	for task: Dictionary in raw.routine:
 		if not spots.has(task.spot):
 			problems.append("routine visits unknown spot %s" % task.spot)
@@ -89,6 +92,8 @@ func validate() -> Array[String]:
 
 func _obtainable(item: String) -> bool:
 	for spot: Dictionary in raw.spots:
+		if item == "power" and spot.has("dial"):
+			return true
 		if item in spot.get("contains", []):
 			return true
 	for recipe: Dictionary in raw.recipes:

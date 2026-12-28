@@ -1,7 +1,7 @@
 extends Node3D
 ## Wires the simulation to the 3D view, the HUD and the player's input.
 
-const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json", "res://data/levels/camp.json"]
+const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json", "res://data/levels/camp.json", "res://data/levels/gym.json"]
 const H := LevelData.FLOOR_HEIGHT
 
 enum Mode { TITLE, PLAY, PAUSE, RESULT, REPLAY }
@@ -38,6 +38,7 @@ var wide_shot := false
 var pressed: Dictionary = {}
 var step_timer := 0.0
 var progress := Progress.new()
+var rumble_in := 0.0 # seconds until a machine at full power is heard again
 var save_in := Progress.EVERY # seconds until the day is saved again
 var look_in := 0.0 # seconds until the next look for a copy from the account
 var lesson: Lesson # only during the tutorial
@@ -431,6 +432,10 @@ func _process(delta: float) -> void:
 
 func _animate(delta: float) -> void:
 	house.refresh(sim, delta, mode == Mode.REPLAY)
+	rumble_in -= delta
+	if rumble_in <= 0.0 and mode in [Mode.PLAY, Mode.REPLAY] and level.raw.rooms.any(func(room: Dictionary) -> bool: return sim.is_loud(room.id)):
+		rumble_in = 0.45
+		sfx.play("rumble")
 	hud.refresh(sim, delta)
 	hud.show_coach(lesson)
 	_show_pointer()
@@ -552,7 +557,7 @@ func _show_baz(delta: float) -> void:
 				depth = 0.0
 			depth = sim.reaction.get("depth", depth)
 			if pose == "stuck" and sim.reaction.trigger == "use":
-				pose = {"sit": "stuck_sit", "phone": "stuck_phone"}.get(sim.task.pose, pose)
+				pose = {"sit": "stuck_sit", "phone": "stuck_phone", "curl": "stuck_curl"}.get(sim.task.pose, pose)
 	if sim.baz.held:
 		pose = "shove"
 	if not sim.baz.link.is_empty() or sim.state == GameSim.Baz.THROWN:
@@ -563,7 +568,7 @@ func _show_baz(delta: float) -> void:
 	baz_view.pizza.visible = pip != null and pip.served and sim.state == GameSim.Baz.USE and sim.task.spot == level.entrance
 	# Standing in the bathtub, not through it.
 	var using: bool = sim.state == GameSim.Baz.USE or (sim.state == GameSim.Baz.REACT and sim.reaction.trigger == "use")
-	var lift := 0.24 if using and sim.task.pose == "shower" else 0.0
+	var lift: float = {"shower": 0.24, "jog": 0.24, "belt": 0.09}.get(sim.task.pose, 0.0) if using else 0.0
 	if sim.state == GameSim.Baz.REACT and level.spots.values().any(func(spot: Dictionary) -> bool: return spot.get("wet", false) and int(spot.floor) == sim.baz.floor_index and absf(spot.x - sim.baz.x) < 0.1):
 		lift = -0.7 # up to his waist
 	baz_lift = lerpf(baz_lift, lift, minf(1.0, delta * 9.0))
@@ -586,6 +591,7 @@ func _show_bystanders(delta: float) -> void:
 			label.position = Vector3(minf(who.actor.pos().x, 20.5), 2.2, 0.5)
 			continue
 		var resident: bool = who.data.get("resident", false)
+		var person: bool = not resident or who.data.get("person", false)
 		var depth := 0.55 if resident else 0.3
 		if not who.actor.link.is_empty():
 			depth = HouseView.LINK_Z
@@ -597,7 +603,7 @@ func _show_bystanders(delta: float) -> void:
 			Bystander.Mood.WALK:
 				pose = "walk"
 			Bystander.Mood.FLEE:
-				pose = "flee"
+				pose = "run" if person else "flee"
 			Bystander.Mood.STAY:
 				pose = who.stop().pose
 			Bystander.Mood.CHAT:
@@ -617,7 +623,7 @@ func _show_bystanders(delta: float) -> void:
 			if pose == "carry":
 				pose = "idle"
 		view.show_pose(pose, who.actor.facing, delta)
-		label.position = view.position + Vector3(0, 0.95 if resident else 2.05, 0.5)
+		label.position = view.position + Vector3(0, 2.05 if person else 0.95, 0.5)
 		door_open = door_open or (who.actor.link.is_empty() and who.actor.floor_index == 0 and who.actor.x > 18.7 and who.actor.x < 21.3)
 	house.swing_door(door_open, delta)
 
@@ -696,7 +702,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("craft")
 		"distract":
 			hud.say("Set. He'll hear it soon.")
-			sfx.play({"pipe": "moan", "kettle": "steam", "icebell": "bell", "howl": "howl", "bitebell": "bell"}.get(data.spot, "pop"))
+			sfx.play({"pipe": "moan", "kettle": "steam", "icebell": "bell", "howl": "howl", "bitebell": "bell"}.get(data.spot, level.spots[data.spot].distraction.get("sound", "pop")))
 			house.bump(data.spot)
 		"snuffed":
 			hud.say("Lights out! He can't see you in here, or your traps.")
@@ -707,6 +713,13 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 		"relit":
 			sfx.play("relit")
 			house.bump(data.spot)
+		"powered":
+			hud.say("FULL POWER! Nobody can hear you in here now.", Hud.GOLD, 3.0)
+			sfx.play("power")
+			house.bump(data.machine)
+		"unpowered":
+			sfx.play("calm")
+			house.bump(data.machine)
 		"lured":
 			_speak(data.line)
 			sfx.play("bell")
@@ -804,10 +817,17 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			_bystander_says(data.who, data.who.data.hit_line)
 			var cost := "  -%d" % data.lost if data.lost > 0 else ""
 			hud.say("Oh no, not %s!%s" % [data.who.data.name, cost], Hud.PINK, 3.5)
-			sfx.play(_cry(data.who) if data.who.data.get("resident", false) else "slip")
+			sfx.play("slip" if extras[data.who.data.id] is CharacterView else _cry(data.who))
 			Mk.puff(self, Vector3(data.who.actor.pos().x, data.who.actor.pos().y + 0.2, 0.3), Color("fff3b0"), 14)
 		"landed":
 			var wet: bool = level.spots[data.spot].get("wet", false)
+			if level.spots[data.spot].get("soft", false):
+				# A bin of foam balls: they go everywhere
+				sfx.play("boing")
+				house.bump(data.spot)
+				for color: String in ["b8402c", "3f8083", "d9a036", "e9dfc6"]:
+					Mk.puff(self, _at_baz(0.7) + Vector3(0, 0, -1.2), Color(color), 14)
+				return
 			sfx.play("splash" if wet else "thud")
 			house.bump(data.spot)
 			Mk.puff(self, _at_baz(0.4) + (Vector3(0, 0, -1.2) if wet else Vector3.ZERO), Color("bfe0ee") if wet else Color("ddb892"), 60 if wet else 16)
@@ -830,7 +850,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 
 
 func _cry(who: Bystander) -> String:
-	return {"gull": "squawk", "raccoon": "chitter"}.get(who.data.get("model", ""), "yowl")
+	return {"gull": "squawk", "raccoon": "chitter", "tiny": "roar"}.get(who.data.get("model", ""), "yowl")
 
 
 func _at_baz(height: float) -> Vector3:
@@ -844,6 +864,8 @@ func _play_prank(data: Dictionary) -> void:
 	sfx.play(prank.react)
 	baz_view.wear(prank.react, prank.time + {"nip": -0.2, "net": -0.2}.get(prank.react, 9.0))
 	var points := "+%d" % data.gained
+	if data.get("boosted", false):
+		points += "   FULL POWER!"
 	if data.chain > 1:
 		points += "   chain of %d!" % data.chain
 	if mode == Mode.REPLAY:
@@ -857,8 +879,16 @@ func _play_prank(data: Dictionary) -> void:
 			baz_view.stain(Color("ff3b1f"), 4.0)
 			Mk.puff(self, _at_baz(1.7), Color("ff7b00"))
 		"blue":
-			baz_view.stain(Color("2f6bff"), 40.0)
-			Mk.puff(self, _at_baz(1.6), Color("4895ef"))
+			var dye := Color(prank.get("color", "2f6bff"))
+			baz_view.stain(dye, 40.0)
+			Mk.puff(self, _at_baz(1.6), dye.lightened(0.25))
+		"smoothie":
+			baz_view.stain(Color("c94f7c"), 14.0, true)
+			Mk.puff(self, _at_baz(1.4), Color("d77f9c"), 90)
+		"wobble":
+			Mk.puff(self, _at_baz(0.9), Color("e8e4da"), 24)
+		"float":
+			Mk.puff(self, _at_baz(1.0), Color("ffb3cc"), 24)
 		"puff":
 			baz_view.stain(Color("fffdf7"), 15.0, true)
 			Mk.puff(self, _at_baz(1.0), Color("fffdf7"), 90)

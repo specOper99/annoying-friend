@@ -1,0 +1,339 @@
+"""The roof terrace of the gym (x 14 to 20, over the juice bar), the outside of
+the building, the street, and the city behind."""
+import math
+from kit import *
+import common as C
+from cabin import _word
+from gym import ASH, CREAM, MUSTARD, RED, TEAL, WALNUT, black, steel, tiled, bottle
+
+FRONT_SIGN = "BRAWN & SONS"
+
+
+def roof():
+    begin("roof")
+    y = C.H
+    # Deck tiles laid over the bar's ceiling
+    r = random.Random(3)
+    turf = _turf()
+    for a, b in C.back_spans(1, 14.0, 20.0):
+        box((b - a, C.SLAB, C.LANE - C.BACK), ((a + b) / 2, y - C.SLAB / 2, (C.LANE + C.BACK) / 2), paint("#8d867a", 0.9, 0.3), 0)
+        box((b - a, 0.02, C.LANE - C.BACK), ((a + b) / 2, y - 0.004, (C.LANE + C.BACK) / 2), turf, 0)
+    box((6.0, C.SLAB, C.FRONT - C.LANE), (17.0, y - C.SLAB / 2, (C.FRONT + C.LANE) / 2), paint("#8d867a", 0.9, 0.3), 0)
+    box((6.0, 0.02, C.FRONT - C.LANE), (17.0, y - 0.004, (C.FRONT + C.LANE) / 2), turf, 0)
+    line = paint("#f0ece0", 0.7, 0.3)
+    for w, d, x, z in ((5.0, 0.05, 17.4, 1.15), (0.05, 1.6, 14.9, 0.38), (0.05, 1.6, 19.7, 0.38), (0.05, 1.6, 17.3, 0.38)):
+        box((w, 0.006, d), (x, y + 0.01, z), line, 0)
+    # Low wall at the back with a rail on top, and lights on a wire
+    import kit
+    brick, stone = kit._mats["outerbrick"], paint("#d8ceb8", 0.6, 0.3)
+    box((5.95, 0.52, 0.16), (17.03, y + 0.26, C.BACK), brick, 0)
+    box((6.0, 0.08, 0.24), (17.03, y + 0.55, C.BACK), stone, 0.015)
+    iron = gloss("#294f4a", 0.35, 0.3)
+    for i in range(6):
+        rod((15.25 + i * 0.93, y + 0.55, C.BACK), (15.25 + i * 0.93, y + 1.05, C.BACK), 0.018, iron, 8)
+    rod((14.05, y + 1.05, C.BACK), (19.95, y + 1.05, C.BACK), 0.028, iron, 10)
+    for x in (15.0, 19.9):
+        rod((x, y, C.BACK + 0.08), (x, y + 2.45, C.BACK + 0.08), 0.03, iron, 10)
+    at = lambda t: (14.1 + 5.8 * t, y + 2.45 - 0.28 * abs(math.sin(t * math.pi * 3)), C.BACK + 0.1)
+    pipe([at(i / 60) for i in range(61)], 0.007, paint("#33291c"), 5)
+    for i in range(1, 17):
+        px, py, pz = at(i / 17)
+        pillow((0.07, 0.09, 0.07), (px, py - 0.05, pz), glow(["#fff0c4", "#ffd27a"][i % 2], 1.4), square=1, n=8)
+    # A planter and a deckchair nobody is allowed in
+    box((0.95, 0.36, 0.3), (16.62, y + 0.18, -2.18), wood(*ASH), 0.015)
+    green = leaf("#6f9a4a", "#3f6a34")
+    for i in range(26):
+        a = r.uniform(0, math.tau)
+        pillow((0.17, 0.2, 0.14), (16.24 + r.uniform(0, 0.76), y + 0.4 + r.uniform(0, 0.17), -2.18 + 0.1 * math.sin(a)), green if i % 5 else paint(["#e2708a", "#f0c63c"][i % 2], 0.7), (r.uniform(0, 3), a, 0), 0.8, 8, 0.4)
+
+    begin("roof", "gascart", (15.55, y, -1.95))
+    box((0.62, 0.05, 0.4), (0, 0.16, 0), gloss(RED, 0.3, 0.2), 0.012)
+    for s in (-1, 1):
+        lathe([(0.1, -0.025), (0.11, 0), (0.1, 0.025)], (s * 0.24, 0.1, 0.22), black(), 18, (math.pi / 2, 0, 0))
+    pipe([(-0.3, 0.16, -0.1), (-0.42, 0.75, -0.1), (-0.46, 0.86, -0.1)], 0.018, steel(), 8)
+    lathe([(0.13, 0.19), (0.14, 0.24), (0.14, 0.86), (0.07, 0.99), (0.04, 1.03)], (0.12, 0, 0), gloss("#e88aa8", 0.25, 0.2), 24)
+    lathe([(0.055, 1.03), (0.055, 1.08), (0.02, 1.13)], (0.12, 0, 0), metal("#d2a13f", 0.25), 14)
+    panel(0.17, 0.12, (0.12, 0.6, 0.143), flat("gaslabel", _word("UP!", CREAM, "#8a2f52", (170, 120), 74), 0.5))
+    for i, (dx, up, c) in enumerate(((-0.2, 1.86, RED), (0.08, 2.08, MUSTARD), (0.32, 1.84, "#3f9aa0"), (-0.02, 1.7, "#e2708a"))):
+        pillow((0.29, 0.35, 0.27), (dx, up, -0.02 * i), gloss(c, 0.12, 0.03), square=1, n=16)
+        lathe([(0.022, 0), (0.006, 0.03)], (dx, up - 0.2, -0.02 * i), gloss(c, 0.2), 8)
+        pipe([(dx, up - 0.18, -0.02 * i), (dx * 0.5 + 0.05, 1.45, 0), (0.12, 1.12, 0)], 0.004, cloth(CREAM), 4)
+
+    begin("roof", "gymball", (16.8, y, -1.3))
+    pillow((0.78, 0.76, 0.78), (0, 0.38, 0), gloss("#8a5296", 0.3, 0.12), square=1, n=28)
+    for h in (-0.16, -0.05, 0.06, 0.17):
+        k = 0.385 * math.sqrt(1 - (h / 0.38) ** 2)
+        pipe([(k * math.cos(a), 0.38 + h, k * math.sin(a)) for a in [math.tau * i / 40 for i in range(41)]], 0.008, gloss("#a873b4", 0.3), 5)
+
+    begin("roof", "tank", (17.85, y, -2.0))
+    # A water tank on stubby legs, just wide enough to stand behind
+    for a in (0.6, 2.5, 3.8, 5.6):
+        box((0.08, 0.3, 0.08), (0.34 * math.cos(a), 0.15, 0.3 * math.sin(a)), wood(*WALNUT, "y"), 0.01)
+    stave = wood("#a8744a", "#6f4527", "y")
+    for i in range(22):
+        a = i * math.tau / 22
+        box((0.133, 1.35, 0.04), (0.45 * math.sin(a), 0.97, 0.45 * math.cos(a)), stave, 0.008, (0, a, 0))
+    for h in (0.45, 0.95, 1.5):
+        pipe([(0.476 * math.cos(a), h, 0.476 * math.sin(a)) for a in [math.tau * i / 36 for i in range(37)]], 0.014, steel(), 7)
+    lathe([(0.52, 1.64), (0.52, 1.68), (0.0, 2.02)], (0, 0, 0), metal("#8f9a97", 0.45), 28)
+    pipe([(0.3, 0.42, 0.3), (0.3, 0.25, 0.44), (0.3, 0.12, 0.44)], 0.025, metal("#b8703a", 0.35), 8)
+
+    begin("roof", "netcrate", (18.65, y, -1.8))
+    pine = wood("#c49a66", "#8a6236")
+    for i in range(3):
+        for z in (-0.24, 0.24):
+            box((0.72, 0.13, 0.025), (0, 0.09 + i * 0.16, z), pine, 0.006)
+        for x in (-0.36, 0.36):
+            box((0.025, 0.13, 0.48), (x, 0.09 + i * 0.16, 0), pine, 0.006)
+    box((0.7, 0.03, 0.46), (0, 0.03, 0), pine, 0)
+    netting = cloth("#e8e0cc", None, 60)
+    for i in range(9):
+        pipe([(-0.3 + 0.075 * i, 0.4, -0.18), (-0.25 + 0.07 * i, 0.58 + 0.03 * math.sin(i), 0), (-0.3 + 0.075 * i, 0.44, 0.2), (-0.32 + 0.08 * i, 0.26, 0.268)], 0.011, netting, 5)
+    for j in range(3):
+        pipe([(-0.33, 0.52 - j * 0.09, 0.05 + j * 0.1), (0, 0.6 - j * 0.09, 0.06 + j * 0.1), (0.33, 0.5 - j * 0.09, 0.05 + j * 0.1)], 0.011, netting, 5)
+    for x, z in ((0.2, 0.1), (0.28, -0.02), (0.13, -0.08)):
+        pillow((0.1,) * 3, (x, 0.6, z), gloss("#33506b", 0.5), square=1, n=10)
+
+    begin("roof", "recordbell", (19.3, y, -2.0))
+    rod((0, 0, 0), (0, 1.55, 0), 0.026, iron, 10)
+    lathe([(0.17, 0), (0.17, 0.03), (0.04, 0.05)], (0, 0, 0), iron, 18)
+    pipe([(0, 1.5, 0), (0.1, 1.58, 0.03), (0.2, 1.5, 0.05)], 0.014, iron, 8)
+    lathe([(0.13, 0), (0.124, 0.025), (0.085, 0.1), (0.065, 0.18), (0.0, 0.21)], (0.2, 1.28, 0.05), metal("#d2a13f", 0.2), 24)
+    rod((0.2, 1.3, 0.05), (0.22, 1.02, 0.08), 0.006, cloth(CREAM), 5)
+    panel(0.44, 0.3, (0.0, 0.9, 0.04), flat("recordsign", _word("NEW RECORD!", RED, CREAM, (330, 220), 46), 0.6), (0, 0, 0.04))
+
+
+def _turf():
+    im, d = canvas(384, 384, "#6f9560")
+    r = random.Random(1)
+    for _ in range(9000):
+        x, y = r.randint(0, 383), r.randint(0, 383)
+        d.line((x, y, x + r.randint(-3, 3), y - r.randint(2, 6)), fill=r.choice(["#7ea56c", "#638856", "#88ad74", "#5b7f50"]), width=1)
+    return printed("turf", im, (1.3, 1.3), 0.95, 0.2)
+
+
+def _brick():
+    im, d = canvas(512, 512, "#a59684")
+    r = random.Random(21)
+    for j in range(16):
+        for i in range(8):
+            x, y, k = i * 64 + (32 if j % 2 else 0), j * 32, r.randint(-15, 15)
+            wrap_draw(im, lambda a, b: d.rounded_rectangle((a + 2, b + 2, a + 60, b + 28), 3, fill=(158 + k, 84 + k // 2, 62 + k // 3)), x, y)
+    return im.filter(ImageFilter.GaussianBlur(0.6))
+
+
+def _materials():
+    printed_brick = printed("outerbrick", _brick(), (0.95, 0.95), 0.85, 0.3, 0.5)
+    import kit
+    kit._mats["outerbrick"] = printed_brick
+
+
+def street():
+    begin("street")
+    import kit
+    brick, stone, iron = kit._mats["outerbrick"], paint("#d8ceb8", 0.6, 0.3), gloss("#294f4a", 0.35, 0.3)
+    mid, depth = (C.FRONT + C.BACK) / 2, C.FRONT - C.BACK
+    high = C.H - C.SLAB
+    trim = paint("#e2d3b4", 0.45, 0.25)
+    # --- Left end wall, tiled inside
+    box((0.3, 2 * C.H + 0.1, depth + 0.1), (-0.17, C.H - 0.05, mid - 0.05), brick, 0)
+    for level, wall, low, h in ((0, paint("#d8dccb", 0.7, 0.25), tiled("teal", "#3f8083", 0.62, 4, "#c6cbbd"), 1.35),
+                                (1, tiled("spa", "#a9cfc8", 0.5, 8, "#dfe8e0", "#bfdcd4", 0.2), tiled("spalow", "#4f9a98", 0.5, 8, "#d5e2da", "#3f8583", 0.2), 0.95)):
+        yy = level * C.H
+        box((0.02, high, depth), (0.004, yy + high / 2, mid), wall, 0)
+        box((0.03, h, depth), (0.015, yy + h / 2, mid), low, 0)
+        box((0.06, 0.05, depth), (0.03, yy + h + 0.02, mid), trim, 0.01)
+        box((0.08, 0.07, depth), (0.04, yy + high - 0.045, mid), trim, 0.02)
+    # --- Studio's end wall towards the terrace, with a doorway
+    pink = paint("#e6b7a0", 0.75, 0.18)
+    y = C.H
+    for x, m in ((13.965, pink), (14.05, brick)):
+        box((0.09, high, C.LANE - C.BACK), (x, y + high / 2, (C.LANE + C.BACK) / 2), m, 0)
+        box((0.09, high - 2.25, C.FRONT - C.LANE), (x, y + (high + 2.25) / 2, mid + (C.LANE - C.BACK) / 2), m, 0)
+    box((0.24, 2.25, 0.09), (14.0, y + 1.125, C.LANE + 0.03), trim, 0.015)
+    box((0.24, 0.1, C.FRONT - C.LANE + 0.03), (14.0, y + 2.27, (C.FRONT + C.LANE) / 2 + 0.015), trim, 0.015)
+    # --- Shop front at the right end: yellow inside, a wide doorway on the lane
+    yellow, white = paint("#e2b04a", 0.6, 0.18), tiled("bar", "#f0ece0", 0.5, 4, "#b9b3a2")
+    for x, m, low in ((19.985, yellow, white), (20.12, brick, None)):
+        w = 0.03 if low else 0.24
+        box((w, high, C.LANE - C.BACK - 0.05), (x, high / 2, (C.LANE - 0.05 + C.BACK) / 2), m, 0)
+        box((w, high - 2.3, C.FRONT - C.LANE + 0.05), (x, (high + 2.3) / 2, (C.FRONT + C.LANE) / 2), m, 0)
+    box((0.03, 1.1, C.LANE - C.BACK - 0.05), (19.965, 0.55, (C.LANE - 0.05 + C.BACK) / 2), white, 0)
+    box((0.06, 0.05, C.LANE - C.BACK - 0.05), (19.95, 1.12, (C.LANE - 0.05 + C.BACK) / 2), trim, 0.01)
+    box((0.34, 2.3, 0.1), (20.1, 1.15, C.LANE - 0.02), iron, 0.012)
+    box((0.34, 0.12, C.FRONT - C.LANE + 0.1), (20.1, 2.32, (C.FRONT + C.LANE) / 2), iron, 0.012)
+    # Door folded back against the wall outside, and a striped awning
+    box((0.06, 2.2, 0.95), (20.3, 1.1, -1.3), iron, 0.01)
+    box((0.07, 1.5, 0.7), (20.305, 1.3, -1.3), gloss("#a9c6cc", 0.05, 0.02), 0)
+    for i in range(9):
+        c = cloth(RED if i % 2 else CREAM, None, 60)
+        z = C.BACK + 0.25 + i * 0.44
+        mesh([(20.2, 2.95, z), (20.2, 2.95, z + 0.44), (21.5, 2.5, z + 0.44), (21.5, 2.5, z), (21.5, 2.3, z), (21.5, 2.3, z + 0.44)], [(0, 1, 2, 3), (3, 2, 5, 4)], c, closed=False)
+    # Coping round the terrace
+    box((0.14, 0.52, depth), (20.08, y + 0.26, mid), brick, 0)
+    box((0.24, 0.08, depth + 0.1), (20.08, y + 0.55, mid), stone, 0.015)
+    box((6.2, 0.22, 0.12), (17.1, y - 0.1, C.FRONT + 0.06), stone, 0.015)
+    # --- Flat roof: cornice, parapet, sign, and the things roofs collect
+    top = 2 * C.H - 0.02
+    box((14.7, 0.22, 0.16), (6.98, top - 0.06, C.FRONT + 0.08), stone, 0.02)
+    box((14.6, 0.5, 0.2), (6.98, top + 0.28, C.FRONT), brick, 0)
+    box((14.8, 0.09, 0.34), (6.98, top + 0.56, C.FRONT), stone, 0.02)
+    for x in (-0.22, 14.12):
+        box((0.2, 0.5, depth), (x, top + 0.28, mid), brick, 0)
+        box((0.32, 0.09, depth + 0.2), (x, top + 0.56, mid), stone, 0.02)
+    box((14.3, 0.08, depth), (6.95, top + 0.02, mid), paint("#77736b", 0.95, 0.4), 0)
+    # The sign: big letters on a frame, one of them slipping
+    begin("street", "sign")
+    for x in (3.0, 5.6, 8.2, 10.8):
+        rod((x, top, 0.3), (x, top + 2.0, 0.3), 0.035, iron, 8)
+        rod((x, top + 1.7, 0.3), (x, top + 0.1, -0.7), 0.025, iron, 8)
+    for h in (0.85, 1.9):
+        rod((2.6, top + h, 0.3), (11.2, top + h, 0.3), 0.03, iron, 8)
+    from PIL import ImageFont
+    n = len(FRONT_SIGN)
+    for i, ch in enumerate(FRONT_SIGN):
+        if ch == " ":
+            continue
+        im, d = canvas(256, 300, "#f0dfb8")
+        d.rectangle((8, 8, 247, 291), outline="#8a2a1c", width=12)
+        d.text((128, 152), ch, fill="#b8301c", font=ImageFont.load_default(230), anchor="mm")
+        x = 2.95 + i * (7.9 / (n - 1))
+        tilt = -0.22 if i == 10 else 0.0
+        box((0.62, 0.74, 0.09), (x, top + 1.38 - (0.1 if tilt else 0), 0.38), gloss(RED, 0.4, 0.3), 0.02, (0, 0, tilt))
+        panel(0.55, 0.66, (x, top + 1.38 - (0.1 if tilt else 0), 0.43), flat("sign%d" % i, im, 0.5), (0, 0, tilt))
+    im, d = canvas(620, 110, "#294f4a")
+    d.text((310, 56), "GYM * SPA * JUICE", fill="#f0dfb8", font_size=62, anchor="mm")
+    box((3.4, 0.42, 0.06), (6.9, top + 0.29, C.FRONT + 0.13), iron, 0.012)
+    panel(2.2, 0.36, (6.9, top + 0.29, C.FRONT + 0.165), flat("gymsub", im, 0.5))
+    begin("street")
+    # Air box and a vent
+    box((1.2, 0.8, 0.9), (12.7, top + 0.45, -0.8), metal("#a9ada8", 0.5), 0.03)
+    lathe([(0.34, 0), (0.34, 0.06), (0.3, 0.06)], (12.7, top + 0.86, -0.8), black(), 24)
+    pipe([(1.1, top, -0.6), (1.1, top + 0.8, -0.6), (1.3, top + 0.95, -0.6), (1.55, top + 0.95, -0.6)], 0.13, metal("#a9ada8", 0.45), 14)
+
+    # --- Pavement, kerb and road
+    begin("street", "ground")
+    im, d = canvas(400, 400, "#8f8a80")
+    r = random.Random(5)
+    for i in range(4):
+        for j in range(4):
+            k = r.randint(-9, 9)
+            d.rectangle((i * 100 + 2, j * 100 + 2, i * 100 + 97, j * 100 + 97), fill=(188 + k, 180 + k, 164 + k))
+    paving = printed("paving", im, (2.4, 2.4), 0.9, 0.4, 0.2)
+    box((60, 0.2, 5.0), (8, -0.16 - 0.1, 1.2), paving, 0)
+    box((60, 0.2, 0.22), (8, -0.27 - 0.02, 3.8), stone, 0.03)
+    n = Nodes("asphalt")
+    fine = n.noise(60, 4, shift=False)
+    c = n.mix(n.ramp(n.noise(0.5, 4, shift=False), [(0.3, lin("#53565a")), (0.7, lin("#686a6c"))]), n.ramp(fine, [(0.3, (0.7, 0.7, 0.7, 1)), (0.7, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
+    n.bump(fine, 0.4, 0.01)
+    road = n.done(c, 0.95)
+    sheet(lambda u, v: (-22 + 60 * u, -0.4, 14 - 10.2 * v), 50, 12, road)
+    for i in range(12):
+        box((1.9, 0.004, 0.13), (-16 + i * 4.2, -0.396, 6.4), paint("#e9e2d0", 0.8, 0.5), 0)
+    box((30, 0.1, 4.0), (28, -0.22, -3.3), paving, 0)
+    box((26, 0.1, 4.0), (-13.2, -0.22, -3.3), paving, 0)
+    # --- Street furniture
+    begin("street")
+    for x in (-3.4, 24.6):
+        lathe([(0.12, 0), (0.12, 0.1), (0.06, 0.3), (0.045, 3.4)], (x, -0.16, -0.9), iron, 14)
+        pipe([(x, 3.2, -0.9), (x, 3.6, -0.9), (x + 0.25, 3.75, -0.9), (x + 0.5, 3.6, -0.9)], 0.03, iron, 8)
+        lathe([(0.03, 0.2), (0.16, 0.08), (0.17, 0.0)], (x + 0.5, 3.38, -0.9), iron, 18)
+        pillow((0.18,) * 3, (x + 0.5, 3.36, -0.9), gloss("#f6ecd0", 0.2), square=1, n=10)
+    # A bicycle against the wall
+    for x in (-1.95, -0.85):
+        pipe([(x + 0.33 * math.cos(a), 0.2 + 0.33 * math.sin(a), 0.4) for a in [math.tau * i / 28 for i in range(29)]], 0.02, black(), 7)
+        for i in range(8):
+            a = i * math.tau / 8
+            rod((x, 0.2, 0.4), (x + 0.32 * math.cos(a), 0.2 + 0.32 * math.sin(a), 0.4), 0.004, steel(), 4)
+    frame = gloss(TEAL, 0.25, 0.2)
+    for a, b in (((-1.95, 0.2), (-1.6, 0.72)), ((-1.6, 0.72), (-1.42, 0.2)), ((-1.42, 0.2), (-1.95, 0.2)), ((-1.6, 0.72), (-1.0, 0.76)), ((-1.42, 0.2), (-1.0, 0.76)), ((-1.04, 0.9), (-0.85, 0.2)), ((-1.6, 0.72), (-1.64, 0.86))):
+        rod((a[0], a[1], 0.4), (b[0], b[1], 0.4), 0.02, frame, 8)
+    pillow((0.26, 0.07, 0.13), (-1.65, 0.89, 0.4), paint("#5a3a24", 0.6), square=0.6, n=10)
+    pipe([(-1.14, 0.96, 0.6), (-1.04, 0.92, 0.4), (-1.14, 0.96, 0.2)], 0.014, steel(), 7)
+    # Trees in iron rings, a hydrant, a bin
+    from woods import branch, foliage
+    for x, z, s in ((-5.6, -1.3, 1.0), (22.7, -2.0, 0.85), (27.4, -1.5, 1.05)):
+        lathe([(0.5, 0), (0.5, 0.05), (0.42, 0.05)], (x, -0.17, z), iron, 20)
+        branch([(x, -0.2, z), (x + 0.05, 1.4, z), (x, 2.5 * s, z)], [0.13, 0.1, 0.07])
+        for i, (dx, dy, k) in enumerate(((0, 2.9, 1.0), (-0.5, 2.5, 0.75), (0.55, 2.55, 0.75), (0.1, 3.5, 0.7))):
+            foliage((x + dx * s, dy * s, z), (0.85 * k * s, 0.62 * k * s, 0.7 * k * s), int(190 * k), 70 + i + int(x), "#7fa04c", "#48692f", 0.17)
+    red = gloss("#c23a26", 0.35, 0.3)
+    lathe([(0.15, 0), (0.15, 0.05), (0.11, 0.07), (0.11, 0.42), (0.13, 0.44), (0.11, 0.55), (0.03, 0.62)], (21.9, -0.16, 2.5), red, 18)
+    rod((21.72, 0.2, 2.5), (22.08, 0.2, 2.5), 0.045, red, 12)
+    lathe([(0.2, 0), (0.22, 0.6), (0.24, 0.62), (0.2, 0.62)], (-3.0, -0.16, 1.2), iron, 20)
+    # Sandwich board by the door
+    for s in (-1, 1):
+        im, d = canvas(260, 360, "#27322e")
+        for i, (t, c) in enumerate((("FREE", "#f0c63c"), ("TRIAL!", "#f0c63c"), ("(not you,", "#ece8dc"), ("Baz)", "#ece8dc"))):
+            d.text((130, 62 + i * 78), t, fill=c, font_size=58, anchor="mm")
+        box((0.56, 0.78, 0.03), (21.35, 0.24, 1.95 + s * 0.13), wood(*WALNUT), 0.01, (-s * 0.22, 0, 0))
+        if s > 0:
+            panel(0.48, 0.68, (21.35, 0.243, 1.95 + 0.147), flat("board", im, 0.8), (-0.22, 0, 0))
+
+
+def backdrop(path):
+    """A clear morning over the rooftops."""
+    from scipy.ndimage import gaussian_filter, zoom
+    w, h = 4096, 1536
+    ys = np.arange(h)
+    img = np.zeros((h, w, 3))
+    stops = [(0, (58, 118, 184)), (450, (84, 150, 206)), (820, (138, 190, 218)), (1080, (226, 212, 186)), (h, (226, 200, 166))]
+    for c in range(3):
+        img[..., c] = np.interp(ys, [s[0] for s in stops], [s[1][c] for s in stops])[:, None]
+    g = np.random.default_rng(17)
+    cloud = sum(zoom(g.normal(size=(7 * 2 ** k, 6 * 2 ** k)), (h / (7 * 2 ** k), w / (6 * 2 ** k)), order=3) / 1.75 ** k for k in range(6))
+    cloud = gaussian_filter(cloud, 3)
+    a = np.clip((cloud - 0.55) * 0.8, 0, 0.85) * np.clip((960 - ys) / 300, 0, 1)[:, None]
+    shade = np.clip((np.roll(cloud, 26, 0) - cloud) * 0.8 + 0.6, 0, 1)[..., None]
+    img = img * (1 - a[..., None]) + (np.array((255, 250, 240)) * shade + np.array((206, 212, 224)) * (1 - shade)) * a[..., None]
+    im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    r = random.Random(12)
+    mix = lambda a, b, t: tuple(int(p + (q - p) * t) for p, q in zip(a, b))
+    haze = (190, 200, 206)
+    # Rows of blocks, fading with distance; the nearest ones have windows
+    for row, (base, low, tall, fade, win) in enumerate(((1150, 130, 420, 0.52, 0), (1210, 100, 330, 0.3, 1), (1290, 90, 260, 0.06, 2))):
+        x = -30
+        while x < w:
+            ww, hh = r.randint(90, 190), r.randint(low, tall)
+            c = mix(r.choice([(150, 112, 98), (176, 146, 120), (128, 134, 146), (190, 170, 146), (160, 96, 78)]), haze, fade)
+            dark = mix(c, (70, 74, 92), 0.18)
+            t = base - hh
+            d.rectangle((x, t, x + ww, h), fill=c)
+            d.rectangle((x + ww * 0.78, t, x + ww, h), fill=dark)
+            d.rectangle((x - 4, t - 8, x + ww + 4, t), fill=mix(c, (255, 244, 224), 0.35))
+            if win:
+                step = 24 + 8 * win
+                for wy in range(t + 22, h, step + 8):
+                    for wx in range(x + 14, x + ww - 14, step):
+                        lit = r.random()
+                        d.rectangle((wx, wy, wx + 7 + 3 * win, wy + 12 + 5 * win), fill=mix((206, 228, 236) if lit > 0.35 else (96, 112, 130), haze, fade * 0.8))
+            top = r.random()
+            if top < 0.22:  # water tower
+                q = x + ww * 0.4
+                d.polygon([(q - 20, t - 62), (q + 20, t - 62), (q, t - 86)], fill=dark)
+                d.rectangle((q - 18, t - 62, q + 18, t - 24), fill=mix(c, (120, 80, 56), 0.4))
+                for lx in (-14, 0, 14):
+                    d.line((q + lx, t - 24, q + lx, t - 6), fill=dark, width=3)
+            elif top < 0.4:
+                d.line((x + ww * 0.6, t - 70, x + ww * 0.6, t), fill=dark, width=3)
+            elif top < 0.62:
+                d.rectangle((x + ww * 0.2, t - 26, x + ww * 0.45, t), fill=dark)
+            x += ww + r.randint(-6, 26)
+    # Treetops along the street
+    for _ in range(190):
+        x, s = r.uniform(0, w), r.uniform(26, 62)
+        k = r.randint(-12, 12)
+        d.ellipse((x - s, 1322 - s * 0.9, x + s, 1322 + s), fill=(112 + k, 142 + k, 88 + k))
+    d.rectangle((0, 1330, w, h), fill=(170, 160, 142))
+    # A few pigeons
+    for x, y, s in ((1040, 420, 15), (1100, 450, 12), (1010, 470, 12), (2900, 330, 16), (2965, 362, 12)):
+        d.arc((x - 2 * s, y, x, y + s * 1.4), 200, 340, fill="#6a6f7c", width=4)
+        d.arc((x, y, x + 2 * s, y + s * 1.4), 200, 340, fill="#6a6f7c", width=4)
+    im.filter(ImageFilter.GaussianBlur(1.3)).save(path, quality=90)
+
+
+def build():
+    _materials()
+    roof()
+    street()

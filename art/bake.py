@@ -2,7 +2,7 @@
 texture per room, so the game only has to show finished pictures on simple
 geometry.
 
-    python art/bake.py [house|cabin|camp] [texture size] [samples] [room,room,...]
+    python art/bake.py [house|cabin|camp|gym] [texture size] [samples] [room,room,...]
 """
 import json
 import os
@@ -119,7 +119,7 @@ def split_hidden(merged):
     print("faces kept %d of %d" % (kept, total), flush=True)
 
 
-def unwrap(obs, finer=lambda ob: 1.0 if ob.name.endswith(":static") else 1.4, gap=0.002):
+def unwrap(obs, finer=lambda ob: {"static": 1.0, "sign": 3.0, "ground": 0.6}.get(ob.name.split(":")[-1], 1.4), gap=0.002):
     bpy.ops.object.select_all(action="DESELECT")
     for ob in obs:
         ob.select_set(True)

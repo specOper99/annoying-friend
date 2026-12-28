@@ -22,7 +22,13 @@ SETS = {
         "level": "camp", "modules": ["camper", "woods"],
         "rooms": ["van", "treehouse", "clearing", "canopy", "jetty", "lookout", "woods"], "outside": "woods", "exposure": 1.1,
         "holes": [(1, 0.1, 1.1), (1, 10.4, 13.3), (1, 14.2, 14.8)],
-        "key": (2400, "#93adf2"), "fill": (190, "#aab9f2"),
+        "night": True, "key": (2400, "#93adf2"), "fill": (190, "#aab9f2"),
+    },
+    "gym": {
+        "level": "gym", "modules": ["gym", "street"],
+        "rooms": ["lockers", "gymfloor", "bar", "spa", "studio", "roof", "street"], "outside": "street", "exposure": 1.0,
+        "holes": [(1, 0.1, 1.1), (1, 10.4, 13.3), (1, 14.2, 15.1)],
+        "key": (3300, "#ffe6c0"), "fill": (640, "#eef0ff"),
     },
 }
 HOLES = list(SETS["house"]["holes"])
@@ -156,9 +162,9 @@ def window(x, y, w, h, sea=False):
     im, d = canvas(256, 340, "#000")
     for j in range(340):
         t = j / 340
-        c = [int(a * (1 - t) + b * t) for a, b in zip(*(((20, 32, 72), (92, 128, 158)) if "key" in place else ((62, 92, 128), (232, 170, 120))))]
+        c = [int(a * (1 - t) + b * t) for a, b in zip(*(((20, 32, 72), (92, 128, 158)) if "night" in place else ((62, 92, 128), (232, 170, 120))))]
         d.line((0, j, 256, j), fill=tuple(c))
-    if "key" in place:  # night
+    if "night" in place:
         r = random.Random(x)
         for _ in range(26):
             q, j = r.randint(4, 250), r.randint(4, 190)

@@ -59,6 +59,8 @@ func setup(who: String, look := "") -> void:
 	if baz:
 		_build_held()
 		_build_worn()
+	if who == "tiny":
+		_build_barbell()
 	if who in ["baz", "driver"]:
 		_build_pizza()
 
@@ -118,9 +120,32 @@ func _build_held() -> void:
 	var snack := Mk.pivot(hand, Vector3(-0.03, -0.4, 0.07))
 	for layer: Array in [[-0.03, "c98f4e", 0.024], [-0.008, "7da047", 0.012], [0.004, "b5422f", 0.012], [0.027, "c98f4e", 0.026]]:
 		Mk.box(snack, Vector3(0.12, layer[2], 0.12), Vector3(0, layer[0], 0), Color(layer[1]))
-	held = {"phone": phone, "stuck_phone": phone, "brush": brush, "eat": snack}
+	# The smallest dumb-bell in the building, and a pint of something green
+	var bell := Mk.pivot(hand, Vector3(-0.03, -0.4, 0.06))
+	bell.rotation.y = 0.3
+	Mk.pill(bell, 0.014, 0.17, Vector3.ZERO, Color("c9c4bb")).rotation.x = PI / 2
+	for end: float in [-1.0, 1.0]:
+		Mk.tube(bell, 0.052, 0.052, 0.05, Vector3(0, 0, end * 0.085), Color("e2708a")).rotation.x = PI / 2
+	var glass := Mk.pivot(hand, Vector3(-0.03, -0.42, 0.08))
+	glass.rotation.x = 1.9
+	Mk.tube(glass, 0.052, 0.04, 0.19, Vector3(0, 0.03, 0), Color("8fbf4a")).material_override = Mk.shiny(Color("8fbf4a"))
+	Mk.tube(glass, 0.054, 0.054, 0.02, Vector3(0, 0.13, 0), Color("dfeccb"))
+	Mk.tube(glass, 0.007, 0.007, 0.16, Vector3(0.02, 0.19, 0), Color("d8452f"))
+	held = {"phone": phone, "stuck_phone": phone, "brush": brush, "eat": snack, "curl": bell, "stuck_curl": bell, "drink": glass}
 	for thing: Node3D in held.values():
 		thing.visible = false
+
+
+## More plates than the bar was made for.
+func _build_barbell() -> void:
+	var bar := Mk.pivot(body, Vector3.ZERO)
+	Mk.tube(bar, 0.018, 0.018, 1.9, Vector3.ZERO, Color("c9c4bb")).rotation.z = PI / 2
+	for side: float in [-1.0, 1.0]:
+		for i in 3:
+			var plate := Mk.tube(bar, 0.24 - i * 0.035, 0.24 - i * 0.035, 0.06, Vector3(side * (0.68 + i * 0.075), 0, 0), Color(["2b2d30", "b8402c", "2b2d30"][i]))
+			plate.rotation.z = PI / 2
+	bar.visible = false
+	held = {"press": bar}
 
 
 ## A holder that follows one bone. `at` is measured as when standing upright.
@@ -700,6 +725,210 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			turn = 0.2
 			face = "scream"
 			brow = 1.0
+		"smoothie":
+			# Dripping, from the eyebrows down
+			var wipe := sin(clock * 7.0)
+			al = Vector2(-1.15 + wipe * 0.3, 0.2)
+			ar = Vector2(-1.15 - wipe * 0.3, 0.2)
+			el = 1.9
+			er = 1.9
+			inward = 0.4
+			nod = 0.12
+			look = wipe * 0.25
+			lift = maxf(0.0, sin(pose_time * 9.0)) * 0.2 * maxf(0.0, 1.0 - pose_time)
+			turn = 0.2
+			face = "scream" if fmod(clock, 1.4) < 0.9 else "shut"
+			brow = 1.0
+		"wobble":
+			# Everything he has, in every direction at once
+			al = Vector2(-0.8 + shake * 0.3, 0.7 + sin(clock * 31.0) * 0.25)
+			ar = Vector2(-0.8 - shake * 0.3, 0.7 - sin(clock * 29.0) * 0.25)
+			el = 0.9
+			er = 0.9
+			sway = shake * 0.12
+			roll = sin(clock * 33.0) * 0.06
+			nod = sin(clock * 41.0) * 0.12
+			tilt = sin(clock * 27.0) * 0.16
+			lift = 0.06 + absf(shake) * 0.03
+			kl = 0.25 + shake * 0.15
+			kr = 0.25 - shake * 0.15
+			ll = -0.12
+			lr = -0.12
+			squash = Vector3(1.0 + sin(clock * 24.0) * 0.1, 1.0 - sin(clock * 24.0) * 0.05, 1.0 - sin(clock * 24.0) * 0.08)
+			turn = 0.35
+			snap = 45.0
+			face = "scream"
+			brow = 1.0
+		"float":
+			# Up, round, and down again with a bump
+			var up := smoothstep(0.0, 1.4, pose_time) * (1.0 - smoothstep(4.3, 4.75, pose_time))
+			grounded = false
+			lift = up * (0.62 + sin(clock * 2.2) * 0.12)
+			squash = Vector3(1.0 + up * 0.4, 1.0 + up * 0.04, 1.0 + up * 0.4)
+			roll = sin(clock * 1.7) * 0.3 * up
+			al = Vector2(-0.3 + sin(clock * 9.0) * 0.4, 1.35)
+			ar = Vector2(-0.3 - sin(clock * 9.0) * 0.4, 1.35)
+			el = 0.3
+			er = 0.3
+			ll = -0.2 + sin(clock * 8.0) * 0.45
+			lr = -0.2 - sin(clock * 8.0) * 0.45
+			kl = 0.5
+			kr = 0.5
+			turn = 0.25 + sin(clock * 1.1) * 0.8 * up
+			nod = 0.25
+			face = "scream" if up > 0.3 else "wide"
+			brow = 1.0
+		"stuck_curl":
+			var pull := absf(sin(clock * 3.5))
+			ar = Vector2(-0.9 - pull * 0.5, 0.15)
+			er = 0.9 - pull * 0.5
+			al = Vector2(-1.0 - pull * 0.4, 0.1)
+			el = 1.2 - pull * 0.5
+			inward = 0.35
+			bend = 0.1 - pull * 0.35
+			roll = shake * 0.02
+			look = sin(clock * 5.0) * 0.3
+			turn = 0.5
+			face = "scream"
+			brow = -1.0
+		"jog":
+			# As slow as the belt will go
+			var w := clock * 5.0
+			ll = -sin(w) * 0.4
+			lr = sin(w) * 0.4
+			kl = 0.12 + 0.6 * maxf(0.0, cos(w))
+			kr = 0.12 + 0.6 * maxf(0.0, -cos(w))
+			al = Vector2(-0.4 + sin(w) * 0.35, 0.2)
+			ar = Vector2(-0.4 - sin(w) * 0.35, 0.2)
+			el = 1.4
+			er = 1.4
+			bend = -0.03
+			roll = sin(w) * 0.035
+			turn = 1.2
+			nod = -0.08
+		"curl":
+			# One. Tiny. Dumb-bell.
+			var up := 0.5 - 0.5 * cos(clock * 2.6)
+			ar = Vector2(-0.35, 0.15)
+			er = 0.5 + 1.75 * up
+			al = Vector2(0.3, 0.7)
+			el = 1.7
+			bend = -0.1 - up * 0.08
+			nod = 0.18 * up
+			look = -0.35 * up
+			turn = 0.4
+			face = "shout" if up > 0.75 else "calm"
+			brow = -0.8 * up
+		"steam":
+			# Slumped on the bench, slowly cooking
+			grounded = false
+			lift = -0.24
+			lean = -0.16
+			ll = -1.35
+			lr = -1.42
+			kl = 1.2
+			kr = 1.3
+			al = Vector2(-0.45, 0.4)
+			ar = Vector2(-0.45, 0.4)
+			el = 0.8
+			er = 0.8
+			nod = 0.16 + 0.2 * absf(sin(clock * 0.6))
+			tilt = sin(clock * 0.6) * 0.12
+			turn = 0.25
+			face = "shut"
+		"belt":
+			# The belt does the work
+			var wob := sin(clock * 26.0)
+			sway = wob * 0.045
+			roll = -wob * 0.02
+			al = Vector2(-0.75, 0.35)
+			ar = Vector2(-0.75, 0.35)
+			el = 1.5 + wob * 0.06
+			er = 1.5 - wob * 0.06
+			inward = 0.3
+			squash = Vector3(1.0 + wob * 0.03, 1.0, 1.0 - wob * 0.03)
+			tilt = wob * 0.03
+			nod = -0.08
+			turn = 0.45
+			snap = 40.0
+		"bounce":
+			var hop := absf(sin(clock * 4.2))
+			grounded = false
+			lift = -0.06 + hop * 0.16
+			ll = -1.15 + hop * 0.2
+			lr = -1.22 + hop * 0.2
+			kl = 1.0 - hop * 0.2
+			kr = 1.08 - hop * 0.2
+			al = Vector2(-0.5 - hop * 0.3, 0.75)
+			ar = Vector2(-0.5 - hop * 0.3, 0.75)
+			el = 0.8
+			er = 0.8
+			bend = 0.05 - hop * 0.08
+			nod = -0.1 + hop * 0.1
+			turn = 0.45
+		"drink":
+			var sip := fmod(clock, 3.0) < 2.0
+			ar = Vector2(-0.95, 0.2) if sip else Vector2(-0.5, 0.2)
+			inward = 0.7
+			er = 2.0 if sip else 1.4
+			al = Vector2(0.25, 0.65)
+			el = 1.7
+			bend = -0.14 if sip else 0.0
+			nod = -0.22 if sip else 0.05
+			turn = 0.6
+			face = "shut" if sip else "calm"
+		"press":
+			# Up it goes. Slowly.
+			var up := smoothstep(0.25, 0.75, 0.5 - 0.5 * cos(clock * 1.5))
+			al = Vector2(-0.9 - up * 1.75, 0.55 - up * 0.2)
+			ar = al
+			el = 1.95 - up * 1.65
+			er = el
+			bend = -0.06
+			ll = -0.16
+			lr = 0.12
+			kl = 0.3 * (1.0 - up)
+			kr = 0.3 * (1.0 - up)
+			look = 0.0
+			nod = -0.1
+			turn = 0.3
+			roll = shake * 0.006 * up
+			face = "shout" if up > 0.1 and up < 0.9 else "calm"
+			brow = -1.0
+		"aerobics":
+			# And stretch, and side, and knees up
+			var beat := clock * 4.4
+			var move := int(clock / 3.2) % 3
+			if move == 0:
+				al = Vector2(-2.6, 0.5 + sin(beat) * 0.35)
+				ar = Vector2(-2.6, 0.5 - sin(beat) * 0.35)
+				sway = sin(beat) * 0.3
+				el = 0.2
+				er = 0.2
+			elif move == 1:
+				var knee := sin(beat)
+				ll = -1.25 * maxf(0.0, knee)
+				lr = -1.25 * maxf(0.0, -knee)
+				kl = 1.4 * maxf(0.0, knee)
+				kr = 1.4 * maxf(0.0, -knee)
+				al = Vector2(-0.8 + knee * 0.6, 0.2)
+				ar = Vector2(-0.8 - knee * 0.6, 0.2)
+				el = 1.5
+				er = 1.5
+			else:
+				var reach := sin(beat)
+				al = Vector2(-0.2, 1.5)
+				ar = Vector2(-0.2, 1.5)
+				el = 0.3 + 1.5 * maxf(0.0, reach)
+				er = 0.3 + 1.5 * maxf(0.0, -reach)
+				kl = 0.35 * absf(reach)
+				kr = kl
+				ll = -kl * 0.5
+				lr = ll
+			look = 0.1
+			turn = 0.35
+			brow = 0.6
+			talking = 0.1 if fmod(clock, 3.2) > 2.4 else 0.0
 		"slip":
 			var fall := minf(1.0, pose_time * 3.0)
 			grounded = false
@@ -827,10 +1056,12 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	_ease("foot.R", Vector3(-(lr + kr) * level, 0, 0), k)
 	_ease("chest", Vector3(bend, 0, sway), k)
 	_ease("head", Vector3(nod - bend * 0.5, look, tilt), k)
+	if pose == "press":
+		_hold_barbell()
 	_show_face(face, brow, delta)
 	rotation.y = lerp_angle(rotation.y, turn * facing if pose != "climb" else PI, minf(1.0, delta * 12.0))
 	body.scale = body.scale.lerp(squash, k)
-	blob.visible = pose not in ["climb", "tumble", "sleep", "sit", "fish", "stuck_sit", "shower"]
+	blob.visible = pose not in ["climb", "tumble", "sleep", "sit", "fish", "stuck_sit", "shower", "steam"]
 	blob.scale = Vector3.ONE * clampf(1.0 - body.position.y, 0.6, 1.1)
 	if pose == "tumble":
 		body.rotation.x = -pose_time * 16.0
@@ -840,6 +1071,15 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	body.rotation.x = lerp_angle(body.rotation.x, lean, k)
 	body.rotation.z = lerpf(body.rotation.z, roll, k)
 	body.position = body.position.lerp(Vector3(0, lift, shift), k)
+
+
+## The bar rests in both fists, wherever they are.
+func _hold_barbell() -> void:
+	var fists := Vector3.ZERO
+	for side: String in ["fore.L", "fore.R"]:
+		var at := skeleton.get_bone_global_pose(skeleton.find_bone(side)) * Vector3(0, -0.36, 0.04)
+		fists += body.to_local(skeleton.to_global(at)) / 2.0
+	held.press.position = Vector3(0, fists.y, fists.z)
 
 
 func _ease(joint: String, goal: Vector3, k: float) -> void:

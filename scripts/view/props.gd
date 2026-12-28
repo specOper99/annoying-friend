@@ -19,15 +19,28 @@ static func build_trap(item: String, parent: Node3D) -> void:
 			bar.rotation.y = 0.4
 			for i in 9:
 				Mk.ball(parent, 0.03 + 0.015 * (i % 3), Vector3(sin(i * 1.9) * 0.32, 0.03, 0.15 + cos(i * 1.3) * 0.25), Color(1, 1, 1, 0.45))
-		"flour", "mix":
+		"squash":
+			for i in 13:
+				var ball := Mk.ball(parent, 0.06, Vector3(sin(i * 2.4) * 0.42, 0.06, 0.1 + cos(i * 1.7) * 0.42), Color("27405a"))
+				ball.material_override = Mk.shiny(Color("27405a"))
+				Mk.ball(ball, 0.014, Vector3(0.02, 0.05, 0.03), Color("f0c63c"))
+		"oil":
+			# A golden puddle, with the bottle left lying beside it
+			for i in 7:
+				var pool := Mk.ball(parent, 0.17 + 0.05 * (i % 3), Vector3(sin(i * 2.1) * 0.27, 0.008, 0.18 + cos(i * 1.6) * 0.3), Color("e9b949"))
+				pool.scale = Vector3(1.0, 0.05, 0.9)
+				pool.material_override = Mk.shiny(Color("e9b949"))
+			var flask := Mk.pill(parent, 0.045, 0.24, Vector3(0.36, 0.05, 0.62), Color("c98f2e"))
+			flask.rotation = Vector3(0, 0.6, PI / 2)
+		"flour", "mix", "chalk":
 			# A bucket balanced over the door
 			Mk.tube(parent, 0.15, 0.115, 0.26, Vector3(0, 1.98, 0.92), Color("8f9a9c"))
 			Mk.tube(parent, 0.158, 0.158, 0.025, Vector3(0, 2.11, 0.92), Color("6d777a"))
 			var heap := Mk.ball(parent, 0.13, Vector3(0, 2.11, 0.92), Color("f4ecd8"))
 			heap.scale.y = 0.5
 			Mk.tube(parent, 0.008, 0.008, 0.2, Vector3(0, 2.18, 0.92), Color("5a4632"))
-		"honey", "glue", "syrup":
-			var goo := Color("a4551e") if item == "syrup" else Color("e8c23a")
+		"honey", "glue", "syrup", "resin":
+			var goo := Color("a4551e") if item == "syrup" else Color("d99a2b") if item == "resin" else Color("e8c23a")
 			# Smeared over both handles, with a few drips
 			for side: float in [-1.0, 1.0]:
 				for blob: Array in [[0.0, 0.0, 0.075], [0.05, 0.03, 0.045], [-0.05, 0.01, 0.05], [0.01, -0.09, 0.035], [-0.03, -0.15, 0.026], [0.02, -0.21, 0.02]]:

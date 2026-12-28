@@ -26,6 +26,14 @@ const CAMP_PLAN := [
 	["log", "search"], ["vanbed", "rig"], ["jetty_boards", "rig"],
 ]
 
+## A morning at the gym that ends in gold.
+const GYM_PLAN := [
+	["powders", "search"], ["fridge", "search"], ["gascart", "search"], ["gymball", "rig"], ["spashelf", "search"], ["craft"],
+	["plunge", "rig"], ["steamdial", "crank"], ["sportsbag", "search"], ["bronzer", "rig"], ["ballbin", "rig"],
+	["chalkbowl", "search"], ["dumbbells", "rig"], ["locker_door", "rig"], ["blender", "rig"], ["treaddial", "crank"],
+	["spa_door", "rig"], ["beltdial", "crank"], ["netcrate", "search"], ["bar_floor", "rig"],
+]
+
 var sim: GameSim
 var errands: Array # [spot id] or [spot id, "craft"], or ["wait", spot id, state]
 var index := 0
@@ -58,11 +66,36 @@ func input() -> Dictionary:
 			if sim.rigged.has(spot.id) or _landed_at(spot.id):
 				index += 1
 				return {}
-		"distract", "snuff":
+		"distract", "snuff", "crank":
 			if sim.cooldowns.get(spot.id, 0.0) > 0.0:
 				index += 1
 				return {}
+	if wants == "crank" and not _due(spot.dial):
+		return _lurk(spot)
 	return _go(spot.id, true)
+
+
+## Turning a machine up only pays off shortly before he gets to it.
+func _due(machine: String) -> bool:
+	var spot: Dictionary = sim.level.spots[machine]
+	var wait := sim.level.route_cost(sim.baz.floor_index, sim.baz.x, int(spot.floor), spot.x, false) / GameSim.BAZ_WALK
+	var routine: Array = sim.level.raw.routine
+	if sim.task.spot != machine:
+		if sim.state != GameSim.Baz.USE or routine[(sim.routine_index + 1) % routine.size()].spot != machine:
+			return false
+		wait += sim.use_left
+	return sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE] and wait > 1.0 and wait < GameSim.POWER_TIME - 4.0
+
+
+## Waits in the hiding place nearest to a spot.
+func _lurk(near: Dictionary) -> Dictionary:
+	var best: Dictionary = {}
+	for spot: Dictionary in sim.level.raw.spots:
+		if spot.get("hide", false) and spot.floor == near.floor and (best.is_empty() or absf(spot.x - near.x) < absf(best.x - near.x)):
+			best = spot
+	if sim.hidden_in == best.id:
+		return {}
+	return _go(best.id, true)
 
 
 func _landed_at(spot: String) -> bool:
@@ -114,9 +147,9 @@ func _dodge() -> Dictionary:
 			best = spot
 	if best_cost >= 50.0:
 		# Cornered by the ladder: use it.
-		var out := 0.6
+		var out := INF
 		for link: Dictionary in sim.level.raw.links:
-			if link.kind == "ladder" and int(link.a[0]) == 0:
+			if link.kind == "ladder" and int(link.a[0]) == 0 and absf(link.a[1] - p.x) < absf(out - p.x):
 				out = link.a[1]
 		return _steer(1 - p.floor_index, out)
 	if absf(best.x - p.x) < 0.08:

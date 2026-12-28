@@ -395,7 +395,7 @@ func _refresh_prompt(sim: GameSim) -> void:
 		progress.value = 1.0 - sim.action.left / sim.action.total
 		prompt.visible = true
 		prompt_key.visible = false
-		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "wedge": "Wedging...", "startle": "Boo!", "distract": "Setting up..."}.get(sim.action.kind, "")
+		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "wedge": "Wedging...", "startle": "Boo!", "distract": "Setting up...", "snuff": "Puffing...", "crank": "All the way up..."}.get(sim.action.kind, "")
 		return
 	var option := sim.available_action()
 	var up := not sim.link_here(1).is_empty()
@@ -557,13 +557,14 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 func _level_cards(box: Node, progress: Progress) -> void:
 	var row := _button_row(box)
 	var tight := levels.size() > 2
+	var many := levels.size() > 3
 	for one: LevelData in levels:
 		var id: String = one.raw.id
 		var open := one == level
 		var card := _button(row, one.raw.title, start_pressed, false)
 		card.pressed.disconnect(card.pressed.get_connections()[0].callable)
-		card.add_theme_font_size_override("font_size", 18 if tight else 21)
-		card.custom_minimum_size.x = 222 if tight else 270
+		card.add_theme_font_size_override("font_size", 16 if many else 18 if tight else 21)
+		card.custom_minimum_size.x = 176 if many else 222 if tight else 270
 		if open:
 			for state: String in ["normal", "hover", "pressed", "focus"]:
 				card.add_theme_stylebox_override(state, _style(Color("fff3d2"), 14, 12, PINK))

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders a few staged moments to PNG, for checking the look by eye. Add
-## `seaside` or `camp` after the folder for the other levels, `lesson` for the
+## `seaside`, `camp` or `gym` after the folder for the other levels, `lesson` for the
 ## tutorial, or `film` and a level id for its highlights:
 ##   godot --path . --fixed-fps 60 --script res://tests/screenshots.gd -- /output/folder
 
@@ -176,6 +176,69 @@ func _caught_out(index: int, item: String, floor_index: int, x: float) -> void:
 	main.sim._trigger(main.level.find_prank(item, main.sim.task.spot))
 
 
+func _gym() -> void:
+	main.hud.level_picked.emit("gym")
+	await _snap("g01_title", 1.0)
+	_busy(0, 1, 7.4)
+	await _snap("g02_jog", 1.8)
+	_busy(1, 1, 13.0)
+	await _snap("g03_curl", 1.6)
+	_busy(2, 1, 9.0)
+	await _snap("g04_tan", 1.6)
+	_busy(3, 0, 3.3)
+	await _snap("g05_steam", 1.6)
+	_busy(4, 0, 9.6)
+	await _snap("g06_belt", 1.6)
+	_busy(5, 0, 17.0)
+	await _snap("g07_ball", 1.8)
+	_busy(6, 1, 15.2)
+	await _snap("g08_juice", 1.6)
+	main.wide_shot = true
+	main.sim.bystander("tiny").actor.place(0, 12.3)
+	await _snap("g09_wide", 1.6)
+	main.wide_shot = false
+	for shot: Array in [["g10_power", "power", 0, 0, 0.45], ["g11_wobble", "power", 4, 1, 1.0], ["g12_smoothie", "power", 6, 0, 1.2],
+			["g13_float", "gas", 5, 1, 2.4], ["g14_tan", "beet", 2, 0, 1.2], ["g15_stuck", "resin", 1, 0, 1.2], ["g16_steam", "power", 3, 1, 0.4], ["g17_volcano", "volcano", 6, 0, 1.2]]:
+		var spot: String = main.level.raw.routine[shot[2]].spot
+		_busy(shot[2], 1 - shot[3], clampf(main.level.spots[spot].x, 5.0, 15.0))
+		if shot[1] == "power":
+			for dial: Dictionary in main.level.raw.spots:
+				if dial.get("dial", "") == spot:
+					main.sim._complete_action({"kind": "crank", "spot": dial.id})
+		else:
+			main.sim._trigger(main.level.find_prank(shot[1], spot))
+		await _snap(shot[0], shot[4])
+	_busy(0, 1, 7.4)
+	main.sim.rigged["ballbin"] = main.level.find_prank("itching", "ballbin")
+	main.sim._complete_action({"kind": "crank", "spot": "treaddial"})
+	await _snap("g18_bin", 2.2)
+	_busy(3, 0, 3.3)
+	main.sim.rigged["plunge"] = main.level.find_prank("ice", "plunge")
+	main.sim._complete_action({"kind": "crank", "spot": "steamdial"})
+	await _snap("g19_plunge", 2.4)
+	_busy(4, 0, 13.0)
+	main.sim.rigged["roof_tiles"] = main.level.find_prank("squash", "roof_tiles")
+	main.sim.rigged["studio_floor"] = main.level.find_prank("oil", "studio_floor")
+	main.sim.rigged["spa_door"] = main.level.find_prank("resin", "spa_door")
+	main.sim.player.place(1, 12.5)
+	await _snap("g20_traps", 0.6)
+	_busy(1, 1, 13.0)
+	var dee: Bystander = main.sim.bystander("coach")
+	dee.come()
+	dee.actor.place(0, 14.8)
+	main.sim._startle("tiny")
+	await _snap("g21_dee", 0.5)
+	main.sim.player.place(1, 14.65)
+	main.sim.player.enter_link(main.level.raw.links[2], false)
+	await _snap("g22_wall", 0.5)
+	main.sim.score = 700
+	main.sim._finish("left")
+	await _snap("g23_result", 0.3)
+	main._to_title()
+	main.hud.show_book(main.progress)
+	await _snap("g24_book", 0.3)
+
+
 func _camp() -> void:
 	main.hud.level_picked.emit("camp")
 	await _snap("c01_title", 1.0)
@@ -301,7 +364,7 @@ func _film(id: String) -> void:
 	main._begin()
 	main.set_physics_process(false)
 	RenderingServer.render_loop_enabled = false
-	var bot := Bot.new(main.sim, {"seaside": Bot.SEASIDE_PLAN, "camp": Bot.CAMP_PLAN}.get(id, Bot.HOME_PLAN).duplicate())
+	var bot := Bot.new(main.sim, {"seaside": Bot.SEASIDE_PLAN, "camp": Bot.CAMP_PLAN, "gym": Bot.GYM_PLAN}.get(id, Bot.HOME_PLAN).duplicate())
 	while not main.sim.finished:
 		main._advance(1.0 / 60.0, bot.input())
 	await _snap("f0_result", 0.3)

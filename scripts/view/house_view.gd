@@ -10,6 +10,8 @@ var level: LevelData
 var art: String # folder of this place
 var front: String # the part that is outside every room
 var spot_nodes: Dictionary = {}
+var rest: Dictionary = {} # where each prop stands when nothing shakes it
+var fumes: Dictionary = {} # machine id -> the cloud over it at full power
 var markers: Dictionary = {}
 var traps: Dictionary = {}
 var room_materials: Dictionary = {}
@@ -62,6 +64,7 @@ func _load_room(room: String) -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if level.spots.has(str(part.name)):
 			spot_nodes[str(part.name)] = part
+			rest[str(part.name)] = part.position
 
 
 ## The front door is part of the wall. For visitors, a loose door swings into
@@ -223,9 +226,36 @@ func refresh(sim: GameSim, delta: float, filming := false) -> void:
 		elif not is_rigged and traps.has(id):
 			traps[id].queue_free()
 			traps.erase(id)
+	_shake_machines(sim)
 	# Whatever you are hiding in shivers a little.
 	for id: String in spot_nodes:
 		spot_nodes[id].rotation.z = sin(clock * 22.0) * 0.008 if id == sim.hidden_in else 0.0
+
+
+## Machines at full power rattle on their feet, and steam or smoke a little.
+func _shake_machines(sim: GameSim) -> void:
+	for spot: Dictionary in level.raw.spots:
+		if not spot.has("dial") or not spot_nodes.has(spot.dial):
+			continue
+		var on := sim.is_running(spot.dial)
+		for id: String in [spot.id, spot.dial]:
+			var node: Node3D = spot_nodes[id]
+			var home := Vector3.ZERO
+			if on:
+				home = Vector3(sin(clock * 47.0), absf(sin(clock * 39.0)), sin(clock * 43.0)) * 0.012
+			node.position = rest[id] + home
+		if on and not fumes.has(spot.dial):
+			var machine: Dictionary = level.spots[spot.dial]
+			var cloud := _specks(Color(0.95, 0.96, 1.0, 0.55), 16, 0.09, 1.3)
+			cloud.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			cloud.position = Vector3(machine.x, machine.floor * H + 1.1, machine.z + 0.5)
+			cloud.emission_box_extents = Vector3(0.5, 0.35, 0.1)
+			cloud.initial_velocity_min = 0.35
+			cloud.initial_velocity_max = 0.8
+			fumes[spot.dial] = cloud
+		elif not on and fumes.has(spot.dial):
+			fumes[spot.dial].queue_free()
+			fumes.erase(spot.dial)
 
 
 ## A quick squash, to show a prop was used.

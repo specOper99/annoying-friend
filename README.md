@@ -29,7 +29,11 @@ A level is a file in `data/levels` plus a set of baked rooms in
    is outside every room; `cast`, `lines`, `leave` and `results` are optional.
    Prank spots need ids no other level uses, since the prank book is shared.
    A spot with `lantern` can be blown out to make the room it names dark for a
-   while, `wet` marks water to fall into, and `night` turns on the moonlight.
+   while, `wet` marks water to fall into (`soft` makes it foam balls), and
+   `night` turns on the moonlight. A spot with `dial` turns the machine it names
+   up to full power for a while: that needs a prank with the item `power` on the
+   machine, drowns out footsteps in the room, and makes any other prank waiting
+   in the machine worth more.
 2. Model the rooms in `art/`, add the place to `SETS` in `art/common.py`, then
    run `python art/bake.py <place> 2048 24`. `key` and `fill` in `SETS` replace
    the evening light, as in the camp site's moonlight.

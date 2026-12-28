@@ -40,6 +40,9 @@ const SLEEP_CREAK := 2.5
 const LANTERN_OUT := 22.0 # how long a lantern stays out, and then how long
 const LANTERN_REST := 14.0 # until you can blow it out again
 const DARK_SIGHT := 1.2
+const POWER_TIME := 20.0 # how long a machine runs at full power, and then
+const POWER_REST := 14.0 # how long its dial has to cool down
+const POWER_BONUS := 1.5
 const WARNING := 12.0 # seconds of notice before a visitor arrives
 
 var level: LevelData
@@ -129,6 +132,8 @@ func step(dt: float, input: Dictionary) -> void:
 		cooldowns[id] = maxf(0.0, before - dt)
 		if before > LANTERN_REST and cooldowns[id] <= LANTERN_REST and level.spots.get(id, {}).has("lantern"):
 			event.emit("relit", {"spot": id})
+		if before > POWER_REST and cooldowns[id] <= POWER_REST and level.spots.get(id, {}).has("dial"):
+			_power_down(id)
 	_step_doors(dt)
 	_step_player(dt, input)
 	_push_doors(player, "player")
@@ -361,6 +366,10 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		if cooldowns.get(id, 0.0) > 0.0:
 			return {"kind": "hint", "spot": id, "text": "Out. He can't see much in here" if is_dark(spot.lantern) else "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
 		return {"kind": "snuff", "spot": id, "text": "Blow out: " + spot.name}
+	if spot.has("dial"):
+		if cooldowns.get(id, 0.0) > 0.0:
+			return {"kind": "hint", "spot": id, "text": "%s: at FULL POWER" % spot.name if is_running(spot.dial) else "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
+		return {"kind": "crank", "spot": id, "text": "Turn up: " + spot.name}
 	if spot.has("distraction"):
 		if cooldowns.get(id, 0.0) > 0.0:
 			return {"kind": "hint", "spot": id, "text": "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
@@ -407,7 +416,7 @@ func _interact() -> void:
 			_begin(option, STARTLE_TIME)
 		"distract":
 			_begin(option, DISTRACT_TIME)
-		"snuff":
+		"snuff", "crank":
 			_begin(option, STARTLE_TIME)
 		"hide":
 			hide_blown = state in [Baz.NOTICE, Baz.CHASE] and can_see_player()
@@ -457,6 +466,8 @@ func _complete_action(done: Dictionary) -> void:
 		"snuff":
 			cooldowns[id] = LANTERN_OUT + LANTERN_REST
 			event.emit("snuffed", {"spot": id, "room": level.spots[id].lantern})
+		"crank":
+			_power_up(id)
 		"distract":
 			var info: Dictionary = level.spots[id].distraction
 			cooldowns[id] = float(info.cooldown)
@@ -494,6 +505,41 @@ func craft() -> void:
 func is_dark(room: String) -> bool:
 	return room != "" and cooldowns.keys().any(func(id: String) -> bool:
 		return cooldowns[id] > LANTERN_REST and level.spots.get(id, {}).get("lantern", "") == room)
+
+
+# --- Machines --------------------------------------------------------------
+
+## True while somebody has turned the dial of this machine all the way up. Kept
+## with the other cooldowns, so it calms down by itself.
+func is_running(machine: String) -> bool:
+	return cooldowns.keys().any(func(id: String) -> bool:
+		return cooldowns[id] > POWER_REST and level.spots.get(id, {}).get("dial", "") == machine)
+
+
+## A room with a roaring machine in it swallows every other sound.
+func is_loud(room: String) -> bool:
+	return room != "" and cooldowns.keys().any(func(id: String) -> bool:
+		var spot: Dictionary = level.spots.get(id, {})
+		return cooldowns[id] > POWER_REST and spot.has("dial") and level.room_at(int(spot.floor), spot.x).id == room)
+
+
+## Full power is a prank of its own, unless there is already something in the
+## machine; then it makes that one worse. If he is on it, it happens right away.
+func _power_up(id: String) -> void:
+	var machine: String = level.spots[id].dial
+	cooldowns[id] = POWER_TIME + POWER_REST
+	if not rigged.has(machine):
+		rigged[machine] = level.find_prank("power", machine)
+	event.emit("powered", {"spot": id, "machine": machine})
+	if state == Baz.USE and task.spot == machine:
+		_trigger(rigged[machine])
+
+
+func _power_down(id: String) -> void:
+	var machine: String = level.spots[id].dial
+	if rigged.has(machine) and rigged[machine].item == "power" and not (state == Baz.CHECK and reaction.spot == machine):
+		rigged.erase(machine)
+	event.emit("unpowered", {"spot": id, "machine": machine})
 
 
 # --- Baz ------------------------------------------------------------------
@@ -681,7 +727,8 @@ func _trigger(prank: Dictionary) -> void:
 	fuming = FUME_TIME
 	wary[prank.category] = true
 	var before := medal()
-	var gained := roundi(prank.points * multiplier())
+	var boosted: bool = prank.item != "power" and is_running(prank.spot)
+	var gained := roundi(prank.points * multiplier() * (POWER_BONUS if boosted else 1.0))
 	score += gained
 	for who in bystanders:
 		if who.data.has("witness") and _in_view_of(who, baz):
@@ -697,7 +744,7 @@ func _trigger(prank: Dictionary) -> void:
 		_set_state(Baz.THROWN, THROW_TIME)
 	else:
 		_set_state(Baz.REACT, prank.time)
-	event.emit("prank", {"prank": prank, "gained": gained, "chain": chain, "multiplier": multiplier()})
+	event.emit("prank", {"prank": prank, "gained": gained, "boosted": boosted, "chain": chain, "multiplier": multiplier()})
 	if medal() != before:
 		event.emit("medal", {"medal": medal()})
 
@@ -773,7 +820,7 @@ func can_see_player() -> bool:
 
 
 func _hears_player() -> bool:
-	if not player.moving or sneaking or safe_time > 0.0 or _task_flag("deaf"):
+	if not player.moving or sneaking or safe_time > 0.0 or _task_flag("deaf") or is_loud(baz.room_id()) or is_loud(player.room_id()):
 		return false
 	if creak_x != INF and baz.link.is_empty() and player.floor_index == baz.floor_index \
 			and absf(creak_x - baz.x) < (SLEEP_CREAK if _task_flag("blind") else CREAK):

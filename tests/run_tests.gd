@@ -7,6 +7,7 @@ const Bot := preload("res://tests/bot.gd")
 const LEVEL := "res://data/levels/couch_dweller.json"
 const SEASIDE := "res://data/levels/seaside.json"
 const CAMP := "res://data/levels/camp.json"
+const GYM := "res://data/levels/gym.json"
 const SEASIDE_PLAN := Bot.SEASIDE_PLAN
 const DT := 1.0 / 60.0
 
@@ -695,6 +696,121 @@ func test_camp_can_be_won_with_gold() -> void:
 		if kind in ["prank", "disarmed", "spotted", "caught", "rigged", "bystander_hit", "witness", "finished"]:
 			print("    %5.1f %s %s %d" % [330.0 - sim.time_left, kind, data.get("prank", {}).get("name", ""), sim.score]))
 	var bot := Bot.new(sim, Bot.CAMP_PLAN.duplicate())
+	for i in roundi(331.0 / DT):
+		sim.step(DT, bot.input())
+	print("    ", sim.result, " errands done: ", bot.index)
+	check(sim.result.get("medal", "") == "gold", "bot earns gold")
+
+
+# --- The gym ---------------------------------------------------------------
+
+func gym() -> GameSim:
+	var sim := GameSim.new(LevelData.load_file(GYM))
+	sim.player.place(0, 18.85)
+	sim.hidden_in = "palm"
+	return sim
+
+
+func test_gym_is_consistent() -> void:
+	var level := LevelData.load_file(GYM)
+	check(level.validate().is_empty(), str(level.validate()))
+	check(level.route_cost(0, 18.0, 1, 3.0, false) < INF, "Baz can reach the spa")
+
+
+func test_gym_routine_repeats() -> void:
+	var sim := gym()
+	var seen: Array = []
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind == "use": seen.append(data.task.spot))
+	run_for(sim, 200)
+	var expected: Array = sim.level.raw.routine.map(func(t: Dictionary) -> String: return t.spot)
+	check(seen.slice(0, 7) == expected and seen.size() > 9, "round and round: %s" % [seen])
+
+
+func test_full_power_is_a_prank_for_twenty_seconds() -> void:
+	var sim := gym()
+	sim.baz.place(1, 3.0)
+	sim.task = sim.level.raw.routine[3]
+	var heard := []
+	sim.event.connect(func(kind: String, _data: Dictionary) -> void: heard.append(kind))
+	sim._complete_action({"kind": "crank", "spot": "beltdial"})
+	check(sim.is_running("belt") and sim.rigged.belt.name == "Shake it off", "the belt is a trap now")
+	check(sim.is_loud("studio") and not sim.is_loud("spa"), "and drowns out the studio only")
+	var again := Snapshot.restore(sim.level, Snapshot.unpack(Snapshot.pack(Snapshot.take(sim))))
+	check(again != null and again.is_running("belt"), "a saved day remembers it")
+	sim.baz.place(0, 3.0)
+	run_for(sim, GameSim.POWER_TIME + 0.1)
+	check(not sim.is_running("belt") and not sim.rigged.has("belt") and "unpowered" in heard, "then it calms down")
+	run_for(sim, GameSim.POWER_REST)
+	check(sim.cooldowns.beltdial == 0.0, "and can be turned up again")
+
+
+func test_full_power_flings_him_into_the_bin() -> void:
+	var sim := gym()
+	rig(sim, "itching", "ballbin")
+	sim.baz.place(0, 8.9)
+	sim.task = sim.level.raw.routine[0]
+	run_for(sim, 0.5)
+	check(sim.state == GameSim.Baz.USE, "strolling along")
+	sim._complete_action({"kind": "crank", "spot": "treaddial"})
+	check(sim.state == GameSim.Baz.THROWN, "at once, since he is on it")
+	run_for(sim, 1.5)
+	check(sim.landed == ["Top gear", "Ball-ergic"] and absf(sim.baz.x - 6.45) < 0.01, str(sim.landed))
+
+
+func test_full_power_makes_other_pranks_worse() -> void:
+	var sim := gym()
+	rig(sim, "chilli", "blender")
+	sim.task = sim.level.raw.routine[6]
+	sim.baz.place(0, 16.5)
+	for who in sim.bystanders:
+		who.actor.place(1, 7.0)
+	sim._complete_action({"kind": "crank", "spot": "blenddial"})
+	check(sim.rigged.blender.name == "Extra kick", "keeps what is in there")
+	run_for(sim, 1.0)
+	check(sim.score == roundi(25 * GameSim.POWER_BONUS), "worth half as much again: %d" % sim.score)
+	run_for(sim, GameSim.POWER_TIME)
+	check(not sim.is_running("blender"), "still calms down")
+
+
+func test_roaring_machines_cover_footsteps() -> void:
+	for roaring: bool in [false, true]:
+		var sim := gym()
+		sim.hidden_in = ""
+		sim.task = sim.level.raw.routine[1]
+		sim.baz.place(0, 11.1)
+		sim.baz.facing = 1
+		sim.player.place(0, 9.6)
+		if roaring:
+			sim._complete_action({"kind": "crank", "spot": "treaddial"})
+		sim.state = GameSim.Baz.USE
+		sim.use_left = 9.0
+		run_for(sim, 0.3, {"move": -1.0})
+		check((sim.state == GameSim.Baz.SUSPICIOUS) != roaring, "roaring %s: state %d" % [roaring, sim.state])
+
+
+func test_a_crowd_makes_it_better() -> void:
+	var sim := gym()
+	sim.baz.place(0, 10.0)
+	sim._trigger(sim.level.find_prank("resin", "dumbbells"))
+	check(sim.score == 35 and sim.witnesses == 1, "Tiny saw it: %d" % sim.score)
+	rig(sim, "oil", "studio_floor")
+	var pearl := sim.bystander("pearl")
+	pearl.actor.place(1, 9.0)
+	pearl.step = 1
+	pearl.mood = Bystander.Mood.WALK
+	run_for(sim, 1.0)
+	check(pearl.mood == Bystander.Mood.HURT and sim.score == 0, "but tripping Pearl costs dearly")
+	run_for(sim, 4.0)
+	check(pearl.present(), "she is back on her feet")
+
+
+func test_gym_can_be_won_with_gold() -> void:
+	var sim := GameSim.new(LevelData.load_file(GYM))
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind in ["prank", "disarmed", "spotted", "caught", "rigged", "powered", "bystander_hit", "witness", "finished"]:
+			print("    %5.1f %s %s %d" % [330.0 - sim.time_left, kind, data.get("prank", {}).get("name", data.get("machine", "")), sim.score]))
+	var bot := Bot.new(sim, Bot.GYM_PLAN.duplicate())
 	for i in roundi(331.0 / DT):
 		sim.step(DT, bot.input())
 	print("    ", sim.result, " errands done: ", bot.index)
