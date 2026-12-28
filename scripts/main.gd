@@ -576,7 +576,8 @@ func _show_baz(delta: float) -> void:
 	var pose := "idle"
 	match sim.state:
 		GameSim.Baz.WALK:
-			pose = "walk"
+			# Behind the menu nothing has begun yet.
+			pose = "idle" if mode == Mode.TITLE else "walk"
 		GameSim.Baz.CHASE:
 			pose = "run"
 		GameSim.Baz.USE:

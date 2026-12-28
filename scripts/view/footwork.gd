@@ -69,7 +69,9 @@ func _across(x: float, z: float, yaw: float) -> Vector3:
 ## peels up and the toes point up on landing, and half the distance between
 ## the feet. Without getting anywhere, the floor runs back underneath instead.
 func walk(gait: Dictionary, root: Vector3, yaw: float, facing: int, delta: float) -> void:
-	var moved := root - last if last != Vector3.INF else Vector3.ZERO
+	if last == Vector3.INF:
+		reset(root, yaw, gait.half)
+	var moved := root - last
 	last = root
 	moved.z = 0.0
 	if moved.length() > 0.5:
