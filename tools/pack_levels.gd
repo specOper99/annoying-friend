@@ -25,7 +25,7 @@ func _initialize() -> void:
 				files.append(folder + file)
 		for model: String in LevelPack.models(level):
 			if model not in shared:
-				files.append_array(["assets/people/%s.glb" % model, "assets/people/%s.webp" % model])
+				files.append_array(["assets/people/%s.glb" % model, "assets/people/%s.webp" % model, "assets/people/%s_relief.webp" % model])
 		var pack := PCKPacker.new()
 		good = pack.pck_start("%s/%s.pck" % [OS.get_cmdline_user_args()[0], level.raw.id]) == OK and good
 		for file: String in files:

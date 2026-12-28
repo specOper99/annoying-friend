@@ -19,7 +19,7 @@ func setup(who: String) -> void:
 	var model: Node3D = load(CharacterView.ART + who + ".glb").instantiate()
 	body.add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
-	var paint := CharacterView.painted(load(CharacterView.ART + who + ".webp"))
+	var paint := CharacterView.painted(who)
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		parts[str(part.name)] = part
 		part.material_override = paint

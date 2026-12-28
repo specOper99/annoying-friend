@@ -35,6 +35,14 @@ lifelike in shape and face as well turn out creepy, so:
 - Big reactions (`TAKES`) start with a freeze, then a jump. After a prank
   Baz stays red, steams and stamps about for as long as he is fuming.
 
+- Clothes are made like clothes: `cut()` them off, add a `strip()` for cuffs and
+  hems, `creases()` where they bunch up, and pick a `fabric()`.
+- `finish()` paints first, then changes the proportions, then bakes the shade,
+  so the shade fits the final figure. `<name>_relief.webp` holds the weave (red,
+  green) and how dull each stuff is (blue) for `shaders/people.gdshader`.
+- Limbs arrive with a swing (`_swing`). Hair, bobbles, bellies and robes trail
+  behind (`SOFT`): give a figure the bones `bob`, `belly` or `hem`.
+
 After changing a figure run `python art/people.py <name>`, then look at it with
 `tests/poses.gd`, whose `faces` option draws close-ups.
 

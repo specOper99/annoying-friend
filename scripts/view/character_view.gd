@@ -27,8 +27,12 @@ const TAKE_TIME := 0.5
 var body: Node3D
 var skeleton: Skeleton3D
 var parts: Dictionary = {}
-var skin: StandardMaterial3D
-var outfit: StandardMaterial3D
+var skin: ShaderMaterial
+var outfit: ShaderMaterial
+var hair: ShaderMaterial
+var skin_tint := Color.WHITE
+var skin_glow := Color.BLACK
+var outfit_glow := Color.BLACK
 var held: Dictionary = {}
 var blob: MeshInstance3D
 var tint := Color.WHITE
@@ -59,6 +63,8 @@ var thigh := 0.0
 var shin := 0.0
 ## The current angles, eased towards each pose: joint name -> Vector3.
 var angles: Dictionary = {}
+var speeds: Dictionary = {}
+var trail: Dictionary = {} # what swings along: where it is and how fast
 var talking := 0.0
 var pizza: Node3D
 var worn: Dictionary = {} # what a prank left on him: name -> {parts, left}
@@ -74,16 +80,18 @@ func setup(who: String, look := "") -> void:
 	var model: Node3D = load(ART + (look if look != "" else who) + ".glb").instantiate()
 	body.add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
-	skin = painted(load(ART + (look if look != "" else who) + ".webp"))
-	outfit = painted(load(ART + (look if look != "" else who) + ".webp"))
+	var art := look if look != "" else who
+	skin = painted(art, 1.0)
+	outfit = painted(art)
+	hair = painted(art, 0.0, 1.0)
 	# Dull, or the black of the eyes would catch the light and look blind.
 	var clean := StandardMaterial3D.new()
-	clean.albedo_texture = outfit.albedo_texture
+	clean.albedo_texture = load(ART + art + ".webp")
 	clean.metallic_specular = 0.0
 	clean.roughness = 1.0
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		parts[str(part.name)] = part
-		part.material_override = skin if str(part.name) in SKIN_PARTS else (clean if str(part.name) in FACE_PARTS else outfit)
+		part.material_override = skin if str(part.name) in SKIN_PARTS else clean if str(part.name) in FACE_PARTS else hair if str(part.name) == "hair" else outfit
 		part.extra_cull_margin = 1.0
 	for i in skeleton.get_bone_count():
 		angles[skeleton.get_bone_name(i)] = Vector3.ZERO
@@ -110,16 +118,15 @@ func setup(who: String, look := "") -> void:
 		_build_pizza()
 
 
-static func painted(texture: Texture2D) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = texture
-	m.roughness = 0.75
-	m.metallic_specular = 0.3
-	m.rim_enabled = true
-	m.rim = 0.35
-	m.rim_tint = 0.6
-	m.emission_enabled = true
-	m.emission = Color.BLACK
+## What a figure is covered in: skin, hair, or cloth if neither.
+static func painted(art: String, flesh := 0.0, strands := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/people.gdshader")
+	m.set_shader_parameter("picture", load(ART + art + ".webp"))
+	m.set_shader_parameter("relief", load(ART + art + "_relief.webp"))
+	m.set_shader_parameter("has_relief", true)
+	m.set_shader_parameter("flesh", flesh)
+	m.set_shader_parameter("strands", strands)
 	return m
 
 
@@ -352,9 +359,13 @@ func _show_tint(delta: float) -> void:
 	var on := tint_left > 0.0
 	var mix := tint.lerp(Color.WHITE, 0.25)
 	var plain := Color.WHITE.lerp(Color(1.0, 0.62, 0.54), temper)
-	skin.albedo_color = skin.albedo_color.lerp(mix if on else plain, k)
-	skin.emission = skin.emission.lerp(tint * (0.22 if tint_all else 0.3) if on else Color.BLACK, k)
-	outfit.emission = outfit.emission.lerp(tint * 0.3 if on and tint_all else Color.BLACK, k)
+	skin_tint = skin_tint.lerp(mix if on else plain, k)
+	skin_glow = skin_glow.lerp(tint * (0.22 if tint_all else 0.3) if on else Color.BLACK, k)
+	outfit_glow = outfit_glow.lerp(tint * 0.3 if on and tint_all else Color.BLACK, k)
+	skin.set_shader_parameter("tint", skin_tint)
+	skin.set_shader_parameter("glow", skin_glow)
+	outfit.set_shader_parameter("glow", outfit_glow)
+	hair.set_shader_parameter("glow", outfit_glow)
 
 
 func show_pose(new_pose: String, facing: int, delta: float) -> void:
@@ -1242,10 +1253,10 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		lift += reach - thigh - shin
 
 	var k := minf(1.0, delta * snap)
-	_ease("arm.L", Vector3(al.x, 0, al.y), k)
-	_ease("arm.R", Vector3(ar.x, 0, -ar.y), k)
-	_ease("fore.L", Vector3(-el, 0, 0), k)
-	_ease("fore.R", Vector3(-er, 0, inward), k)
+	_swing("arm.L", Vector3(al.x, 0, al.y), snap, delta)
+	_swing("arm.R", Vector3(ar.x, 0, -ar.y), snap, delta)
+	_swing("fore.L", Vector3(-el, 0, 0), snap, delta)
+	_swing("fore.R", Vector3(-er, 0, inward), snap, delta)
 	_ease("leg.L", Vector3(ll, 0, 0.03), k)
 	_ease("leg.R", Vector3(lr, 0, -0.03), k)
 	_ease("shin.L", Vector3(kl, 0, 0), k)
@@ -1254,8 +1265,9 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	var level := 0.85 if grounded and pose != "run" else 0.3
 	_ease("foot.L", Vector3(-(ll + kl) * level, 0, 0), k)
 	_ease("foot.R", Vector3(-(lr + kr) * level, 0, 0), k)
-	_ease("chest", Vector3(bend, 0, sway), k)
-	_ease("head", Vector3(nod - bend * 0.5, look, tilt), k)
+	_swing("chest", Vector3(bend, 0, sway), snap, delta)
+	_swing("head", Vector3(nod - bend * 0.5, look, tilt), snap, delta)
+	_curl(face, k)
 	if pose == "press":
 		_hold_barbell()
 	if face == "calm" and temper > 0.35 and pose != "sleep":
@@ -1281,10 +1293,12 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		body.rotation.x = -pose_time * 16.0
 		var up := Vector3(0, cos(body.rotation.x), sin(body.rotation.x))
 		body.position = Vector3(0, 0.75, 0) - up * 0.75
+		_jiggle(delta)
 		return
 	body.rotation.x = lerp_angle(body.rotation.x, lean, k)
 	body.rotation.z = lerpf(body.rotation.z, roll, k)
 	body.position = body.position.lerp(Vector3(0, lift, shift), k)
+	_jiggle(delta)
 
 
 ## The bar rests in both fists, wherever they are.
@@ -1299,6 +1313,79 @@ func _hold_barbell() -> void:
 func _ease(joint: String, goal: Vector3, k: float) -> void:
 	angles[joint] = angles[joint].lerp(goal, k)
 	skeleton.set_bone_pose_rotation(skeleton.find_bone(joint), Quaternion.from_euler(angles[joint]))
+
+
+## Like _ease, but with weight behind it: a limb arrives with a swing, goes a
+## little too far and settles.
+func _swing(joint: String, goal: Vector3, snap: float, delta: float) -> void:
+	var pull := snap * 1.3
+	var steps := maxi(1, ceili(delta * 120.0))
+	var dt := minf(delta, 0.1) / steps
+	var speed: Vector3 = speeds.get(joint, Vector3.ZERO)
+	var at: Vector3 = angles[joint]
+	for i in steps:
+		speed += ((goal - at) * pull * pull - speed * 1.2 * pull) * dt
+		at += speed * dt
+	speeds[joint] = speed
+	angles[joint] = at
+	skeleton.set_bone_pose_rotation(skeleton.find_bone(joint), Quaternion.from_euler(at))
+
+
+## Fingers: spread in a fright, clenched in a temper, closed round whatever he
+## holds, and otherwise loosely curled.
+func _curl(face: String, k: float) -> void:
+	for side: float in [1.0, -1.0]:
+		var end := ".L" if side > 0.0 else ".R"
+		if skeleton.find_bone("grip" + end) < 0:
+			return
+		var grip := 0.32
+		if (side < 0.0 and held.has(pose) and pose != "press") or pose in ["press", "climb"]:
+			grip = 1.25
+		elif face in ["scream", "wide", "yawn"]:
+			grip = -0.12
+		elif face in ["cross", "strain", "shout"]:
+			grip = 1.15
+		elif pose in ["walk", "run", "sneak"]:
+			grip = 0.6
+		_ease("grip" + end, Vector3(0, 0, -side * grip), k * 0.8)
+		_ease("tips" + end, Vector3(0, 0, -side * grip * 1.15), k * 0.8)
+
+
+## Soft things trail behind the body and swing past it: the bun or the bobble,
+## the belly and the hem of the robe.
+const SOFT := {
+	"bob": {"pull": 17.0, "loss": 0.22, "most": 0.05, "tip": Vector3(0, 0.1, 0)},
+	"belly": {"pull": 21.0, "loss": 0.25, "most": 0.022, "tip": Vector3.ZERO},
+	"hem": {"pull": 13.0, "loss": 0.3, "most": 0.05, "tip": Vector3(0, -0.3, 0)},
+}
+
+
+func _jiggle(delta: float) -> void:
+	if delta <= 0.0 or not is_inside_tree():
+		return
+	for what: String in SOFT:
+		var i := skeleton.find_bone(what)
+		if i < 0:
+			continue
+		var rule: Dictionary = SOFT[what]
+		var parent := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.get_bone_parent(i))
+		var goal: Vector3 = parent * (skeleton.get_bone_rest(i).origin + rule.tip)
+		if not trail.has(what) or trail[what].at.distance_to(goal) > 0.6:
+			trail[what] = {"at": goal, "speed": Vector3.ZERO}
+		var t: Dictionary = trail[what]
+		var steps := maxi(1, ceili(delta * 120.0))
+		var dt := minf(delta, 0.1) / steps
+		for n in steps:
+			t.speed += ((goal - t.at) * rule.pull * rule.pull - t.speed * 2.0 * rule.loss * rule.pull) * dt
+			t.at += t.speed * dt
+		var off: Vector3 = parent.basis.inverse() * (t.at - goal)
+		off = off.limit_length(rule.most)
+		if what == "bob":
+			# Tips over from its root, and stretches a little
+			skeleton.set_bone_pose_rotation(i, Quaternion.from_euler(Vector3(off.z, 0, -off.x) * 9.0))
+			skeleton.set_bone_pose_scale(i, Vector3(1, 1 + off.y * 4.0, 1))
+		else:
+			skeleton.set_bone_pose_position(i, skeleton.get_bone_rest(i).origin + off)
 
 
 ## Every face: how far the lids hang (added to the usual droop, unless `set`),
