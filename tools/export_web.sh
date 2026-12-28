@@ -11,6 +11,7 @@ touch build/.gdignore
 gzip -9 -n -c "$out/index.wasm" > "$out/engine.bin"
 rm "$out/index.wasm"
 sed -i.bak "s/ENGINE_BYTES = 1e7/ENGINE_BYTES = $(wc -c < "$out/engine.bin" | tr -d ' ')/" "$out/index.html"
+sed -i.bak "s|LOADING_PICTURE|$(base64 < web/loading.webp | tr -d '\n')|" "$out/index.html"
 parts=""
 for part in "$out"/*.pck; do
 	name=$(basename "$part" .pck)

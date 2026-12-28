@@ -399,7 +399,7 @@ func refresh(sim: GameSim, delta: float, filming := false) -> void:
 		var marker: MeshInstance3D = markers[id]
 		var is_rigged := sim.rigged.has(id)
 		var is_full: bool = not sim.stock.get(id, []).is_empty()
-		marker.visible = (is_rigged or is_full) and not filming
+		marker.visible = (is_rigged or (is_full and id != chosen)) and not filming
 		if marker.visible:
 			marker.position.y = marker.get_meta("home") + sin(clock * 2.4 + marker.position.x) * 0.04
 			var there := shades[level.room_at(int(level.spots[id].floor), level.spots[id].x).get("id", front)] as Color

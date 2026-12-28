@@ -34,6 +34,9 @@ func _cards() -> void:
 		shot.convert(Image.FORMAT_RGB8)
 		shot.resize(560, 315, Image.INTERPOLATE_LANCZOS)
 		shot.save_webp("res://assets/cards/%s.webp" % id, true, 0.82)
+		if id == main.levels.keys()[0]: # the page shows this, blurred, while it loads
+			shot.resize(192, 108, Image.INTERPOLATE_LANCZOS)
+			shot.save_webp("res://web/loading.webp", true, 0.7)
 		main.set_process(true)
 	quit()
 
