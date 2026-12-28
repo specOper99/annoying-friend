@@ -107,6 +107,7 @@ var gaze := Vector2.ZERO
 var glance := Vector2.ZERO
 var glance_left := 0.0
 var gape := 0.0
+static var smiles := {}
 var grin := 0.0
 var lids := 0.0
 var bulge := 1.0
@@ -169,6 +170,8 @@ func setup(name_of: String, look := "") -> void:
 	neck = NECKS.get(who, 0.03) if head_size > 1.0 and not baz else 0.0
 	lid_rest = LIDS.get(who, -0.4)
 	lids = lid_rest
+	if skeleton.find_bone("jaw") >= 0:
+		parts.mouth.mesh = _smiling(parts.mouth.mesh)
 	if baz:
 		drop = SCULPTED_CHEST - skeleton.get_bone_global_rest(skeleton.find_bone("chest")).origin.y
 	blob = soft_shadow(Vector2(1.09, 0.84) if baz else Vector2(0.88, 0.68))
@@ -2010,6 +2013,7 @@ func _show_face(face: String, brow: float, aim: Vector2, delta: float) -> void:
 	if parts.has("lips"):
 		parts.lips.visible = gape <= 0.06
 	grin = lerpf(grin, f.get("grin", 0.0), k)
+	parts.mouth.set_blend_shape_value(0, grin)
 	_ease_part("gape", Vector3(0.6 + 0.4 * minf(1.0, gape) + 0.6 * grin, maxf(0.05, gape), 1.0), 1.0)
 	_shift("jaw", Vector3(0, -0.085 * gape, -0.012 * gape))
 	for side: float in [1.0, -1.0]:
@@ -2038,6 +2042,30 @@ func _show_plain_face(face: String, brow: float, speaking: bool, k: float) -> vo
 	parts.mouth.visible = face in ["shout", "scream", "yawn", "joy", "laugh"] or speaking
 	angles.brow = angles.brow.lerp(Vector3(0, brow * (0.022 if brow > 0.0 else 0.012), 0), k)
 	_shift("brow", angles.brow)
+
+
+## The mouth as it is made, with a second shape to blend to: the corners up.
+static func _smiling(mouth: Mesh) -> Mesh:
+	if smiles.has(mouth):
+		return smiles[mouth]
+	var made := mouth.surface_get_arrays(0)
+	var points: PackedVector3Array = made[Mesh.ARRAY_VERTEX]
+	var box := mouth.get_aabb()
+	for i in points.size():
+		var aside := absf(points[i].x) / (box.size.x / 2.0)
+		points[i] += Vector3(0, 0.55 * box.size.y * (aside * aside - 0.25), 0.1 * box.size.z * aside)
+	var shape := []
+	shape.resize(Mesh.ARRAY_MAX)
+	shape[Mesh.ARRAY_VERTEX] = points
+	shape[Mesh.ARRAY_NORMAL] = made[Mesh.ARRAY_NORMAL]
+	shape[Mesh.ARRAY_TANGENT] = made[Mesh.ARRAY_TANGENT]
+	var both := ArrayMesh.new()
+	both.add_blend_shape("smile")
+	both.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var eight: int = mouth.surface_get_format(0) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+	both.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made, [shape], {}, eight)
+	smiles[mouth] = both
+	return both
 
 
 func _ease_part(joint: String, goal: Vector3, k: float) -> void:
