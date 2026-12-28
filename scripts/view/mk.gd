@@ -32,6 +32,14 @@ static func shiny(color: Color) -> StandardMaterial3D:
 	return m
 
 
+## The same shiny material for everything of one colour.
+static func glossy(color: Color) -> StandardMaterial3D:
+	var key := "glossy" + color.to_html()
+	if not _materials.has(key):
+		_materials[key] = shiny(color)
+	return _materials[key]
+
+
 static func add(parent: Node3D, mesh: Mesh, at: Vector3, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
@@ -83,29 +91,54 @@ static func pivot(parent: Node3D, at: Vector3) -> Node3D:
 	return node
 
 
+## A cloud: soft puffs that swell and thin out.
 static func puff(parent: Node3D, at: Vector3, color: Color, count := 40) -> void:
+	var key := "puff" + color.to_html()
+	if not _materials.has(key):
+		var soft := GradientTexture2D.new()
+		soft.fill = GradientTexture2D.FILL_RADIAL
+		soft.fill_from = Vector2(0.5, 0.5)
+		soft.fill_to = Vector2(0.5, 0.02)
+		soft.gradient = Gradient.new()
+		soft.gradient.colors = PackedColorArray([Color(1, 1, 1, 0.7), Color(0.9, 0.9, 0.95, 0.5), Color(0.8, 0.8, 0.9, 0)])
+		soft.gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color.darkened(0.1)
+		m.albedo_texture = soft
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_materials[key] = m
 	var p := CPUParticles3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 8
-	mesh.rings = 4
-	p.mesh = mesh
-	p.material_override = mat(color)
+	p.mesh = QuadMesh.new()
+	p.mesh.size = Vector2(0.3, 0.3)
+	p.material_override = _materials[key]
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.position = at
 	p.amount = count
-	p.lifetime = 1.1
+	p.lifetime = 1.2
 	p.one_shot = true
-	p.explosiveness = 0.95
+	p.explosiveness = 0.93
 	p.direction = Vector3.UP
-	p.spread = 80.0
-	p.initial_velocity_min = 1.0
-	p.initial_velocity_max = 3.2
-	p.gravity = Vector3(0, -3.5, 0)
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 1))
-	curve.add_point(Vector2(1, 0))
-	p.scale_amount_curve = curve
+	p.spread = 85.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 3.0
+	p.damping_min = 1.0
+	p.damping_max = 2.5
+	p.gravity = Vector3(0, -1.6, 0)
+	p.angle_max = 360.0
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.5
+	var swell := Curve.new()
+	swell.add_point(Vector2(0, 0.35))
+	swell.add_point(Vector2(0.25, 0.9))
+	swell.add_point(Vector2(1, 1))
+	p.scale_amount_curve = swell
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.9), Color(1, 1, 1, 0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	p.color_ramp = fade
 	parent.add_child(p)
 	p.emitting = true
 	p.finished.connect(p.queue_free)

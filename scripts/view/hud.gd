@@ -19,6 +19,11 @@ const PINK := Color("e2553a")
 const GOLD := Color("f2b544")
 const PAPER := Color("f3e2bf")
 const BRASS := Color("b98a45")
+const GLASS := Color(0.09, 0.055, 0.06, 0.8)
+const EDGE := Color(1.0, 0.84, 0.6, 0.26)
+const MOODS := ["calm", "seek", "shock", "cross", "smug", "asleep"] # across assets/faces.webp
+const LOOKS := ["baz", "beachbaz", "campbaz", "gymbaz"] # down it
+const FACE := 96
 const MEDALS := {"bronze": Color("d08c4f"), "silver": Color("c3cfd9"), "gold": GOLD}
 
 var levels: Array = [] # every LevelData there is
@@ -26,16 +31,17 @@ var level: LevelData
 var packs: Dictionary = {} # level id -> LevelPack
 var cards: Dictionary = {} # level id -> its button on the title screen
 var on_title := false
-var ticks: Dictionary = {} # medal -> its mark on the annoyance bar
 var play: Control
 var menu: Control
-var annoy_fill: ColorRect
-var annoy_width := 340.0
-var annoy_label: Label
-var fume_fill: ColorRect
+var meter: Meter
 var fume_label: Label
 var time_label: Label
-var hearts: Array[Panel] = []
+var hearts: Array[Glyph] = []
+var dial: Glyph
+var portrait: AtlasTexture
+var portrait_ring: Panel
+var icons: Dictionary = {} # what data/icons.json says
+var icon_sheet: Texture2D
 var baz_now: Label
 var baz_next: Label
 var visitor: Label
@@ -46,8 +52,10 @@ var craft_label: Label
 var prompt: PanelContainer
 var prompt_label: Label
 var prompt_key: Label
+var prompt_at := Vector2.INF # where on the screen the thing itself is
 var progress: ProgressBar
 var toast: Label
+var toast_box: PanelContainer
 var toast_left := 0.0
 var pip: PanelContainer
 var pip_view: SubViewport
@@ -55,6 +63,7 @@ var pip_title: Label
 var pip_points: Label
 var pip_plan: Label # what he does next, for the periscope
 var hidden_shade: ColorRect
+var vignette: ColorRect # darker corners, under everything else
 var coach: PanelContainer # the tutorial's next step
 var coach_label: Label
 var coach_count: Label
@@ -69,6 +78,14 @@ func setup(all_levels: Array, all_packs: Dictionary) -> void:
 	levels = all_levels
 	packs = all_packs
 	level = levels[0]
+	icons = JSON.parse_string(FileAccess.get_file_as_string("res://data/icons.json"))
+	icon_sheet = load("res://assets/icons.webp")
+	vignette = ColorRect.new()
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette.material = ShaderMaterial.new()
+	vignette.material.shader = preload("res://shaders/vignette.gdshader")
+	add_child(vignette)
 	play = _full()
 	hidden_shade = ColorRect.new()
 	hidden_shade.color = Color(0.08, 0.04, 0.02, 0.0)
@@ -90,8 +107,8 @@ func setup(all_levels: Array, all_packs: Dictionary) -> void:
 
 func use_level(level_data: LevelData) -> void:
 	level = level_data
-	for medal: String in ticks:
-		ticks[medal].position.x = annoy_width * level.raw.medals[medal] / _scale_max() - 12
+	meter.marks = level.raw.medals
+	meter.top = _scale_max()
 
 
 func _full() -> Control:
@@ -113,14 +130,23 @@ func _style(color: Color, radius := 16, pad := 14, border := Color.TRANSPARENT) 
 	return s
 
 
-## A walnut board with a brass edge.
-func _board(radius := 12, pad := 9) -> StyleBoxFlat:
-	var s := _style(Color("3a2416", 0.94), radius, pad, BRASS)
-	s.set_border_width_all(2)
-	s.shadow_color = Color(0.05, 0.02, 0.0, 0.35)
-	s.shadow_size = 5
+## Smoked glass with a thin warm edge: it stays out of the picture's way.
+func _board(radius := 14, pad := 10) -> StyleBoxFlat:
+	var s := _style(GLASS, radius, pad, EDGE)
+	s.set_border_width_all(1)
+	s.shadow_color = Color(0, 0, 0, 0.28)
+	s.shadow_size = 8
 	s.shadow_offset = Vector2(0, 3)
 	return s
+
+
+func icon(item: String) -> AtlasTexture:
+	var name: String = icons.swaps.get(level.raw.id + "/" + item, item)
+	var i: int = icons.order.find(name)
+	var one := AtlasTexture.new()
+	one.atlas = icon_sheet
+	one.region = Rect2(i % int(icons.columns) * icons.size, i / int(icons.columns) * icons.size, icons.size, icons.size)
+	return one
 
 
 func _panel(parent: Control, preset: Control.LayoutPreset, offset: Vector2) -> PanelContainer:
@@ -145,34 +171,14 @@ func _label(parent: Node, text: String, size := 20, color := CREAM) -> Label:
 	return l
 
 
-func _bar(parent: Control, height: float, color: Color) -> ColorRect:
-	var back := ColorRect.new()
-	back.color = Color(1, 1, 1, 0.15)
-	back.custom_minimum_size = Vector2(annoy_width, height)
-	parent.add_child(back)
-	var fill := ColorRect.new()
-	fill.color = color
-	fill.size = Vector2(0, height)
-	back.add_child(fill)
-	return fill
-
-
 func _build_annoyance() -> void:
 	var box := VBoxContainer.new()
-	_panel(play, Control.PRESET_CENTER_TOP, Vector2(0, 10)).add_child(box)
-	box.add_theme_constant_override("separation", 3)
-	annoy_label = _label(box, "Annoyance", 18)
-	annoy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	annoy_fill = _bar(box, 18, PINK)
-	for medal: String in MEDALS:
-		var tick := Panel.new()
-		tick.add_theme_stylebox_override("panel", _style(MEDALS[medal], 12, 0, INK))
-		tick.size = Vector2(24, 24)
-		tick.position.y = -3
-		ticks[medal] = tick
-		annoy_fill.get_parent().add_child(tick)
-	fume_fill = _bar(box, 5, GOLD)
-	fume_label = _label(box, " ", 15, GOLD)
+	var p := _panel(play, Control.PRESET_CENTER_TOP, Vector2(0, 12))
+	p.add_child(box)
+	box.add_theme_constant_override("separation", 1)
+	meter = Meter.new()
+	box.add_child(meter)
+	fume_label = _label(box, " ", 14, GOLD)
 	fume_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
@@ -181,28 +187,51 @@ func _scale_max() -> float:
 
 
 func _build_clock() -> void:
-	var box := VBoxContainer.new()
-	_panel(play, Control.PRESET_TOP_LEFT, Vector2(14, 10)).add_child(box)
-	box.add_theme_constant_override("separation", 0)
-	time_label = _label(box, "0:00", 28)
 	var row := HBoxContainer.new()
-	box.add_child(row)
-	_label(row, "Chances", 15)
+	_panel(play, Control.PRESET_TOP_LEFT, Vector2(16, 12)).add_child(row)
+	row.add_theme_constant_override("separation", 11)
+	dial = Glyph.new("clock", 46)
+	row.add_child(dial)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	row.add_child(box)
+	time_label = _label(box, "0:00", 26)
+	time_label.custom_minimum_size.x = 68
+	var lives := HBoxContainer.new()
+	lives.add_theme_constant_override("separation", 5)
+	box.add_child(lives)
 	for i in int(level.raw.lives):
-		var heart := Panel.new()
-		heart.custom_minimum_size = Vector2(15, 15)
-		row.add_child(heart)
-		heart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var heart := Glyph.new("heart", 17)
+		lives.add_child(heart)
 		hearts.append(heart)
 
 
 func _build_baz() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_panel(play, Control.PRESET_TOP_RIGHT, Vector2(-16, 12)).add_child(row)
 	var box := VBoxContainer.new()
-	_panel(play, Control.PRESET_TOP_RIGHT, Vector2(-14, 10)).add_child(box)
-	box.add_theme_constant_override("separation", 0)
+	box.add_theme_constant_override("separation", -1)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(box)
 	baz_now = _label(box, "Baz", 18)
-	baz_next = _label(box, "Next", 15, Color(CREAM, 0.75))
-	visitor = _label(box, "", 15, GOLD)
+	baz_next = _label(box, "Next", 14, Color(CREAM, 0.7))
+	visitor = _label(box, "", 14, GOLD)
+	for l: Label in [baz_now, baz_next, visitor]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	portrait_ring = Panel.new()
+	portrait_ring.custom_minimum_size = Vector2(62, 62)
+	portrait_ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	portrait_ring.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	row.add_child(portrait_ring)
+	portrait = AtlasTexture.new()
+	portrait.atlas = load("res://assets/faces.webp")
+	var face := TextureRect.new()
+	face.texture = portrait
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait_ring.add_child(face)
 
 
 func _build_pockets() -> void:
@@ -211,64 +240,70 @@ func _build_pockets() -> void:
 	pocket_panel.add_child(box)
 	var row := HBoxContainer.new()
 	box.add_child(row)
+	row.add_theme_constant_override("separation", 6)
 	for i in GameSim.POCKETS:
-		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(76, 52)
-		slot.add_theme_stylebox_override("panel", _style(Color(PAPER, 0.13), 8, 4))
+		var slot := Panel.new()
+		slot.custom_minimum_size = Vector2(60, 60)
 		row.add_child(slot)
-		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 0)
-		slot.add_child(stack)
-		var dot := Panel.new()
-		dot.custom_minimum_size = Vector2(20, 20)
-		dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		stack.add_child(dot)
-		var text := _label(stack, "", 13)
-		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pockets.append({"dot": dot, "text": text})
+		var picture := TextureRect.new()
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		picture.pivot_offset = Vector2(27, 27)
+		slot.add_child(picture)
+		var count := _label(slot, "", 16)
+		count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		count.offset_right = -6
+		count.offset_bottom = -1
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		count.add_theme_color_override("font_outline_color", INK)
+		count.add_theme_constant_override("outline_size", 7)
+		pockets.append({"slot": slot, "picture": picture, "count": count, "item": "", "had": 0})
 	craft_label = _label(box, "", 17, GOLD)
 	craft_label.visible = false
 
 
 func _build_prompt() -> void:
-	prompt = _panel(play, Control.PRESET_CENTER_BOTTOM, Vector2(230, -10))
+	prompt = _panel(play, Control.PRESET_TOP_LEFT, Vector2.ZERO)
+	prompt.add_theme_stylebox_override("panel", _board(13, 8))
 	var box := VBoxContainer.new()
 	prompt.add_child(box)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	prompt_key = _label(row, " E ", 22, INK)
-	prompt_key.add_theme_stylebox_override("normal", _style(GOLD, 8, 4))
-	prompt_label = _label(row, "", 22)
+	prompt_key = _label(row, " E ", 19, INK)
+	prompt_key.add_theme_stylebox_override("normal", _key_cap(GOLD, 8, 3))
+	prompt_label = _label(row, "", 19)
 	progress = ProgressBar.new()
 	progress.show_percentage = false
 	progress.max_value = 1.0
-	progress.custom_minimum_size = Vector2(260, 12)
+	progress.custom_minimum_size = Vector2(170, 8)
 	progress.add_theme_stylebox_override("background", _style(Color(1, 1, 1, 0.15), 6, 0))
-	progress.add_theme_stylebox_override("fill", _style(PINK, 6, 0))
+	progress.add_theme_stylebox_override("fill", _style(GOLD, 6, 0))
 	box.add_child(progress)
-	toast = _label(play, "", 25, CREAM)
-	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toast.custom_minimum_size.x = 760
-	_place_toast(Control.PRESET_CENTER_BOTTOM, -116)
+	toast_box = PanelContainer.new()
+	toast_box.add_theme_stylebox_override("panel", _style(Color(GLASS, 0.72), 18, 9))
+	toast_box.get_theme_stylebox("panel").content_margin_left = 22
+	toast_box.get_theme_stylebox("panel").content_margin_right = 22
+	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	play.add_child(toast_box)
+	toast = _label(toast_box, "", 21, CREAM)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast.add_theme_color_override("font_outline_color", INK)
-	toast.add_theme_constant_override("outline_size", 12)
 
 
-func _place_toast(preset: Control.LayoutPreset, away: float) -> void:
-	toast.set_anchors_and_offsets_preset(preset)
-	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	toast.grow_vertical = Control.GROW_DIRECTION_BEGIN if away < 0 else Control.GROW_DIRECTION_END
-	toast.offset_left = -380
-	toast.offset_right = 380
-	toast.position.y += away
+## A key you can press, with a darker lower edge.
+func _key_cap(color: Color, radius: int, pad: int) -> StyleBoxFlat:
+	var s := _style(color, radius, pad)
+	s.border_color = color.darkened(0.3)
+	s.border_width_bottom = 3
+	return s
 
 
 func _build_pip() -> void:
-	pip = _panel(play, Control.PRESET_TOP_RIGHT, Vector2(-14, 98))
-	pip.add_theme_stylebox_override("panel", _style(PAPER, 6, 10, BRASS))
+	pip = _panel(play, Control.PRESET_TOP_RIGHT, Vector2(-16, 108))
+	pip.add_theme_stylebox_override("panel", _style(PAPER, 10, 9))
 	var box := VBoxContainer.new()
 	pip.add_child(box)
 	var holder := SubViewportContainer.new()
@@ -289,7 +324,7 @@ func _build_pip() -> void:
 
 func _build_coach() -> void:
 	coach = _panel(play, Control.PRESET_CENTER_TOP, Vector2(0, 116))
-	coach.add_theme_stylebox_override("panel", _style(PAPER, 10, 14, BRASS))
+	coach.add_theme_stylebox_override("panel", _style(PAPER, 14, 14))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	coach.add_child(row)
@@ -311,13 +346,13 @@ func show_coach(lesson: Lesson) -> void:
 	coach.position = Vector2((play.size.x - coach.size.x) / 2.0, 440.0 if upstairs else 116.0)
 	time_label.text = "No rush"
 	time_label.add_theme_color_override("font_color", CREAM)
-	toast.visible = not touch_layout # no room for both
+	toast_box.visible = toast_box.visible and not touch_layout # no room for both
 
 
 func show_pip(title: String, points: String, on_left := false) -> void:
 	pip.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT if on_left else Control.PRESET_TOP_RIGHT)
 	pip.grow_horizontal = Control.GROW_DIRECTION_END if on_left else Control.GROW_DIRECTION_BEGIN
-	pip.position += Vector2(14 if on_left else -14, 98)
+	pip.position += Vector2(16 if on_left else -16, 108)
 	pip_title.text = title
 	pip_points.text = points
 	pip_points.visible = points != ""
@@ -332,61 +367,116 @@ func hide_pip() -> void:
 
 
 func say(text: String, color := CREAM, seconds := 2.4) -> void:
+	# Long ones wrap, short ones get a box of their own length.
+	var wide := toast.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+	var most := 540.0 if touch_layout else 700.0
+	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide > most else TextServer.AUTOWRAP_OFF
+	toast.custom_minimum_size.x = most if wide > most else 0.0
 	toast.text = text
 	toast.add_theme_color_override("font_color", color)
 	toast_left = seconds
 
 
-## Thumbs cover the bottom corners, so move what sits there to the middle.
+## Thumbs cover the bottom corners, so what sits there moves to the middle.
 func _use_touch_layout() -> void:
 	touch_layout = true
-	for p: PanelContainer in [pocket_panel, prompt]:
-		p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pocket_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	pocket_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pocket_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	pocket_panel.position.y -= 12
-	_place_toast(Control.PRESET_CENTER_TOP, 104)
-	prompt.position.y -= 94
 
 
 func refresh(sim: GameSim, delta: float) -> void:
 	if touch.active and not touch_layout:
 		_use_touch_layout()
 	toast_left = maxf(0.0, toast_left - delta)
-	toast.visible = true
-	toast.modulate.a = minf(1.0, toast_left * 3.0)
+	toast_box.visible = toast_left > 0.0
+	toast_box.modulate.a = minf(1.0, toast_left * 3.0)
+	toast_box.reset_size()
+	var middle := (play.size.x - toast_box.size.x) / 2.0
+	toast_box.position = Vector2(middle, pocket_panel.position.y - toast_box.size.y - 10.0) if touch_layout else Vector2(maxf(middle, pocket_panel.position.x + pocket_panel.size.x + 16.0), play.size.y - 26.0 - toast_box.size.y)
 	time_label.text = "%d:%02d" % [int(sim.time_left) / 60, int(sim.time_left) % 60]
 	time_label.add_theme_color_override("font_color", PINK if sim.time_left < 30.0 else CREAM)
+	dial.show_value(sim.time_left / float(level.raw.time_limit), PINK if sim.time_left < 30.0 else GOLD)
 	for i in hearts.size():
-		hearts[i].add_theme_stylebox_override("panel", _style(PINK if i < sim.lives else Color(1, 1, 1, 0.15), 8, 0))
-	annoy_label.text = "Annoyance  %d" % sim.score
-	annoy_fill.size.x = lerpf(annoy_fill.size.x, annoy_width * minf(1.0, sim.score / _scale_max()), minf(1.0, delta * 6.0))
-	fume_fill.size.x = annoy_width * sim.fuming / GameSim.FUME_TIME
+		hearts[i].show_value(1.0 if i < sim.lives else 0.0, PINK)
+	meter.follow(sim.score, sim.fuming / GameSim.FUME_TIME, delta)
 	if sim.fuming > 0.0:
 		fume_label.text = "Fuming! Next prank scores x%s" % str(minf(GameSim.MAX_MULTIPLIER, 1.0 + 0.5 * sim.chain))
 	elif not sim.wary.is_empty():
-		fume_label.text = "Calm, and wary of: " + ", ".join(sim.wary.keys())
+		fume_label.text = "Wary of: " + ", ".join(sim.wary.keys())
 	else:
 		fume_label.text = "Calm"
+	fume_label.add_theme_color_override("font_color", GOLD if sim.fuming > 0.0 else Color(CREAM, 0.6))
 	baz_now.text = "Baz: " + _baz_status(sim)
 	baz_next.text = "Next: " + sim.next_label()
 	visitor.text = _visitor_status(sim)
 	visitor.visible = visitor.text != ""
-	var ids := sim.pockets.keys()
-	for i in pockets.size():
-		var filled := i < ids.size()
-		pockets[i].dot.visible = filled
-		pockets[i].text.text = ""
-		if filled:
-			var item: Dictionary = level.raw.items[ids[i]]
-			pockets[i].dot.add_theme_stylebox_override("panel", _style(Color(str(item.color)), 11, 0))
-			pockets[i].text.text = "%s x%d" % [item.name, sim.pockets[ids[i]]]
+	_show_portrait(sim)
+	_show_pockets(sim, delta)
 	var recipe := sim.craftable()
 	craft_label.visible = not recipe.is_empty()
 	if craft_label.visible:
 		craft_label.text = "%s  Mix into: %s" % ["[Mix]" if touch.active else "[C]", level.raw.items[recipe.result].name]
 	_refresh_prompt(sim)
 	hidden_shade.color.a = lerpf(hidden_shade.color.a, 0.35 if sim.hidden_in != "" else 0.0, minf(1.0, delta * 8.0))
+
+
+func _show_portrait(sim: GameSim) -> void:
+	var mood := "calm"
+	var ring := BRASS
+	match sim.state:
+		GameSim.Baz.NOTICE, GameSim.Baz.CHASE:
+			mood = "cross"
+			ring = PINK
+		GameSim.Baz.SEARCH, GameSim.Baz.SUSPICIOUS, GameSim.Baz.CHECK:
+			mood = "seek"
+			ring = GOLD
+		GameSim.Baz.REACT, GameSim.Baz.THROWN:
+			mood = "shock"
+		GameSim.Baz.GLOAT:
+			mood = "smug"
+		_:
+			if sim.state == GameSim.Baz.USE and sim._task_flag("blind"):
+				mood = "asleep"
+			elif sim.fuming > 0.0:
+				mood = "cross"
+	portrait.region = Rect2(MOODS.find(mood) * FACE, LOOKS.find(level.raw.get("cast", {}).get("baz", "baz")) * FACE, FACE, FACE)
+	var frame := _style(Color("6d5a78") if mood != "cross" else Color("a8402c"), 31, 0, ring)
+	frame.set_border_width_all(3)
+	portrait_ring.add_theme_stylebox_override("panel", frame)
+
+
+func _show_pockets(sim: GameSim, delta: float) -> void:
+	var ids := sim.pockets.keys()
+	var wanted: String = sim.available_action().get("item", "")
+	for i in pockets.size():
+		var pocket := pockets[i]
+		var item: String = ids[i] if i < ids.size() else ""
+		var had: int = sim.pockets.get(item, 0)
+		pocket.picture.visible = item != ""
+		if item != pocket.item and item != "":
+			pocket.picture.texture = icon(item)
+		if item != "" and (item != pocket.item or had > pocket.had):
+			pocket.picture.scale = Vector2.ONE * 1.45 # hops in
+		pocket.item = item
+		pocket.had = had
+		pocket.picture.scale = pocket.picture.scale.lerp(Vector2.ONE, minf(1.0, delta * 9.0))
+		pocket.count.text = str(had) if had > 1 else ""
+		var used := item != "" and item == wanted
+		var frame := _style(Color(1, 0.88, 0.7, 0.16 if used else 0.1 if item != "" else 0.045), 11, 0, GOLD if used else Color(1, 0.88, 0.7, 0.1))
+		frame.set_border_width_all(2 if used else 1)
+		pocket.slot.add_theme_stylebox_override("panel", frame)
+
+
+## Right above the thing it is about, but never off the screen or behind the
+## panels along the top.
+func _place_prompt() -> void:
+	prompt.reset_size()
+	var at := prompt_at if prompt_at.is_finite() else play.size * Vector2(0.5, 0.8)
+	at -= Vector2(prompt.size.x / 2.0, prompt.size.y + 6.0)
+	var low := play.size.y - (160.0 if touch_layout else 100.0) - prompt.size.y
+	prompt.position = Vector2(clampf(at.x, 16.0, play.size.x - prompt.size.x - 16.0), clampf(at.y, 118.0, low)).round()
 
 
 func _refresh_prompt(sim: GameSim) -> void:
@@ -396,6 +486,7 @@ func _refresh_prompt(sim: GameSim) -> void:
 		prompt.visible = true
 		prompt_key.visible = false
 		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "wedge": "Wedging...", "startle": "Boo!", "distract": "Setting up...", "snuff": "Puffing...", "crank": "All the way up..."}.get(sim.action.kind, "")
+		_place_prompt()
 		return
 	var option := sim.available_action()
 	var up := not sim.link_here(1).is_empty()
@@ -414,6 +505,10 @@ func _refresh_prompt(sim: GameSim) -> void:
 		prompt_key.visible = up != down
 		prompt_key.text = " %s " % ("Up" if up else "Down") if touch.active else (" W " if up else " S ")
 	prompt_label.text = option.text
+	var quiet: bool = option.kind == "hint"
+	prompt_label.add_theme_font_size_override("font_size", 16 if quiet else 19)
+	prompt_label.add_theme_color_override("font_color", Color(CREAM, 0.8) if quiet else CREAM)
+	_place_prompt()
 
 
 func _visitor_status(sim: GameSim) -> String:
@@ -455,16 +550,20 @@ func close_menu() -> void:
 
 
 func _note() -> StyleBoxFlat:
-	var s := _style(PAPER, 10, 32, BRASS)
-	s.set_border_width_all(3)
-	s.shadow_color = Color(0.05, 0.02, 0.0, 0.5)
-	s.shadow_size = 18
-	s.shadow_offset = Vector2(0, 8)
+	var s := _style(PAPER, 20, 34, Color("fffaf0"))
+	s.set_border_width_all(2)
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_size = 26
+	s.shadow_offset = Vector2(0, 10)
 	return s
 
 
 func _open_menu(preset: Control.LayoutPreset, offset: Vector2) -> VBoxContainer:
 	close_menu()
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.02, 0.05, 0.42)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(dim)
 	var p := _panel(menu, preset, offset)
 	p.add_theme_stylebox_override("panel", _note())
 	if preset == Control.PRESET_CENTER_LEFT or preset == Control.PRESET_CENTER:
@@ -480,9 +579,14 @@ func _button(parent: Node, text: String, pressed: Signal, main := true) -> Butto
 	var b := Button.new()
 	b.text = text
 	var base := GOLD if main else Color("dcc08c")
-	b.add_theme_font_size_override("font_size", 26)
+	b.add_theme_font_size_override("font_size", 24)
 	for state: String in ["normal", "hover", "pressed", "focus"]:
-		b.add_theme_stylebox_override(state, _style(base if state == "normal" else base.lightened(0.3), 14, 12))
+		var cap := _key_cap(base if state == "normal" else base.lightened(0.3), 14, 11)
+		cap.content_margin_left = 22
+		cap.content_margin_right = 22
+		if state == "pressed":
+			cap.border_width_bottom = 0
+		b.add_theme_stylebox_override(state, cap)
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, INK)
 	parent.add_child(b)
@@ -510,30 +614,61 @@ func _button_row(box: Node) -> HBoxContainer:
 	return row
 
 
-func _disc(parent: Node, medal: String, size: int) -> void:
-	var disc := Panel.new()
-	disc.custom_minimum_size = Vector2(size, size)
-	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	disc.add_theme_stylebox_override("panel", _style(MEDALS[medal], size / 2, 0, INK))
-	parent.add_child(disc)
+func _shade(preset: Control.LayoutPreset, from: Vector2, reach: float, alpha: float) -> void:
+	var fade := GradientTexture2D.new()
+	fade.gradient = Gradient.new()
+	fade.gradient.colors = PackedColorArray([Color(0.05, 0.03, 0.06, alpha), Color(0.05, 0.03, 0.06, alpha * 0.8), Color(0.05, 0.03, 0.06, 0)])
+	fade.gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	fade.fill_from = from
+	fade.fill_to = Vector2(1, 0) if from == Vector2.ZERO else Vector2.ZERO
+	var rect := TextureRect.new()
+	rect.texture = fade
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(rect)
+	rect.set_anchors_and_offsets_preset(preset)
+	if from == Vector2.ZERO:
+		rect.offset_right = reach
+	else:
+		rect.offset_top = -reach
 
 
+func _lit(parent: Node, text: String, size: int, color := CREAM) -> Label:
+	var l := _label(parent, text, size, color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	l.add_theme_constant_override("shadow_offset_y", maxi(1, size / 16))
+	l.add_theme_constant_override("shadow_outline_size", maxi(2, size / 9))
+	return l
+
+
+## The place itself is the picture; words down the side, postcards along the
+## bottom.
 func show_title(progress: Progress, can_continue: bool) -> void:
-	var box := _open_menu(Control.PRESET_CENTER_LEFT, Vector2(50, 0))
+	close_menu()
 	play.visible = false
-	_label(box, "Annoying Friend", 54, PINK)
 	on_title = true
-	_level_cards(box, progress)
-	_label(box, level.raw.intro, 20, INK)
-	_label(box, level.raw.get("tip", "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nYour hideout is at the very top of the red ladder."), 18, Color(INK, 0.8))
-	_controls_help(box)
+	_shade(Control.PRESET_LEFT_WIDE, Vector2.ZERO, 860, 0.86)
+	_shade(Control.PRESET_BOTTOM_WIDE, Vector2(0, 1), 300, 0.8)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 9)
+	menu.add_child(box)
+	box.position = Vector2(56, 30)
+	var logo := VBoxContainer.new()
+	logo.add_theme_constant_override("separation", -34)
+	box.add_child(logo)
+	_lit(logo, "Annoying", 58, GOLD)
+	_lit(logo, "Friend", 92, CREAM)
+	_lit(box, level.raw.title, 27, GOLD)
+	_lit(box, level.raw.intro, 18)
+	_lit(box, level.raw.get("tip", "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nYour hideout is at the very top of the red ladder."), 16, Color(CREAM, 0.72))
 	var best := progress.best(level.raw.id)
+	var row := _button_row(box)
+	row.custom_minimum_size.y = 30
+	if best.medal != "":
+		row.add_child(Glyph.medal(best.medal, 30))
+		_lit(row, "Best day: %d" % best.score, 18)
 	if best.days > 0 or progress.found(level) > 0:
-		var row := _button_row(box)
-		if best.medal != "":
-			_disc(row, best.medal, 30)
-			_label(row, "Best day: %d" % best.score, 20, INK)
-		_label(row, "Pranks found: %d of %d" % [progress.found(level), level.raw.pranks.size()], 20, INK)
+		_lit(row, "Pranks found: %d of %d" % [progress.found(level), level.raw.pranks.size()], 18)
 	var buttons := _button_row(box)
 	if can_continue:
 		_button(buttons, "Continue  (%d:%02d left)" % [progress.day_left(level.raw.id) / 60, progress.day_left(level.raw.id) % 60], continue_pressed)
@@ -546,45 +681,63 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 	if not progress.is_new():
 		_button(buttons, "Tutorial", lesson_pressed, false)
 	_button(buttons, "Prank book", book_pressed, false)
+	if not touch.active:
+		_lit(box, "A D  walk     W S  stairs     Shift  sneak     E  use     C  mix     Tab  whole house", 14, Color(CREAM, 0.6))
 	for one: LevelData in levels:
 		if packs[one.raw.id].state == LevelPack.FAILED:
-			_label(box, "Couldn't fetch %s. Check the connection, then pick it again." % one.raw.title, 16, PINK)
+			_lit(box, "Couldn't fetch %s. Check the connection, then pick it again." % one.raw.title, 16, PINK.lightened(0.3))
 	if not progress.works:
-		_label(box, "This browser won't let the game save your progress.", 16, PINK)
+		_lit(box, "This browser won't let the game save your progress.", 16, PINK.lightened(0.3))
+	_level_cards(progress)
 
 
-## One card per place he has moved into; the open one is lit.
-func _level_cards(box: Node, progress: Progress) -> void:
-	var row := _button_row(box)
-	var tight := levels.size() > 2
-	var many := levels.size() > 3
+## A postcard from every place he has moved into; the open one stands out.
+func _level_cards(progress: Progress) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	menu.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.position += Vector2(56, -26)
 	for one: LevelData in levels:
 		var id: String = one.raw.id
 		var open := one == level
-		var card := _button(row, one.raw.title, start_pressed, false)
-		card.pressed.disconnect(card.pressed.get_connections()[0].callable)
-		card.add_theme_font_size_override("font_size", 16 if many else 18 if tight else 21)
-		card.custom_minimum_size.x = 176 if many else 222 if tight else 270
-		if open:
-			for state: String in ["normal", "hover", "pressed", "focus"]:
-				card.add_theme_stylebox_override(state, _style(Color("fff3d2"), 14, 12, PINK))
-		else:
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(280, 158)
+		card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		for state: String in ["normal", "hover", "pressed", "focus"]:
+			card.add_theme_stylebox_override(state, _style(GOLD if open else CREAM if state != "normal" else Color("cbb48c"), 14, 0))
+		row.add_child(card)
+		if not open:
 			card.pressed.connect(func() -> void: level_picked.emit(id))
-		cards[id] = card
+		var picture := TextureRect.new()
+		picture.texture = load("res://assets/cards/%s.webp" % id)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		picture.modulate = Color.WHITE if open else Color(0.72, 0.7, 0.76)
+		card.add_child(picture)
+		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5 if open else 3)
+		var strip := Panel.new()
+		strip.add_theme_stylebox_override("panel", _style(Color(0.07, 0.04, 0.05, 0.78), 0, 0))
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(strip)
+		strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5 if open else 3)
+		strip.offset_top = -40
+		var name := _label(strip, one.raw.title, 18, GOLD if open else CREAM)
+		name.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		name.offset_left = 12
+		name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		cards[id] = name
 		if packs[id].state == LevelPack.LOADING:
 			show_loading(id, packs[id].done)
 			continue
 		var medal: String = progress.best(id).medal
 		if medal != "":
-			card.alignment = HORIZONTAL_ALIGNMENT_LEFT # makes room for the medal
-			_disc(card, medal, 24)
-			var disc: Control = card.get_child(-1)
-			disc.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-			disc.offset_left = -36
-			disc.offset_right = -12
-			disc.offset_top = -12
-			disc.offset_bottom = 12
-			disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var disc := Glyph.medal(medal, 30)
+			card.add_child(disc)
+			disc.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+			disc.position += Vector2(-12, 11)
 
 
 ## A level's art is on its way: say so on its card.
@@ -607,11 +760,21 @@ func show_book(progress: Progress) -> void:
 		var times := int(progress.pranks.get(Progress.key(prank), 0))
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(330, 0)
-		card.add_theme_stylebox_override("panel", _style(Color("fff6e0") if times > 0 else Color(INK, 0.1), 8, 10))
+		card.add_theme_stylebox_override("panel", _style(Color("fffaf0") if times > 0 else Color(INK, 0.08), 10, 8))
 		grid.add_child(card)
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 10)
+		card.add_child(pair)
+		var picture := TextureRect.new()
+		picture.texture = icon(prank.item)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.custom_minimum_size = Vector2(44, 44)
+		if times == 0:
+			picture.modulate = Color(0, 0, 0, 0.0)
+		pair.add_child(picture)
 		var lines := VBoxContainer.new()
 		lines.add_theme_constant_override("separation", 0)
-		card.add_child(lines)
+		pair.add_child(lines)
 		var place: String = level.spots[prank.spot].name
 		_label(lines, prank.name if times > 0 else "???", 19, PINK if times > 0 else Color(INK, 0.6))
 		_label(lines, "%s + %s, %s" % [level.raw.items[prank.item].name, place, "once" if times == 1 else "%d times" % times] if times > 0 else place, 15, Color(INK, 0.8))
@@ -650,7 +813,7 @@ func show_film() -> void:
 	menu.add_child(curtain)
 	for top: bool in [true, false]:
 		var bar := ColorRect.new()
-		bar.color = INK
+		bar.color = Color("0d090b")
 		bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
 		bar.offset_bottom = 64.0 if top else 0.0
 		bar.offset_top = 0.0 if top else -100.0
@@ -691,7 +854,7 @@ func show_result(r: Dictionary, new_best: bool, new_pranks: Array, film := false
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		box.add_child(row)
-		_disc(row, r.medal, 52)
+		row.add_child(Glyph.medal(r.medal, 64))
 		_label(row, str(r.medal).capitalize() + " medal", 30, INK)
 		if new_best:
 			_label(row, "New best!", 30, PINK)

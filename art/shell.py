@@ -93,13 +93,13 @@ def build():
         rod((0.32, 0.2 + i * 0.29, -1.55), (0.32, 0.2 + i * 0.29, -1.05), 0.018, red, 8)
 
     # Garden
-    n = Nodes("grass")
+    n = Nodes("grass")  # still wet
     fine = n.noise(40, 4, shift=False)
-    c = n.mix(n.ramp(n.noise(0.9, 4, shift=False), [(0.3, lin("#4c6331")), (0.7, lin("#6f8240"))]), n.ramp(fine, [(0.3, (0.5, 0.5, 0.45, 1)), (0.7, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
+    c = n.mix(n.ramp(n.noise(0.9, 4, shift=False), [(0.3, lin("#3f5c33")), (0.7, lin("#5f7d40"))]), n.ramp(fine, [(0.3, (0.5, 0.5, 0.45, 1)), (0.7, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
     n.bump(fine, 0.6, 0.02)
-    grass = n.done(c, 0.95)
-    sheet(lambda u, v: (-14 + 48 * u, -0.24 + 0.05 * math.sin(u * 60) * math.sin(v * 17), 13 - 23 * v), 60, 30, grass)
-    slab = paint("#a8997f", 0.9, 0.4)
+    grass = n.done(c, 0.62)
+    sheet(lambda u, v: (-14 + 48 * u, -0.24 + 0.05 * math.sin(u * 60) * math.sin(v * 17), 3.8 - 14 * v), 60, 24, grass)
+    slab = gloss("#8b8378", 0.16, 0.35)
     r = random.Random(8)
     for i in range(17):
         box((1.55 + r.uniform(-0.1, 0.1), 0.08, 1.0), (-6.4 + i * 1.95, -0.2, 2.9 + r.uniform(-0.05, 0.05)), slab, 0.03, (0, r.uniform(-0.03, 0.03), 0))
@@ -113,44 +113,91 @@ def build():
             box((count * 0.21, 0.08, 0.03), (start + count * 0.105, y, -2.03), fence, 0)
     for x, z, s in ((-1.1, -0.7, 1.1), (-2.6, -1.3, 1.3), (-4.4, -1.1, 1.0), (21.2, -0.8, 1.2), (22.8, -1.3, 1.4), (24.8, -1.1, 1.1)):
         bush(x, z, s, r)
+    # Street lamps: one lights the path, one stands further down the road
+    iron = gloss("#1f2b30", 0.35, 0.3)
+    for x, z in ((22.0, 2.4), (-3.6, 0.9)):
+        lathe([(0.13, 0), (0.13, 0.12), (0.06, 0.32), (0.045, 3.1)], (x, -0.22, z), iron, 16)
+        lathe([(0.05, 0), (0.17, 0.06), (0.21, 0.42), (0.23, 0.44), (0.05, 0.62), (0.02, 0.72)], (x, 2.86, z), iron, 6)
+        lathe([(0.1, 0.02), (0.19, 0.36)], (x, 2.92, z + 0.004), glow("#ffc877", 5.0), 6)
+        lamp((x, 2.75, z + 0.32), 230, "#ffb45e", 0.12)
+    # A lamp over the front door, and wet cobbles that catch it all
+    lamp((20.7, 2.5, 0.2), 60, "#ffb868", 0.08)
+    lathe([(0.05, 0), (0.11, 0.03), (0.09, 0.2), (0.03, 0.25)], (20.5, 2.45, 0.0), glow("#ffd08a", 4.0), 12)
+    im, d = canvas(512, 512, "#15181d")
+    r = random.Random(21)
+    for j in range(10):
+        for i in range(8):
+            q, k = i * 64 + (32 if j % 2 else 0), r.randint(-12, 12)
+            wrap_draw(im, lambda a, b: d.rounded_rectangle((a + 3, b + 3, a + 61, b + 48), 13, fill=(74 + k, 78 + k, 88 + k)), q, j * 51.2)
+    cobbles = printed("cobbles", im, (2.2, 2.2), 0.17, 0.25, 0.5)
+    sheet(lambda u, v: (-14 + 48 * u, -0.27, 14 - 10.1 * v), 40, 12, cobbles)
+    box((48, 0.16, 0.24), (10, -0.24, 3.86), gloss("#8b8a88", 0.2, 0.3), 0.03)
     # Letterbox
     rod((21.3, -0.2, 1.9), (21.3, 0.85, 1.9), 0.035, wood("#8a5430", "#4c2a15", "y"))
     prism([(-0.13, 0), (0.13, 0), (0.13, 0.16), (0.09, 0.25), (0, 0.29), (-0.09, 0.25), (-0.13, 0.16)], 0.42, (21.3, 0.85, 1.9), paint("#7e2a20", 0.4, 0.3), 0.01, (0, 0.5, 0))
 
 
 def backdrop(path):
-    """Dusk sky with the neighbouring street, painted straight to a file."""
+    """A wet blue evening over the neighbours, painted straight to a file."""
+    from scipy.ndimage import gaussian_filter, zoom
     w, h = 4096, 1536
     img = np.zeros((h, w, 3))
-    stops = [(0, (58, 80, 122)), (0.35, (112, 124, 152)), (0.6, (222, 164, 128)), (0.75, (246, 200, 142)), (1, (246, 208, 150))]
+    stops = [(0, (14, 22, 50)), (0.4, (28, 44, 86)), (0.66, (58, 82, 128)), (0.8, (104, 122, 152)), (1, (120, 132, 156))]
     ys = np.linspace(0, 1, h)
     for c in range(3):
         img[..., c] = np.interp(ys, [s[0] for s in stops], [s[1][c] for s in stops])[:, None]
-    from scipy.ndimage import gaussian_filter, zoom
     g = np.random.default_rng(4)
-    cloud = sum(zoom(g.normal(size=(6 * 2 ** k, 8 * 2 ** k)), (h / (6 * 2 ** k), w / (8 * 2 ** k)), order=3) / 1.7 ** k for k in range(5))
-    a = np.clip((gaussian_filter(cloud, 5) - 0.35) * 0.55, 0, 0.55)[..., None] * np.clip(1.3 - ys * 1.5, 0, 1)[:, None, None]
-    img = img * (1 - a) + np.array((250, 206, 170)) * a
+    noise = lambda a, b: sum(zoom(g.normal(size=(a * 2 ** k, b * 2 ** k)), (h / (a * 2 ** k), w / (b * 2 ** k)), order=3) / 1.75 ** k for k in range(6))
+    cloud = gaussian_filter(noise(6, 7), 4)
+    rim = np.clip((np.roll(cloud, 34, 0) - cloud) * 0.9 + 0.4, 0, 1)[..., None]
+    a = np.clip((cloud + 0.55) * 0.55, 0, 0.9)[..., None] * np.clip(1.5 - ys * 1.4, 0, 1)[:, None, None]
+    img = img * (1 - a) + (np.array((22, 30, 58)) * (1 - rim) + np.array((92, 110, 154)) * rim) * a
+    # The moon, somewhere behind all that
+    X, Y = np.meshgrid(np.arange(w), np.arange(h))
+    dist = np.hypot(X - 820, Y - 330)
+    img += (np.exp(-dist / 150) * 0.75 + np.exp(-dist / 480) * 0.25)[..., None] * np.array((150, 166, 200)) * (1 - a * 0.45)
+    # Slanting veils of distant rain
+    veil = gaussian_filter(zoom(g.normal(size=(6, 160)), (h / 6, w / 160), order=1), 3)
+    veil = np.take_along_axis(veil, np.clip(X + (Y * 0.12).astype(int), 0, w - 1), 1)
+    img += (veil * 7 * np.clip(ys * 1.6 - 0.3, 0, 1)[:, None])[..., None]
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
-    d = ImageDraw.Draw(im)
+    lights = Image.new("RGB", (w, h))
     r = random.Random(6)
-    for depth, col, base, size in ((0, "#8a8794", 1120, 1.0), (1, "#5f6671", 1220, 1.35)):
+    for depth, col, tree, base, size in ((0, (58, 74, 108), (50, 66, 94), 1130, 1.0), (1, (34, 45, 70), (24, 36, 50), 1225, 1.45)):
+        d, glowing = ImageDraw.Draw(im), ImageDraw.Draw(lights)
         x = -40
         while x < w:
-            ww, hh = int(r.uniform(90, 150) * size), int(r.uniform(70, 110) * size)
-            d.rectangle((x, base - hh, x + ww, h), fill=col)
-            d.polygon([(x - 10, base - hh), (x + ww / 2, base - hh - 50 * size), (x + ww + 10, base - hh)], fill=col)
+            ww, hh = int(r.uniform(95, 155) * size), int(r.uniform(74, 116) * size)
+            top = base - hh
+            side = tuple(int(v * 0.84) for v in col)
+            d.rectangle((x, top, x + ww, h), fill=col)
+            d.polygon([(x - 10, top), (x + ww / 2, top - 54 * size), (x + ww + 10, top)], fill=side)
+            d.rectangle((x + ww * 0.7, top - 58 * size, x + ww * 0.7 + 13 * size, top - 16 * size), fill=side)
             for k in range(3):
-                if r.random() < 0.55:
-                    wx, wy = x + 14 + k * ww / 3.4, base - hh + 18 + 30 * r.randint(0, 1)
-                    d.rectangle((wx, wy, wx + 12 * size, wy + 16 * size), fill="#ffd58c")
-            x += ww + int(r.uniform(20, 130))
-        for _ in range(26):
-            tx, tr = r.uniform(0, w), r.uniform(34, 62) * size
-            for _ in range(9):
-                ox, oy, q = r.gauss(0, tr * 0.5), r.gauss(0, tr * 0.4), tr * r.uniform(0.4, 0.7)
-                d.ellipse((tx + ox - q, base - tr * 0.6 + oy - q, tx + ox + q, base - tr * 0.6 + oy + q), fill="#6b7672" if depth == 0 else "#435246")
+                for j in range(2):
+                    wx, wy, ow, oh = x + 14 * size + k * ww / 3.3, top + (12 + 38 * j) * size, 13 * size, 18 * size
+                    lit = r.random() < 0.5
+                    c = r.choice([(255, 204, 122), (255, 178, 92), (255, 224, 168), (168, 206, 255)]) if lit else tuple(int(v * 0.7) for v in col)
+                    d.rectangle((wx, wy, wx + ow, wy + oh), fill=c)
+                    if lit:
+                        glowing.rectangle((wx, wy, wx + ow, wy + oh), fill=c)
+                    d.line((wx + ow / 2, wy, wx + ow / 2, wy + oh), fill=col, width=2)
+                    d.line((wx, wy + oh / 2, wx + ow, wy + oh / 2), fill=col, width=2)
+            x += ww + int(r.uniform(16, 120))
+        for _ in range(34):
+            tx, tr = r.uniform(0, w), r.uniform(34, 66) * size
+            for _ in range(26):
+                ox, oy, q = r.gauss(0, tr * 0.5), r.gauss(0, tr * 0.42), tr * r.uniform(0.16, 0.42)
+                k = r.uniform(0.86, 1.2)
+                d.ellipse((tx + ox - q, base - tr * 0.6 + oy - q, tx + ox + q, base - tr * 0.6 + oy + q), fill=tuple(int(v * k) for v in tree))
         im = im.filter(ImageFilter.GaussianBlur(1.6 - depth))
-        d = ImageDraw.Draw(im)
-    d.rectangle((0, 1290, w, h), fill="#4d6136")
-    im.save(path, quality=90)
+    d, glowing = ImageDraw.Draw(im), ImageDraw.Draw(lights)
+    for x in range(150, w, 610):  # street lamps
+        d.line((x, 1130, x, 1300), fill=(18, 26, 40), width=6)
+        d.ellipse((x - 9, 1118, x + 9, 1136), fill=(255, 226, 160))
+        glowing.ellipse((x - 13, 1114, x + 13, 1140), fill=(255, 196, 110))
+    d.rectangle((0, 1290, w, h), fill=(30, 48, 44))
+    a = np.asarray(im, float)
+    spill = np.asarray(lights, float)
+    a = a + gaussian_filter(spill, (9, 9, 0)) * 0.8 + gaussian_filter(spill, (46, 46, 0)) * 1.3
+    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(path, quality=90)

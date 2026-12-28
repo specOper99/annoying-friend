@@ -30,8 +30,10 @@ def setup(samples):
     s.world = bpy.data.worlds.new("w")
     s.world.use_nodes = True
     bg = s.world.node_tree.nodes["Background"]
-    bg.inputs[0].default_value = kit.lin("#8fa3c4")
-    bg.inputs[1].default_value = 0.35
+    import common
+    color, power = common.sky_glow()
+    bg.inputs[0].default_value = kit.lin(color)
+    bg.inputs[1].default_value = power
 
 
 def tag_random():

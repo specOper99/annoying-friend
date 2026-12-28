@@ -10,25 +10,33 @@ W = ("#8a5430", "#4c2a15")
 SETS = {
     "house": {
         "level": "couch_dweller", "modules": ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"],
-        "rooms": ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"], "outside": "shell",
+        "rooms": ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"], "outside": "shell", "exposure": 1.2,
         "holes": [(1, 0.1, 1.1), (1, 15.2, 18.4), (2, 0.1, 1.1)],
+        # A wet blue evening outside, lamps on indoors
+        "view": "rain", "key": (1500, "#86a6ea"), "fill": (210, "#b4bdf0"), "pane": (70, "#6f96e6"),
+        "pendant": (225, "#ffb872"), "pendants": {"kitchen": (230, "#ffc582"), "bathroom": (215, "#ffdcae"), "living": (190, "#ffb068"), "bedroom": (205, "#ffb878"), "hall": (330, "#ffbe7c")},
     },
     "cabin": {
         "level": "seaside", "modules": ["cabin", "seaside"],
         "rooms": ["galley", "den", "washroom", "bunkroom", "deck", "terrace", "beach"], "outside": "seaside", "exposure": 1.0,
         "holes": [(1, 9.0, 12.2), (1, 13.1, 14.1)],
+        # The sun sits low over the water and rakes in from the right
+        "view": "sea", "key": (4700, "#ffbf8a"), "key_at": ((29, 8.5, 12), (9, 1.6, -1.5), (3, 3)), "fill": (230, "#b3bdf6"),
+        "pane": (60, "#ffb988"), "pendant": (190, "#ffc383"), "pendants": {"den": (150, "#ffb470")},
     },
     "camp": {
         "level": "camp", "modules": ["camper", "woods"],
         "rooms": ["van", "treehouse", "clearing", "canopy", "jetty", "lookout", "woods"], "outside": "woods", "exposure": 1.1,
         "holes": [(1, 0.1, 1.1), (1, 10.4, 13.3), (1, 14.2, 14.8)],
-        "night": True, "key": (2400, "#93adf2"), "fill": (190, "#aab9f2"),
+        "view": "night", "key": (2400, "#93adf2"), "fill": (190, "#aab9f2"),
     },
     "gym": {
         "level": "gym", "modules": ["gym", "street"],
         "rooms": ["lockers", "gymfloor", "bar", "spa", "studio", "roof", "street"], "outside": "street", "exposure": 1.0,
         "holes": [(1, 0.1, 1.1), (1, 10.4, 13.3), (1, 14.2, 15.1)],
-        "key": (3300, "#ffe6c0"), "fill": (640, "#eef0ff"),
+        # Blue hour in the city: every room burns its own colour
+        "view": "city", "key": (1100, "#8494ee"), "fill": (200, "#acb6f4"), "pane": (60, "#8d8cf0"),
+        "pendant": (215, "#ffc282"), "pendants": {"lockers": (205, "#d6f3e6"), "spa": (110, "#ffbd80"), "studio": (200, "#ffb8a0"), "bar": (230, "#ffc06c")},
     },
 }
 HOLES = list(SETS["house"]["holes"])
@@ -40,6 +48,26 @@ def choose(name):
     place = SETS[name]
     HOLES[:] = SETS[name]["holes"]
     return SETS[name]
+
+
+def sky_colors():
+    """What a window shows: the top and the bottom of the sky."""
+    return {"night": ((20, 32, 72), (92, 128, 158)), "rain": ((22, 36, 78), (84, 116, 158)), "city": ((30, 36, 98), (236, 128, 112)),
+            "sea": ((92, 104, 150), (255, 176, 104))}[place["view"]]
+
+
+def sky_glow():
+    """The light that comes from everywhere at once: colour and strength."""
+    return {"rain": ("#24356e", 0.4), "city": ("#6a4a9a", 0.4), "sea": ("#b09ab0", 0.42)}.get(place["view"], ("#8fa3c4", 0.35))
+
+
+def pane(x, y, w, h):
+    """Daylight, or what is left of it, falling in through a window."""
+    if "pane" in place:
+        power, color = place["pane"]
+        import kit
+        ox, oy, oz = kit.origin
+        area((x + ox, y + oy, oz + 0.16), (x + ox + 0.25, y + oy - 1.1, oz + 1.6), power * w * h, (w * 0.8, h * 0.8), color)
 
 
 def shell(name, x0, x1, level, wallpaper, dado, floor_mat, floor_print=None, dado_h=0.95, dado_print=None, light_x=None):
@@ -100,7 +128,7 @@ def shell(name, x0, x1, level, wallpaper, dado, floor_mat, floor_print=None, dad
     # Dividing wall on the left side, seen edge-on
     if x0 > 0:
         side_wall(x0, wallpaper, dado, dado_h, trim)
-    pendant(light_x or mid, top)
+    pendant(light_x or mid, top, name=name)
 
 
 def back_spans(level, x0, x1):
@@ -122,11 +150,19 @@ def side_wall(x, wallpaper, dado, dado_h, trim):
     box((0.22, 0.1, FRONT - LANE + 0.03), (x, 2.27, (FRONT + LANE) / 2 + 0.015), trim, 0.015)
 
 
-def pendant(x, top, z=-0.9):
+def pendant(x, top, z=-0.9, name=""):
     lathe([(0.05, 0), (0.05, 0.025), (0.02, 0.04)], (x, top - 0.04, z), metal("#b98d45"), 16)
     rod((x, top - 0.4, z), (x, top, z), 0.007, paint("#2a211a"))
-    lathe([(0.235, 0), (0.22, 0.05), (0.15, 0.13), (0.06, 0.18), (0.03, 0.2)], (x, top - 0.6, z), glow("#ffdca0", 1.5), 28, flute=0.03, flutes=14)
-    lamp((x, top - 0.72, z + 0.1), 62, "#ffc98c", 0.14)
+    lathe([(0.235, 0), (0.22, 0.05), (0.15, 0.13), (0.06, 0.18), (0.03, 0.2)], (x, top - 0.6, z), glow("#ffd08a", 2.6 if "pane" in place else 1.5), 28, flute=0.03, flutes=14)
+    power, color = place.get("pendants", {}).get(name, place.get("pendant", (62, "#ffc98c")))
+    if "pane" in place:
+        # The shade throws a pool on the floor and leaves the corners alone
+        spot = lamp((x, top - 0.66, z + 0.1), power * 1.5, color, 0.1)
+        spot.data.type = "SPOT"
+        spot.data.spot_size, spot.data.spot_blend = math.radians(148), 0.75
+        lamp((x, top - 0.78, z + 0.12), power * 0.2, color, 0.2)
+    else:
+        lamp((x, top - 0.72, z + 0.1), power, color, 0.14)
 
 
 def picture(at, w, h, seed, frame=("#7a4a26", "#3f2310"), image=None):
@@ -162,16 +198,25 @@ def window(x, y, w, h, sea=False):
     im, d = canvas(256, 340, "#000")
     for j in range(340):
         t = j / 340
-        c = [int(a * (1 - t) + b * t) for a, b in zip(*(((20, 32, 72), (92, 128, 158)) if "night" in place else ((62, 92, 128), (232, 170, 120))))]
+        c = [int(a * (1 - t) + b * t) for a, b in zip(*sky_colors())]
         d.line((0, j, 256, j), fill=tuple(c))
-    if "night" in place:
+    if place["view"] == "night":
         r = random.Random(x)
         for _ in range(26):
             q, j = r.randint(4, 250), r.randint(4, 190)
             d.ellipse((q - 3, j - 3, q + 3, j + 3), fill="#eef2ff")
         d.ellipse((168, 40, 212, 84), fill="#faf4de")
     for px, pr in ((40, 70), (130, 50), (215, 80)):
-        d.ellipse((px - pr, 270 - pr * 0.4, px + pr, 270 + pr * 1.8), fill="#2f4438")
+        d.ellipse((px - pr, 270 - pr * 0.4, px + pr, 270 + pr * 1.8), fill="#1b2b34" if place["view"] in ("rain", "city") else "#2f4438")
+    if place["view"] == "rain":
+        r = random.Random(int(x * 10))
+        for _ in range(5):  # someone else is at home
+            q, j = r.randint(10, 240), r.randint(236, 300)
+            d.rectangle((q, j, q + 9, j + 13), fill="#ffcf7e")
+        for _ in range(70):
+            q, j, k = r.randint(0, 256), r.randint(0, 330), r.randint(6, 26)
+            d.line((q, j, q - 2, j + k), fill="#a9c0e2", width=1)
+    pane(x, y, w, h)
     if sea:
         d.rectangle((0, 214, 256, 340), fill="#5f8f96")
         d.rectangle((0, 214, 256, 222), fill="#d8a583")
@@ -180,7 +225,7 @@ def window(x, y, w, h, sea=False):
             q, j = r.randint(0, 230), 226 + i * 8
             d.line((q, j, q + r.randint(12, 40), j), fill="#c9c0a6", width=2)
     name = "view%.1f%.1f" % (x + origin[0], y + origin[1])
-    panel(w, h, (x, y, 0.035), flat(name, im.filter(ImageFilter.GaussianBlur(1.5 if sea else 3)), 0.1, 0.8))
+    panel(w, h, (x, y, 0.035), flat(name, im.filter(ImageFilter.GaussianBlur(1.5 if sea or place["view"] == "rain" else 3)), 0.1, 0.9))
     m = paint("#e6d9bd", 0.4, 0.25)
     for dx, sx, sy, dy in ((-w / 2, 0.08, h + 0.1, 0), (w / 2, 0.08, h + 0.1, 0), (0, 0.04, h, 0), (0, w, 0.04, h * 0.18)):
         box((sx, sy, 0.07), (x + dx, y + dy, 0.05), m, 0.012)
@@ -264,7 +309,8 @@ def fill_light(level):
 def key_light():
     """The low sun, or the moon."""
     power, color = place.get("key", (5200, "#ffd9b0"))
-    area((6, 14, 20), (10, 0, 0), power, (14, 6), color)
+    at, target, size = place.get("key_at", ((6, 14, 20), (10, 0, 0), (14, 6)))
+    area(at, target, power, size, color)
 
 
 def bark():

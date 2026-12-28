@@ -38,6 +38,29 @@ lifelike in shape and face as well turn out creepy, so:
 After changing a figure run `python art/people.py <name>`, then look at it with
 `tests/poses.gd`, whose `faces` option draws close-ups.
 
+## Light, air and loose things
+
+The rooms are pictures: `art/bake.py` traces their light once, in Blender, and
+stores it in their textures. A browser cannot do that live, so the game adds
+only what has to move:
+
+- `shaders/room.gdshader` shows a room and lets people cast shadows into it. It
+  also darkens rooms you are not in and lights up flickering lamps.
+- `data/moods.json` holds, for each place, the colours of the light on people,
+  lamp beams (`pendants`), haloes (`glows`), flickering lamps (`live`) and the
+  weather. It is separate from the level files, because changing those makes
+  saved days in progress unusable.
+- Each storey has its own sun and render layer, so shadows stay on their floor.
+- The prop you are about to use gets an outline: `outline_mask.gdshader` marks
+  it in the stencil buffer and `outline.gdshader` draws round it.
+- `scripts/view/debris.gd` throws real rigid bodies about. The rules never look
+  at them, so a replay stays exact.
+
+Pictures for the screen: `python art/icons.py` renders the items, and
+`godot --path . --script res://tools/faces.gd` photographs Baz's moods. With
+`-- cards` it takes the postcards of the levels instead. A new item needs a
+model in `art/icons.py`.
+
 ## Levels
 
 A level is a file in `data/levels` plus a set of baked rooms in
@@ -53,8 +76,10 @@ A level is a file in `data/levels` plus a set of baked rooms in
    machine, drowns out footsteps in the room, and makes any other prank waiting
    in the machine worth more.
 2. Model the rooms in `art/`, add the place to `SETS` in `art/common.py`, then
-   run `python art/bake.py <place> 2048 24`. `key` and `fill` in `SETS` replace
-   the evening light, as in the camp site's moonlight.
+   run `python art/bake.py <place> 2048 24`. `SETS` also holds the light: `view`
+   (what the windows show), `key`, `fill`, `pane` (light through the windows)
+   and `pendants`, the power of the lamp in each room. Look at it first with
+   `art/preview.py`. Then give the place a mood in `data/moods.json`.
    Copy the `[params]` import settings from the seaside's `.import` files, or
    Godot stores the textures three times as large.
 3. Add the file to `LEVELS` in `scripts/main.gd`.

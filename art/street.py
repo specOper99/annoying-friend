@@ -194,17 +194,21 @@ def street():
     for i, ch in enumerate(FRONT_SIGN):
         if ch == " ":
             continue
-        im, d = canvas(256, 300, "#f0dfb8")
-        d.rectangle((8, 8, 247, 291), outline="#8a2a1c", width=12)
-        d.text((128, 152), ch, fill="#b8301c", font=ImageFont.load_default(230), anchor="mm")
+        im, d = canvas(256, 300, "#ffe2a6" if ch != "&" else "#6b5a4c")
+        d.rectangle((8, 8, 247, 291), outline="#d8301c" if ch != "&" else "#4a2a22", width=14)
+        d.text((128, 152), ch, fill="#d81e10" if ch != "&" else "#5a2018", font=ImageFont.load_default(230), anchor="mm")
         x = 2.95 + i * (7.9 / (n - 1))
         tilt = -0.22 if i == 10 else 0.0
+        lit = ch != "&"
         box((0.62, 0.74, 0.09), (x, top + 1.38 - (0.1 if tilt else 0), 0.38), gloss(RED, 0.4, 0.3), 0.02, (0, 0, tilt))
-        panel(0.55, 0.66, (x, top + 1.38 - (0.1 if tilt else 0), 0.43), flat("sign%d" % i, im, 0.5), (0, 0, tilt))
+        panel(0.55, 0.66, (x, top + 1.38 - (0.1 if tilt else 0), 0.43), flat("sign%d" % i, im, 0.5, 0.95 if lit else 0.0), (0, 0, tilt))
+    # The lit letters colour the roof, the cornice and the wet street
+    for x in (3.4, 5.4, 9.2, 10.6):
+        lamp((x, top + 1.3, 0.95), 46, "#ff8a5c", 0.3)
     im, d = canvas(620, 110, "#294f4a")
     d.text((310, 56), "GYM * SPA * JUICE", fill="#f0dfb8", font_size=62, anchor="mm")
     box((3.4, 0.42, 0.06), (6.9, top + 0.29, C.FRONT + 0.13), iron, 0.012)
-    panel(2.2, 0.36, (6.9, top + 0.29, C.FRONT + 0.165), flat("gymsub", im, 0.5))
+    panel(2.2, 0.36, (6.9, top + 0.29, C.FRONT + 0.165), flat("gymsub", im, 0.5, 0.8))
     begin("street")
     # Air box and a vent
     box((1.2, 0.8, 0.9), (12.7, top + 0.45, -0.8), metal("#a9ada8", 0.5), 0.03)
@@ -218,15 +222,15 @@ def street():
     for i in range(4):
         for j in range(4):
             k = r.randint(-9, 9)
-            d.rectangle((i * 100 + 2, j * 100 + 2, i * 100 + 97, j * 100 + 97), fill=(188 + k, 180 + k, 164 + k))
-    paving = printed("paving", im, (2.4, 2.4), 0.9, 0.4, 0.2)
+            d.rectangle((i * 100 + 2, j * 100 + 2, i * 100 + 97, j * 100 + 97), fill=(150 + k, 148 + k, 146 + k))
+    paving = printed("paving", im, (2.4, 2.4), 0.24, 0.4, 0.12)
     box((60, 0.2, 5.0), (8, -0.16 - 0.1, 1.2), paving, 0)
     box((60, 0.2, 0.22), (8, -0.27 - 0.02, 3.8), stone, 0.03)
     n = Nodes("asphalt")
     fine = n.noise(60, 4, shift=False)
-    c = n.mix(n.ramp(n.noise(0.5, 4, shift=False), [(0.3, lin("#53565a")), (0.7, lin("#686a6c"))]), n.ramp(fine, [(0.3, (0.7, 0.7, 0.7, 1)), (0.7, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
-    n.bump(fine, 0.4, 0.01)
-    road = n.done(c, 0.95)
+    c = n.mix(n.ramp(n.noise(0.5, 4, shift=False), [(0.3, lin("#2b2e35")), (0.7, lin("#3c4048"))]), n.ramp(fine, [(0.3, (0.7, 0.7, 0.7, 1)), (0.7, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
+    n.bump(n.noise(3.0, 5, shift=False), 0.35, 0.012)
+    road = n.done(c, 0.13)
     sheet(lambda u, v: (-22 + 60 * u, -0.4, 14 - 10.2 * v), 50, 12, road)
     for i in range(12):
         box((1.9, 0.004, 0.13), (-16 + i * 4.2, -0.396, 6.4), paint("#e9e2d0", 0.8, 0.5), 0)
@@ -238,7 +242,10 @@ def street():
         lathe([(0.12, 0), (0.12, 0.1), (0.06, 0.3), (0.045, 3.4)], (x, -0.16, -0.9), iron, 14)
         pipe([(x, 3.2, -0.9), (x, 3.6, -0.9), (x + 0.25, 3.75, -0.9), (x + 0.5, 3.6, -0.9)], 0.03, iron, 8)
         lathe([(0.03, 0.2), (0.16, 0.08), (0.17, 0.0)], (x + 0.5, 3.38, -0.9), iron, 18)
-        pillow((0.18,) * 3, (x + 0.5, 3.36, -0.9), gloss("#f6ecd0", 0.2), square=1, n=10)
+        pillow((0.18,) * 3, (x + 0.5, 3.36, -0.9), glow("#ffdf9e", 5.0), square=1, n=10)
+        lamp((x + 0.5, 3.1, -0.5), 260, "#ffb866", 0.14)
+    # Light falling out of the shop onto the pavement
+    lamp((21.2, 2.2, 0.8), 120, "#ffc070", 0.2)
     # A bicycle against the wall
     for x in (-1.95, -0.85):
         pipe([(x + 0.33 * math.cos(a), 0.2 + 0.33 * math.sin(a), 0.4) for a in [math.tau * i / 28 for i in range(29)]], 0.02, black(), 7)
@@ -272,12 +279,12 @@ def street():
 
 
 def backdrop(path):
-    """A clear morning over the rooftops."""
+    """Blue hour over the rooftops, with half the city still up."""
     from scipy.ndimage import gaussian_filter, zoom
     w, h = 4096, 1536
     ys = np.arange(h)
     img = np.zeros((h, w, 3))
-    stops = [(0, (58, 118, 184)), (450, (84, 150, 206)), (820, (138, 190, 218)), (1080, (226, 212, 186)), (h, (226, 200, 166))]
+    stops = [(0, (18, 22, 66)), (380, (38, 44, 112)), (700, (98, 78, 150)), (930, (206, 106, 132)), (1100, (250, 158, 112)), (h, (250, 176, 120))]
     for c in range(3):
         img[..., c] = np.interp(ys, [s[0] for s in stops], [s[1][c] for s in stops])[:, None]
     g = np.random.default_rng(17)
@@ -285,34 +292,41 @@ def backdrop(path):
     cloud = gaussian_filter(cloud, 3)
     a = np.clip((cloud - 0.55) * 0.8, 0, 0.85) * np.clip((960 - ys) / 300, 0, 1)[:, None]
     shade = np.clip((np.roll(cloud, 26, 0) - cloud) * 0.8 + 0.6, 0, 1)[..., None]
-    img = img * (1 - a[..., None]) + (np.array((255, 250, 240)) * shade + np.array((206, 212, 224)) * (1 - shade)) * a[..., None]
+    img = img * (1 - a[..., None]) + (np.array((236, 128, 140)) * shade + np.array((66, 58, 122)) * (1 - shade)) * a[..., None]
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
     d = ImageDraw.Draw(im)
     r = random.Random(12)
     mix = lambda a, b, t: tuple(int(p + (q - p) * t) for p, q in zip(a, b))
-    haze = (190, 200, 206)
+    haze = (150, 92, 142)
+    lights = Image.new("RGB", (w, h))
+    glowing = ImageDraw.Draw(lights)
     # Rows of blocks, fading with distance; the nearest ones have windows
     for row, (base, low, tall, fade, win) in enumerate(((1150, 130, 420, 0.52, 0), (1210, 100, 330, 0.3, 1), (1290, 90, 260, 0.06, 2))):
         x = -30
         while x < w:
             ww, hh = r.randint(90, 190), r.randint(low, tall)
-            c = mix(r.choice([(150, 112, 98), (176, 146, 120), (128, 134, 146), (190, 170, 146), (160, 96, 78)]), haze, fade)
-            dark = mix(c, (70, 74, 92), 0.18)
+            c = mix(r.choice([(38, 36, 78), (46, 40, 84), (32, 38, 74), (52, 42, 80), (42, 32, 66)]), haze, fade)
+            dark = mix(c, (12, 14, 38), 0.35)
             t = base - hh
             d.rectangle((x, t, x + ww, h), fill=c)
             d.rectangle((x + ww * 0.78, t, x + ww, h), fill=dark)
-            d.rectangle((x - 4, t - 8, x + ww + 4, t), fill=mix(c, (255, 244, 224), 0.35))
+            d.rectangle((x - 4, t - 8, x + ww + 4, t), fill=mix(c, (236, 128, 140), 0.25))
             if win:
                 step = 24 + 8 * win
                 for wy in range(t + 22, h, step + 8):
                     for wx in range(x + 14, x + ww - 14, step):
                         lit = r.random()
-                        d.rectangle((wx, wy, wx + 7 + 3 * win, wy + 12 + 5 * win), fill=mix((206, 228, 236) if lit > 0.35 else (96, 112, 130), haze, fade * 0.8))
+                        on = lit > 0.62
+                        q = mix(r.choice([(255, 206, 122), (255, 180, 96), (255, 226, 170), (160, 208, 255)]) if on else mix(c, (90, 96, 150), 0.25), haze, fade * 0.6)
+                        spot = (wx, wy, wx + 7 + 3 * win, wy + 12 + 5 * win)
+                        d.rectangle(spot, fill=q)
+                        if on:
+                            glowing.rectangle(spot, fill=q)
             top = r.random()
             if top < 0.22:  # water tower
                 q = x + ww * 0.4
                 d.polygon([(q - 20, t - 62), (q + 20, t - 62), (q, t - 86)], fill=dark)
-                d.rectangle((q - 18, t - 62, q + 18, t - 24), fill=mix(c, (120, 80, 56), 0.4))
+                d.rectangle((q - 18, t - 62, q + 18, t - 24), fill=mix(c, (70, 46, 60), 0.5))
                 for lx in (-14, 0, 14):
                     d.line((q + lx, t - 24, q + lx, t - 6), fill=dark, width=3)
             elif top < 0.4:
@@ -324,13 +338,16 @@ def backdrop(path):
     for _ in range(190):
         x, s = r.uniform(0, w), r.uniform(26, 62)
         k = r.randint(-12, 12)
-        d.ellipse((x - s, 1322 - s * 0.9, x + s, 1322 + s), fill=(112 + k, 142 + k, 88 + k))
-    d.rectangle((0, 1330, w, h), fill=(170, 160, 142))
+        d.ellipse((x - s, 1322 - s * 0.9, x + s, 1322 + s), fill=(26 + k // 2, 40 + k // 2, 50 + k // 2))
+    d.rectangle((0, 1330, w, h), fill=(48, 48, 66))
     # A few pigeons
     for x, y, s in ((1040, 420, 15), (1100, 450, 12), (1010, 470, 12), (2900, 330, 16), (2965, 362, 12)):
-        d.arc((x - 2 * s, y, x, y + s * 1.4), 200, 340, fill="#6a6f7c", width=4)
-        d.arc((x, y, x + 2 * s, y + s * 1.4), 200, 340, fill="#6a6f7c", width=4)
-    im.filter(ImageFilter.GaussianBlur(1.3)).save(path, quality=90)
+        d.arc((x - 2 * s, y, x, y + s * 1.4), 200, 340, fill="#2a2850", width=4)
+        d.arc((x, y, x + 2 * s, y + s * 1.4), 200, 340, fill="#2a2850", width=4)
+    out = np.asarray(im.filter(ImageFilter.GaussianBlur(1.2)), float)
+    spill = np.asarray(lights, float)
+    out = out + gaussian_filter(spill, (7, 7, 0)) * 0.6 + gaussian_filter(spill, (40, 40, 0)) * 0.7
+    Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).save(path, quality=90)
 
 
 def build():

@@ -84,7 +84,6 @@ func setup(who: String, look := "") -> void:
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		parts[str(part.name)] = part
 		part.material_override = skin if str(part.name) in SKIN_PARTS else (clean if str(part.name) in FACE_PARTS else outfit)
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		part.extra_cull_margin = 1.0
 	for i in skeleton.get_bone_count():
 		angles[skeleton.get_bone_name(i)] = Vector3.ZERO
@@ -127,7 +126,7 @@ static func painted(texture: Texture2D) -> StandardMaterial3D:
 ## A soft patch of shade for the floor.
 static func soft_shadow(size: Vector2) -> MeshInstance3D:
 	var fade := Gradient.new()
-	fade.set_color(0, Color(0.05, 0.02, 0.0, 0.6))
+	fade.set_color(0, Color(0.05, 0.02, 0.02, 0.5))
 	fade.set_color(1, Color(0.05, 0.02, 0.0, 0.0))
 	var spot := GradientTexture2D.new()
 	spot.gradient = fade

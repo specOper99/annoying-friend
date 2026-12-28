@@ -316,17 +316,18 @@ def _factory_window(x, y, w, h):
     im, d = canvas(300, 280, "#cfe4ee")
     for j in range(280):
         k = j / 280
-        d.line((0, j, 300, j), fill=(int(150 + 96 * k), int(196 + 38 * k), int(228 - 6 * k)))
+        d.line((0, j, 300, j), fill=tuple(int(a + (b - a) * k) for a, b in zip(*C.sky_colors())))
     r = random.Random(x + origin[0])
     q = 0
     while q < 300:
         b, t = r.randint(26, 54), r.randint(70, 190)
-        d.rectangle((q, t, q + b, 280), fill=r.choice(["#9fb4c0", "#b0bfc6", "#8fa6b4"]))
+        d.rectangle((q, t, q + b, 280), fill=r.choice(["#2b2f5c", "#353567", "#23294e"]))
         for wy in range(t + 10, 280, 18):
             for wx in range(q + 7, q + b - 6, 13):
-                d.rectangle((wx, wy, wx + 5, wy + 8), fill="#dfe9ec")
+                d.rectangle((wx, wy, wx + 5, wy + 8), fill=r.choice(["#ffcf86", "#ffb867", "#39406f", "#2d3360", "#2d3360"]))
         q += b
     panel(w, h, (x, y, 0.03), flat("factory%.1f" % (x + origin[0] + origin[1]), im.filter(ImageFilter.GaussianBlur(1.6)), 0.1, 0.9))
+    C.pane(x, y, w, h)
     frame = paint("#294f4a", 0.45, 0.3)
     cols = max(2, round(w / 0.34))
     for i in range(cols + 1):

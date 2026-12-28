@@ -17,6 +17,10 @@ var level: LevelData
 var stage: Node3D # everything that belongs to the open level
 var sim: GameSim
 var house: HouseView
+var debris: Debris
+var shake := 0.0 # a jolt that dies away
+var lean := 0.0 # how far the camera leans in on a prank
+var camera_at := Vector3(10, 4.2, 21)
 var player_view: CharacterView
 var baz_view: CharacterView
 var hud: Hud
@@ -25,7 +29,6 @@ var camera: Camera3D
 var close_up: Camera3D
 var sight: MeshInstance3D
 var environment: Environment
-var sun: DirectionalLight3D
 var baz_lift := 0.0 # standing in a bathtub, or sunk in a lake
 var speech: Label3D
 var speech_left := 0.0
@@ -98,18 +101,14 @@ func _build_stage() -> void:
 	environment.sky = Sky.new()
 	environment.sky.sky_material = sky_material
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR # the pictures are finished
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
-	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-32, 28, 0)
-	sun.shadow_enabled = false # the rooms are already lit
-	add_child(sun)
 	sight = MeshInstance3D.new()
-	sight.mesh = BoxMesh.new()
-	sight.material_override = Mk.fresh_mat(Color(1, 0.9, 0.3, 0.25))
-	sight.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sight.mesh = PlaneMesh.new()
+	sight.material_override = ShaderMaterial.new()
+	sight.material_override.shader = preload("res://shaders/sight.gdshader")
 	sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sight)
 	speech = _speech_label(self)
@@ -176,12 +175,12 @@ func _build_level(data: LevelData) -> void:
 	house = HouseView.new()
 	stage.add_child(house)
 	house.setup(level)
-	# Moonlight for the characters, or a low sun
-	var night: bool = level.raw.get("night", false)
-	sun.light_color = Color("a9bcff") if night else Color("fff1d6")
-	sun.light_energy = 0.34 if night else 0.42
-	environment.ambient_light_color = Color("a3b1ee") if night else Color("cfd4ff")
-	environment.ambient_light_energy = 0.5 if night else 0.6
+	debris = Debris.new()
+	stage.add_child(debris)
+	debris.setup(level)
+	environment.ambient_light_color = Color(str(house.mood.ambient))
+	environment.ambient_light_energy = house.mood.ambient_energy
+	hud.vignette.material.set_shader_parameter("strength", house.mood.vignette)
 	player_view = CharacterView.new()
 	stage.add_child(player_view)
 	player_view.setup("player")
@@ -228,6 +227,9 @@ func _use(new_sim: GameSim) -> void:
 func _clean_up() -> void:
 	baz_view.tint_left = 0.0
 	baz_view.take_off()
+	debris.clear()
+	shake = 0.0
+	lean = 0.0
 	speech_left = 0.0
 	pip_left = 0.0
 	extra_left.clear()
@@ -260,7 +262,7 @@ func _begin() -> void:
 		return
 	_use(GameSim.new(level))
 	_play()
-	hud.say("White markers hold useful things. Stay out of his sight.", Hud.CREAM, 5.0)
+	hud.say("Twinkles mark useful things. Stay out of his sight.", Hud.CREAM, 5.0)
 
 
 func _continue() -> void:
@@ -392,8 +394,7 @@ func _end_film() -> void:
 	sim = played
 	mode = Mode.RESULT
 	_clean_up()
-	camera.rotation = Vector3.ZERO
-	camera.position = _camera_goal()
+	camera_at = _camera_goal()
 	hud.show_result(sim.result, new_best, new_pranks, true)
 
 
@@ -409,7 +410,9 @@ func _film_camera(delta: float) -> void:
 		film_scene = tape.scene
 		film_focus = focus
 	film_focus = film_focus.lerp(focus, minf(1.0, delta * 7.0))
-	camera.position = film_focus + away
+	shake = maxf(0.0, shake - delta * 2.2)
+	camera.fov = 35.0
+	camera.position = film_focus + away + Vector3(sin(house.clock * 61.0), sin(house.clock * 53.0), 0) * shake * shake * 0.05
 	camera.look_at(film_focus)
 
 
@@ -436,12 +439,14 @@ func _animate(delta: float) -> void:
 	if rumble_in <= 0.0 and mode in [Mode.PLAY, Mode.REPLAY] and level.raw.rooms.any(func(room: Dictionary) -> bool: return sim.is_loud(room.id)):
 		rumble_in = 0.45
 		sfx.play("rumble")
+	hud.prompt_at = _prompt_point()
 	hud.refresh(sim, delta)
 	hud.show_coach(lesson)
 	_show_pointer()
 	_show_player(delta)
 	_show_baz(delta)
 	_show_bystanders(delta)
+	debris.walk([player_view, baz_view] + extras.values())
 	speech_left = maxf(0.0, speech_left - delta)
 	speech.visible = speech_left > 0.0 and mode != Mode.REPLAY
 	if mode == Mode.REPLAY:
@@ -473,6 +478,19 @@ func _show_periscope() -> void:
 func _baz_on_right() -> bool:
 	var goal: Vector2 = level.spots[sim.reaction.throw_to].x * Vector2.RIGHT if sim.state == GameSim.Baz.THROWN else sim.baz_pos()
 	return camera.unproject_position(Vector3(goal.x, 0, 0)).x > get_viewport().get_visible_rect().size.x * 0.6
+
+
+## Just above whatever the action button is about.
+func _prompt_point() -> Vector2:
+	var id: String = sim.action.get("spot", "") if not sim.action.is_empty() else sim.available_action().get("spot", "")
+	var at := Vector3(sim.player.pos().x, sim.player.pos().y + 1.95, 0.0)
+	if house.markers.has(id):
+		var marker: Node3D = house.markers[id]
+		at = marker.position + Vector3(0, 0.22 if marker.visible else 0.0, 0)
+		at.y = maxf(at.y, sim.player.pos().y + 1.95) # not over your own face
+	elif extras.has(id):
+		at = extras[id].position + Vector3(0, 0.9, 0)
+	return camera.unproject_position(at)
 
 
 func _show_pointer() -> void:
@@ -520,6 +538,7 @@ func _show_player(delta: float) -> void:
 func _place(view: Node3D, at: Vector2, depth: float, delta: float) -> void:
 	var z := lerpf(view.position.z, depth, minf(1.0, delta * 9.0))
 	view.position = Vector3(at.x, at.y, z)
+	HouseView.light_up(view, clampi(int((at.y + 0.6) / H), 0, house.suns.size() - 1))
 
 
 func _show_baz(delta: float) -> void:
@@ -660,17 +679,20 @@ func _show_sight() -> void:
 	var end := clampf(b.x + reach * b.facing, 0.05, 19.95)
 	if level.room_at(b.floor_index, end).is_empty(): # not out over the lake
 		end = room.x[1] if b.facing > 0 else room.x[0]
-	sight.mesh.size = Vector3(absf(end - b.x), 0.02, 0.9)
-	sight.position = Vector3((end + b.x) / 2, b.floor_index * H + 0.03, 0.55)
-	sight.material_override.albedo_color = Color(1, 0.15, 0.25, 0.55) if angry else Color(1, 0.95, 0.35, 0.42)
+	var long := maxf(0.05, absf(end - b.x))
+	sight.mesh.size = Vector2(long, 0.95)
+	sight.scale.x = float(b.facing)
+	sight.position = Vector3((end + b.x) / 2, b.floor_index * H + 0.025, 0.55)
+	sight.material_override.set_shader_parameter("long", long)
+	sight.material_override.set_shader_parameter("tone", Color("ff4433") if angry else Color("ffdc78"))
 
 
 func _camera_goal() -> Vector3:
 	var goal := Vector3(10, 4.3, 21.5)
 	if mode == Mode.TITLE:
-		goal = Vector3(5.5, 4.3, 20)
+		goal = Vector3(4.6 + 0.35 * sin(house.clock * 0.13), 2.5, 19.0 + 0.4 * sin(house.clock * 0.09))
 	elif not wide_shot:
-		goal = Vector3(clampf(sim.player.pos().x, 5.0, 15.0), 3.7, 13.0)
+		goal = Vector3(clampf(sim.player.pos().x + sim.player.facing * 0.7, 5.0, 15.0), 3.7, 13.0)
 		# Rise with you to the hideout, keeping some of the house in view.
 		var climbed := clampf(sim.player.pos().y / H - 1.0, 0.0, 1.0)
 		goal += Vector3(0, 3.2, 3.0) * climbed
@@ -678,8 +700,21 @@ func _camera_goal() -> Vector3:
 
 
 func _move_camera(delta: float) -> void:
-	camera.position = camera.position.lerp(_camera_goal(), minf(1.0, delta * 4.0))
-	camera.rotation.x = -0.055
+	camera_at = camera_at.lerp(_camera_goal(), 1.0 - exp(-3.4 * delta))
+	if mode != Mode.PAUSE:
+		shake = maxf(0.0, shake - delta * 2.2)
+		lean = maxf(0.0, lean - delta * 1.1)
+	var jolt := shake * shake * 0.16
+	var t := house.clock
+	camera.position = camera_at + Vector3(sin(t * 61.0) + sin(t * 37.0), sin(t * 53.0 + 1.0) + sin(t * 41.0), 0) * jolt
+	camera.rotation = Vector3(-0.055, 0, sin(t * 47.0) * jolt * 0.05)
+	camera.fov = 35.0 - 2.4 * smoothstep(0.0, 1.0, lean)
+
+
+## Things that hit the floor are felt, most of all when they are in view.
+func _jolt(at: Vector3, strength: float) -> void:
+	var near := 1.0 - clampf((absf(at.x - camera_at.x) - 6.0) / 5.0, 0.0, 0.8)
+	shake = maxf(shake, strength * near)
 
 
 func _speak(text: String, seconds := 2.6) -> void:
@@ -826,11 +861,14 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 				# A bin of foam balls: they go everywhere
 				sfx.play("boing")
 				house.bump(data.spot)
-				for color: String in ["b8402c", "3f8083", "d9a036", "e9dfc6"]:
-					Mk.puff(self, _at_baz(0.7) + Vector3(0, 0, -1.2), Color(color), 14)
+				debris.burst("foam", _at_baz(0.75) + Vector3(0, 0, -0.9), 46, ["b8402c", "3f8083", "d9a036", "e9dfc6"], 3.4)
+				_jolt(_at_baz(0.0), 0.8)
 				return
 			sfx.play("splash" if wet else "thud")
 			house.bump(data.spot)
+			_jolt(_at_baz(0.0), 0.7 if wet else 1.0)
+			if wet:
+				debris.burst("blob", _at_baz(0.4) + Vector3(0, 0, -0.9), 22, ["9fd0e6", "c9e8f3"], 3.0)
 			Mk.puff(self, _at_baz(0.4) + (Vector3(0, 0, -1.2) if wet else Vector3.ZERO), Color("bfe0ee") if wet else Color("ddb892"), 60 if wet else 16)
 		"medal" when lesson == null:
 			var leave: Dictionary = level.raw.get("leave", {"early": "Leave by the front door, or push for more.", "gold": "Slip out the front door!"})
@@ -875,6 +913,9 @@ func _play_prank(data: Dictionary) -> void:
 	else:
 		pip_left = maxf(3.2, prank.time)
 		hud.show_pip(prank.name, points, _baz_on_right())
+	lean = 1.0
+	_jolt(_at_baz(0.0), {"slip": 0.95, "splat": 0.8, "puff": 0.6, "wobble": 0.6}.get(prank.react, 0.4))
+	_scatter(prank.item, data.get("spot", prank.spot))
 	match prank.react:
 		"burn":
 			baz_view.stain(Color("ff3b1f"), 4.0)
@@ -918,3 +959,25 @@ func _play_prank(data: Dictionary) -> void:
 			Mk.puff(self, _at_baz(0.2), Color("fff3b0"), 14)
 		"stuck":
 			Mk.puff(self, _at_baz(0.6), Color("ffd60a"), 14)
+
+
+## What the trap itself does once it has gone off.
+func _scatter(item: String, spot: String) -> void:
+	var at := _at_baz(0.15)
+	match item:
+		"marbles":
+			debris.burst("marble", at, 26, ["2f63a8", "b0382e", "d9a637", "3f8a5a", "e8e0cc"], 2.6)
+		"squash":
+			debris.burst("squash", at, 18, ["27405a", "33506b"], 3.4)
+		"pinecones":
+			debris.burst("cone", at, 14, ["8a5a35", "75492a", "9a6a40"], 2.4)
+		"ice":
+			debris.burst("ice", at + Vector3(0, 0.6, 0), 10, ["bfe6f2", "d8f1f8"], 1.8)
+		"soap":
+			debris.drop("soap", at, "b7d1b0", Vector3(2, 9, 1), Vector3(sim.baz.facing * 3.2, 2.2, 0.9))
+		"flour", "mix", "chalk":
+			if level.spots.get(spot, {}).get("door", false) or spot.ends_with("door"):
+				debris.drop("bucket", at + Vector3(0, 1.75, 0.3), "8f9a9c", Vector3(2.5, 0.4, 3.0), Vector3(0.3, 0.4, 0.6))
+		"beet", "protein", "volcano", "honey", "syrup", "batter":
+			var goo: Color = Color(str(level.raw.items[item].color))
+			debris.burst("blob", at + Vector3(0, 0.8, 0), 12, [goo.to_html(false), goo.lightened(0.2).to_html(false)], 1.9)

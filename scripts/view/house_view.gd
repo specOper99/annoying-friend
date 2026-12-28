@@ -6,7 +6,23 @@ extends Node3D
 const H := LevelData.FLOOR_HEIGHT
 const LINK_Z := -1.3
 
+## Render layers, one per storey, so that a shadow stays on its own floor.
+const STOREY_LAYER := 16
+## People have a layer of their own, for the lamps that only light them.
+const PEOPLE := 1024
+const STAR := preload("res://shaders/star.gdshader")
+const ROOM := preload("res://shaders/room.gdshader")
+const BEAM := preload("res://shaders/beam.gdshader")
+
 var level: LevelData
+var mood: Dictionary = {} # how this place is lit, from data/moods.json
+var suns: Array[DirectionalLight3D] = [] # one per storey: these cast the shadows
+var live: Array[Dictionary] = [] # lamps that flicker, and the rooms they light
+var chosen := "" # the prop you are about to use
+var chosen_mix := 0.0
+var edge: MeshInstance3D # the outline round it
+var mask: MeshInstance3D # keeps the outline off the prop itself
+var edges: Dictionary = {} # prop -> its grown shape, made when first needed
 var art: String # folder of this place
 var front: String # the part that is outside every room
 var spot_nodes: Dictionary = {}
@@ -15,6 +31,8 @@ var fumes: Dictionary = {} # machine id -> the cloud over it at full power
 var markers: Dictionary = {}
 var traps: Dictionary = {}
 var room_materials: Dictionary = {}
+var shades: Dictionary = {} # room id -> how bright it is shown just now
+var beams: Array[Dictionary] = [] # light seen in the air of a room
 var lamps: Dictionary = {} # room id -> the light that falls on characters there
 var clock := 0.0
 var doors: Array[DoorView] = []
@@ -26,9 +44,10 @@ func setup(level_data: LevelData) -> void:
 	level = level_data
 	art = "res://assets/%s/" % level.raw.get("place", "house")
 	front = level.raw.get("front", "shell")
+	mood = JSON.parse_string(FileAccess.get_file_as_string("res://data/moods.json"))[level.raw.get("place", "house")]
 	for room: Dictionary in level.raw.rooms:
-		_load_room(room.id)
-	_load_room(front)
+		_load_room(room.id, int(room.floor))
+	_load_room(front, -1)
 	_build_backdrop()
 	if level.entrance == "front_door":
 		_build_door()
@@ -36,11 +55,15 @@ func setup(level_data: LevelData) -> void:
 		if spot.get("door", false):
 			var view := DoorView.new()
 			add_child(view)
-			view.setup(spot, level, _picture_material(load(DoorView.ART + ".webp")))
+			view.setup(spot, level, _room_material(load(DoorView.ART + ".webp")))
+			for part: MeshInstance3D in view.leaf.find_children("*", "MeshInstance3D", true, false):
+				part.layers = 1 | STOREY_LAYER << int(spot.floor)
 			doors.append(view)
 		_build_marker(spot)
 	for room: Dictionary in level.raw.rooms:
 		_build_lamp(room)
+	_build_light()
+	_build_air()
 	if level.raw.get("night", false):
 		_build_night()
 
@@ -54,14 +77,29 @@ func _picture_material(texture: Texture2D) -> StandardMaterial3D:
 	return m
 
 
-func _load_room(room: String) -> void:
-	var material := _picture_material(load(art + room + ".webp"))
+func _room_material(texture: Texture2D, shaded := true) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = ROOM
+	m.set_shader_parameter("picture", texture)
+	m.set_shader_parameter("film", mood.get("film", false))
+	m.set_shader_parameter("shade", Color.WHITE)
+	if shaded:
+		m.set_shader_parameter("shadow", Vector3(mood.shadow[0], mood.shadow[1], mood.shadow[2]))
+	return m
+
+
+## `storey` is -1 for the part outside every room, where nobody walks.
+func _load_room(room: String, storey: int) -> void:
+	var material := _room_material(load(art + room + ".webp"), storey >= 0)
 	room_materials[room] = material
+	shades[room] = Color.WHITE
 	var scene: Node3D = load(art + room + ".glb").instantiate()
 	add_child(scene)
 	for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = material
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if storey >= 0:
+			part.layers = 1 | STOREY_LAYER << storey
 		if level.spots.has(str(part.name)):
 			spot_nodes[str(part.name)] = part
 			rest[str(part.name)] = part.position
@@ -113,7 +151,12 @@ func swing_door(open: bool, delta: float) -> void:
 func _build_backdrop() -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(84, 31.5)
-	var sky := Mk.add(self, quad, Vector3(10, 9.6, -16), _picture_material(load(art + "backdrop.webp")))
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://shaders/sky.gdshader")
+	paint.set_shader_parameter("picture", load(art + "backdrop.webp"))
+	if mood.has("water"):
+		paint.set_shader_parameter("water", Vector2(mood.water[0], mood.water[1]))
+	var sky := Mk.add(self, quad, Vector3(10, 9.6, -16), paint)
 	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -124,9 +167,130 @@ func _build_lamp(room: Dictionary) -> void:
 	lamp.omni_range = 5.5
 	lamp.omni_attenuation = 0.8
 	lamp.light_color = Color("ffcf9a")
-	lamp.light_energy = 2.4
+	for one: Array in mood.pendants:
+		if one[1] == room.floor and one[0] > room.x[0] and one[0] < room.x[1]:
+			lamp.light_color = Color(str(one[2])).lerp(Color.WHITE, 0.2)
+	lamp.light_energy = 2.0
+	lamp.light_cull_mask = PEOPLE
 	add_child(lamp)
 	lamps[room.id] = lamp
+
+
+## The light that falls on people, and the shadows they throw into the rooms.
+func _build_light() -> void:
+	var storeys := 0
+	for room: Dictionary in level.raw.rooms:
+		storeys = maxi(storeys, int(room.floor) + 1)
+	for i in storeys:
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = Vector3(-52, -50, 0)
+		sun.light_color = Color(str(mood.key))
+		sun.light_energy = mood.energy
+		sun.light_cull_mask = STOREY_LAYER << i
+		sun.shadow_caster_mask = STOREY_LAYER << i
+		sun.shadow_enabled = true
+		sun.shadow_blur = 2.2
+		sun.shadow_opacity = 0.95
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 34.0
+		add_child(sun)
+		suns.append(sun)
+	# A cool edge from behind lifts everyone off the wall.
+	var rim := DirectionalLight3D.new()
+	rim.rotation_degrees = Vector3(-28, 158, 0)
+	rim.light_color = Color(str(mood.rim))
+	rim.light_energy = mood.rim_energy
+	rim.light_cull_mask = PEOPLE
+	add_child(rim)
+	for one: Dictionary in mood.live:
+		var lamp := one.duplicate()
+		lamp.color = Color(str(one.color))
+		lamp.slot = live.filter(func(other: Dictionary) -> bool: return other.room == one.room).size()
+		live.append(lamp)
+	edge = MeshInstance3D.new()
+	edge.material_override = ShaderMaterial.new()
+	edge.material_override.shader = preload("res://shaders/outline.gdshader")
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	edge.material_override.render_priority = 2
+	mask = MeshInstance3D.new()
+	mask.material_override = ShaderMaterial.new()
+	mask.material_override.shader = preload("res://shaders/outline_mask.gdshader")
+	mask.material_override.render_priority = 1
+	mask.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mask)
+	add_child(edge)
+
+
+## Moves someone, with everything they wear and hold, to the light of a storey.
+static func light_up(who: Node3D, storey: int) -> void:
+	if who.get_meta("storey", -1) == storey:
+		return
+	who.set_meta("storey", storey)
+	for part: Node in who.find_children("*", "GeometryInstance3D", true, false):
+		if part is MeshInstance3D:
+			part.layers = 1 | PEOPLE | STOREY_LAYER << storey
+
+
+## Beams under the lamps, haloes, dust in the light, and the weather.
+func _build_air() -> void:
+	for one: Array in mood.pendants:
+		var top: float = one[1] * H + 2.38
+		_beam(Vector3(one[0], top - 1.12, -0.86), Vector2(3.6, 2.3), str(one[2]), 0.2, 0)
+		_beam(Vector3(one[0], top + 0.04, -0.5), Vector2(1.5, 1.2), str(one[2]), 0.42, 1)
+		var dust := _specks(Color(1.0, 0.86, 0.66), 7, 0.007, 9.0)
+		dust.position = Vector3(one[0], top - 1.1, -0.3)
+		dust.emission_box_extents = Vector3(1.1, 0.8, 0.5)
+		dust.spread = 180.0
+		dust.initial_velocity_min = 0.02
+		dust.initial_velocity_max = 0.07
+	for one: Array in mood.glows:
+		_beam(Vector3(one[0], one[1], one[2] + 0.1), Vector2.ONE * one[3], str(one[4]), 0.4, 1)
+	if mood.weather == "rain":
+		for sheet: Array in [[-6.0, 0.2, 3.4], [-3.4, 0.28, 2.2], [3.4, 0.34, 1.3]]:
+			var quad := QuadMesh.new()
+			quad.size = Vector2(60, 24)
+			var wet := ShaderMaterial.new()
+			wet.shader = preload("res://shaders/rain.gdshader")
+			wet.set_shader_parameter("strength", sheet[1])
+			wet.set_shader_parameter("density", sheet[2])
+			if sheet[0] < 0.0: # behind the house, so it needs no gap
+				wet.set_shader_parameter("dry", Vector4.ZERO)
+			Mk.add(self, quad, Vector3(10, 9, sheet[0]), wet)
+		# Drops bursting on the ground in front
+		var drops := _specks(Color(0.62, 0.74, 1.0), 46, 0.016, 0.34)
+		drops.position = Vector3(10, -0.2, 5.0)
+		drops.emission_box_extents = Vector3(17, 0.0, 2.4)
+		drops.spread = 40.0
+		drops.initial_velocity_min = 0.5
+		drops.initial_velocity_max = 1.1
+		drops.gravity = Vector3(0, -5, 0)
+
+
+func _beam(at: Vector3, size: Vector2, color: String, strength: float, kind: int) -> void:
+	var quad := QuadMesh.new()
+	quad.size = size
+	var m := ShaderMaterial.new()
+	m.shader = BEAM
+	m.set_shader_parameter("tone", Color(color))
+	m.set_shader_parameter("strength", strength)
+	m.set_shader_parameter("kind", kind)
+	var node := Mk.add(self, quad, at, m)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var home := level.room_at(int(at.y / H), at.x)
+	if not home.is_empty():
+		beams.append({"room": home.id, "material": m, "strength": strength})
+
+
+## A television, a flame, or a sign with a loose wire.
+func _flicker(kind: String) -> float:
+	match kind:
+		"screen":
+			return 0.55 + 0.3 * sin(floorf(clock * 2.3) * 12.9) + 0.06 * sin(clock * 31.0)
+		"flame":
+			return 0.62 + 0.16 * sin(clock * 9.1) + 0.12 * sin(clock * 14.7 + 1.3) + 0.08 * sin(clock * 23.0)
+		_:
+			var cut := fmod(clock, 7.3)
+			return 0.12 if cut < 0.09 or (cut > 0.2 and cut < 0.26) else 0.42
 
 
 ## Sparks from the campfire and fireflies over the grass.
@@ -177,13 +341,19 @@ func _specks(color: Color, count: int, size: float, seconds: float) -> CPUPartic
 
 
 func _build_marker(spot: Dictionary) -> void:
-	var gem := SphereMesh.new()
-	gem.radius = 0.08
-	gem.height = 0.24
-	gem.radial_segments = 4
-	gem.rings = 1
-	var marker := Mk.add(self, gem, Vector3(spot.x, spot.floor * H + 2.0, 0.2), Mk.fresh_mat(Color.WHITE, 0.6))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.5, 0.5)
+	var paint := ShaderMaterial.new()
+	paint.shader = STAR
+	paint.set_shader_parameter("phase", spot.x * 2.7)
+	var high := 2.0
+	if spot_nodes.has(spot.id): # just above the thing itself
+		var node: MeshInstance3D = spot_nodes[spot.id]
+		high = clampf(node.position.y + node.get_aabb().end.y - spot.floor * H + 0.22, 0.75, 2.25)
+	var marker := Mk.add(self, quad, Vector3(spot.x, spot.floor * H + high, 0.1), paint)
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marker.extra_cull_margin = 1.0
+	marker.set_meta("home", marker.position.y)
 	markers[spot.id] = marker
 
 
@@ -193,14 +363,18 @@ func refresh(sim: GameSim, delta: float, filming := false) -> void:
 	# Dim the rooms you are not in, just enough to guide the eye.
 	var here := sim.baz.room_id() if filming else sim.player.room_id()
 	for id: String in room_materials:
-		var level_of_light := 1.0 if id in [here, front] or here == "" else 0.8
-		var m: StandardMaterial3D = room_materials[id]
-		var shade := Color(level_of_light, level_of_light, level_of_light)
+		var m: ShaderMaterial = room_materials[id]
+		var shade := Color(1.1, 1.1, 1.1) if id in [here, front] or here == "" else Color(0.9, 0.91, 0.96)
 		if sim.is_dark(id):
 			shade = Color(0.3, 0.38, 0.62)
-		m.albedo_color = m.albedo_color.lerp(shade, minf(1.0, delta * 5.0))
+		shades[id] = shades[id].lerp(shade, minf(1.0, delta * 5.0))
+		var seen: Color = shades[id]
+		m.set_shader_parameter("shade", Vector3(seen.r, seen.g, seen.b))
 		if lamps.has(id):
-			lamps[id].light_energy = lerpf(lamps[id].light_energy, 0.25 if sim.is_dark(id) else 2.4, minf(1.0, delta * 5.0))
+			lamps[id].light_energy = lerpf(lamps[id].light_energy, 0.25 if sim.is_dark(id) else 2.0, minf(1.0, delta * 5.0))
+	for beam in beams:
+		beam.material.set_shader_parameter("strength", beam.strength * maxf(0.0, minf(1.0, shades[beam.room].r * 1.6 - 0.6)))
+	_light_live(sim)
 	var pet: Actor = null
 	for who in sim.bystanders:
 		if who.data.get("flap", false):
@@ -214,11 +388,11 @@ func refresh(sim: GameSim, delta: float, filming := false) -> void:
 		var is_full: bool = not sim.stock.get(id, []).is_empty()
 		marker.visible = (is_rigged or is_full) and not filming
 		if marker.visible:
-			marker.rotation.y = clock * 2.0
-			marker.position.y = level.spots[id].floor * H + 2.0 + sin(clock * 3.0) * 0.05
-			var color := Color("e8503a") if is_rigged else Color("ffe9b8")
-			marker.material_override.albedo_color = color
-			marker.material_override.emission = color
+			marker.position.y = marker.get_meta("home") + sin(clock * 2.4 + marker.position.x) * 0.04
+			var there := shades[level.room_at(int(level.spots[id].floor), level.spots[id].x).get("id", front)] as Color
+			var color := Color("ff5a3c") if is_rigged else Color("ffe7a6")
+			color.a = 1.0 if there.r > 1.0 else 0.6
+			marker.material_override.set_shader_parameter("tone", color)
 		if is_rigged and not traps.has(id):
 			traps[id] = Mk.pivot(self, Vector3(level.spots[id].x, level.spots[id].floor * H, 0))
 			if sim.rigged[id].trigger == "walk": # the rest stays out of sight in the prop
@@ -227,9 +401,93 @@ func refresh(sim: GameSim, delta: float, filming := false) -> void:
 			traps[id].queue_free()
 			traps.erase(id)
 	_shake_machines(sim)
+	_show_choice(sim, delta, filming)
 	# Whatever you are hiding in shivers a little.
 	for id: String in spot_nodes:
 		spot_nodes[id].rotation.z = sin(clock * 22.0) * 0.008 if id == sim.hidden_in else 0.0
+
+
+func _light_live(sim: GameSim) -> void:
+	var at: Dictionary = {}
+	var colors: Dictionary = {}
+	for lamp in live:
+		if not at.has(lamp.room):
+			at[lamp.room] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
+			colors[lamp.room] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+		var glow: Color = lamp.color * (0.0 if sim.is_dark(lamp.room) else _flicker(lamp.kind))
+		at[lamp.room][lamp.slot] = Vector4(lamp.at[0], lamp.at[1], lamp.at[2], lamp.reach)
+		colors[lamp.room][lamp.slot] = Vector3(glow.r, glow.g, glow.b)
+	for room: String in at:
+		if room_materials.has(room):
+			room_materials[room].set_shader_parameter("spots_at", at[room])
+			room_materials[room].set_shader_parameter("spots_color", colors[room])
+
+
+## Lights up and outlines the prop that the action button would use now.
+func _show_choice(sim: GameSim, delta: float, filming: bool) -> void:
+	var option := {} if filming or sim.finished else sim.available_action()
+	if not sim.action.is_empty() and not filming:
+		option = {"spot": sim.action.get("spot", "")}
+	var id: String = option.get("spot", "")
+	if option.get("kind", "") in ["hint", "unspy"] or not spot_nodes.has(id):
+		id = ""
+	if id != chosen:
+		if spot_nodes.has(chosen):
+			spot_nodes[chosen].set_instance_shader_parameter("lit", 0.0)
+		chosen = id
+		chosen_mix = 0.0
+		if id != "":
+			edge.mesh = _grown(id)
+			mask.mesh = spot_nodes[id].mesh
+	edge.visible = chosen != ""
+	mask.visible = edge.visible
+	if chosen == "":
+		return
+	chosen_mix = minf(1.0, chosen_mix + delta * 7.0)
+	var node: MeshInstance3D = spot_nodes[chosen]
+	edge.global_transform = node.global_transform
+	mask.global_transform = node.global_transform
+	var pulse := 0.5 + 0.5 * sin(clock * 5.0)
+	edge.material_override.set_shader_parameter("width", (2.6 + 0.7 * pulse) * chosen_mix)
+	node.set_instance_shader_parameter("lit", (0.55 + 0.35 * pulse) * chosen_mix)
+
+
+## The shape of a prop with every corner pointing outwards, so that growing it
+## leaves no gaps. Props are exported without normals to keep them small.
+func _grown(id: String) -> Mesh:
+	if edges.has(id):
+		return edges[id]
+	var node: MeshInstance3D = spot_nodes[id]
+	var points := PackedVector3Array()
+	var order := PackedInt32Array()
+	var known: Dictionary = {}
+	for surface in node.mesh.get_surface_count():
+		var arrays := node.mesh.surface_get_arrays(surface)
+		var from: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i: int in arrays[Mesh.ARRAY_INDEX]:
+			var key := Vector3i((from[i] * 400.0).round())
+			if not known.has(key):
+				known[key] = points.size()
+				points.append(from[i])
+			order.append(known[key])
+	var normals := PackedVector3Array()
+	normals.resize(points.size())
+	for i in range(0, order.size(), 3):
+		var a := points[order[i]]
+		var way := (points[order[i + 2]] - a).cross(points[order[i + 1]] - a)
+		for k in 3:
+			normals[order[i + k]] += way
+	for i in normals.size():
+		normals[i] = normals[i].normalized()
+	var made := []
+	made.resize(Mesh.ARRAY_MAX)
+	made[Mesh.ARRAY_VERTEX] = points
+	made[Mesh.ARRAY_NORMAL] = normals
+	made[Mesh.ARRAY_INDEX] = order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
+	edges[id] = mesh
+	return mesh
 
 
 ## Machines at full power rattle on their feet, and steam or smoke a little.

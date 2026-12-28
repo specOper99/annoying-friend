@@ -68,10 +68,20 @@ func _draw() -> void:
 		return
 	var font := get_theme_default_font()
 	var buttons := _buttons()
-	var names := {"left": "<", "right": ">", "up": "Up", "down": "Down", "act": "Act", "sneak": "Sneak", "mix": "Mix"}
+	var names := {"act": "Act", "sneak": "Sneak", "mix": "Mix"}
+	var ways := {"left": PI, "right": 0.0, "up": -PI / 2, "down": PI / 2}
 	for id: String in buttons:
 		var b: Vector3 = buttons[id]
+		var at := Vector2(b.x, b.y)
 		var lit := down(id) or (id == "sneak" and sneak_on)
-		draw_circle(Vector2(b.x, b.y), b.z, Color(1, 0.8, 0.3, 0.75) if lit else Color(0.2, 0.12, 0.07, 0.6))
-		draw_arc(Vector2(b.x, b.y), b.z, 0, TAU, 40, Color(0.85, 0.65, 0.35, 0.9), 3.0, true)
-		draw_string(font, Vector2(b.x - b.z, b.y + 7), names[id], HORIZONTAL_ALIGNMENT_CENTER, b.z * 2, 22, Color.WHITE)
+		var ink := Hud.INK if lit else Hud.CREAM
+		draw_circle(at + Vector2(0, 3), b.z, Color(0, 0, 0, 0.25), true, -1.0, true)
+		draw_circle(at, b.z, Color(Hud.GOLD, 0.9) if lit else Color(Hud.GLASS, 0.6), true, -1.0, true)
+		draw_arc(at, b.z - 1, 0, TAU, 48, Color(1, 0.86, 0.62, 0.5 if id != "act" else 0.95), 2.0 if id != "act" else 3.0, true)
+		if ways.has(id):
+			var tip := PackedVector2Array()
+			for point: Vector2 in [Vector2(0.4, 0), Vector2(-0.22, -0.36), Vector2(-0.22, 0.36)]:
+				tip.append(at + point.rotated(ways[id]) * b.z)
+			draw_colored_polygon(tip, ink)
+		else:
+			draw_string(font, at + Vector2(-b.z, 7), names[id], HORIZONTAL_ALIGNMENT_CENTER, b.z * 2, 24 if id == "act" else 18, ink)
