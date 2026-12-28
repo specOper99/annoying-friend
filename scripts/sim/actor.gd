@@ -11,11 +11,13 @@ var facing := -1
 var link: Dictionary = {}
 var t := 0.0
 var moving := false
+var bounds: Array
 
 
 func _init(level_data: LevelData, player: bool, start: Array) -> void:
 	level = level_data
 	is_player = player
+	bounds = level.raw.bounds
 	place(int(start[0]), start[1])
 
 
@@ -49,7 +51,6 @@ func move_x(amount: float) -> void:
 	if amount == 0.0:
 		return
 	facing = 1 if amount > 0 else -1
-	var bounds: Array = level.raw.bounds
 	x = clampf(x + amount, bounds[0], bounds[1])
 	moving = true
 

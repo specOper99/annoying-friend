@@ -43,6 +43,14 @@ func validate() -> Array[String]:
 			problems.append("prank %s has unknown trigger" % prank.name)
 		if not _obtainable(prank.item):
 			problems.append("item %s can never be obtained" % prank.item)
+	for who: Dictionary in raw.get("bystanders", []):
+		for stop: Dictionary in who.route:
+			if room_at(int(stop.at[0]), stop.at[1]).is_empty():
+				problems.append("%s stops outside every room" % who.id)
+	for spot: Dictionary in raw.spots:
+		var brings: String = spot.get("distraction", {}).get("brings", "")
+		if brings != "" and not raw.get("bystanders", []).any(func(w: Dictionary) -> bool: return w.id == brings):
+			problems.append("distraction %s brings unknown %s" % [spot.id, brings])
 	for task: Dictionary in raw.routine:
 		if not spots.has(task.spot):
 			problems.append("routine visits unknown spot %s" % task.spot)

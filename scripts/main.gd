@@ -19,6 +19,10 @@ var close_up: Camera3D
 var sight: MeshInstance3D
 var speech: Label3D
 var speech_left := 0.0
+var extras: Dictionary = {} # bystander id -> view
+var extra_speech: Dictionary = {} # bystander id -> label
+var gasp_left: Dictionary = {} # bystander id -> seconds of shock left
+var extra_left: Dictionary = {} # bystander id -> seconds of speech left
 var pip_left := 0.0
 var wide_shot := false
 var pressed: Dictionary = {}
@@ -74,33 +78,45 @@ func _build_stage() -> void:
 	house.setup(level)
 	player_view = CharacterView.new()
 	add_child(player_view)
-	player_view.setup(false)
+	player_view.setup("player")
 	baz_view = CharacterView.new()
 	add_child(baz_view)
-	baz_view.setup(true)
+	baz_view.setup("baz")
+	for info: Dictionary in level.raw.get("bystanders", []):
+		var view: Node3D = CatView.new() if info.id == "cat" else CharacterView.new()
+		add_child(view)
+		view.setup(info.id)
+		view.visible = false
+		extras[info.id] = view
+		extra_speech[info.id] = _speech_label()
 	sight = MeshInstance3D.new()
 	sight.mesh = BoxMesh.new()
 	sight.material_override = Mk.fresh_mat(Color(1, 0.9, 0.3, 0.25))
 	sight.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sight)
-	speech = Label3D.new()
-	speech.font_size = 56
-	speech.outline_size = 18
-	speech.pixel_size = 0.0052
-	speech.outline_modulate = Hud.INK
-	speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	speech.no_depth_test = true
-	speech.width = 700
-	speech.layers = 2 # kept out of the close-up
-	speech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	speech.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	add_child(speech)
+	speech = _speech_label()
 	camera = Camera3D.new()
 	camera.fov = 35
 	camera.position = Vector3(10, 4.2, 21)
 	add_child(camera)
 	camera.make_current()
+
+
+func _speech_label() -> Label3D:
+	var label := Label3D.new()
+	label.font_size = 56
+	label.outline_size = 18
+	label.pixel_size = 0.0052
+	label.outline_modulate = Hud.INK
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.width = 700
+	label.layers = 2 # kept out of the close-up
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	add_child(label)
+	return label
 
 
 func _new_game() -> void:
@@ -109,6 +125,7 @@ func _new_game() -> void:
 	baz_view.tint_left = 0.0
 	speech_left = 0.0
 	pip_left = 0.0
+	extra_left.clear()
 	hud.hide_pip()
 	hud.toast_left = 0.0
 
@@ -186,6 +203,7 @@ func _animate(delta: float) -> void:
 	hud.refresh(sim, delta)
 	_show_player(delta)
 	_show_baz(delta)
+	_show_bystanders(delta)
 	speech_left = maxf(0.0, speech_left - delta)
 	speech.visible = speech_left > 0.0
 	speech.position = baz_view.position + Vector3(0, 2.3, 0.4)
@@ -227,7 +245,7 @@ func _show_player(delta: float) -> void:
 		sfx.play("step")
 
 
-func _place(view: CharacterView, at: Vector2, depth: float, delta: float) -> void:
+func _place(view: Node3D, at: Vector2, depth: float, delta: float) -> void:
 	var z := lerpf(view.position.z, depth, minf(1.0, delta * 9.0))
 	view.position = Vector3(at.x, at.y, z)
 
@@ -251,6 +269,8 @@ func _show_baz(delta: float) -> void:
 			pose = "check"
 		GameSim.Baz.GLOAT:
 			pose = "gloat"
+		GameSim.Baz.CHAT:
+			pose = "sheepish"
 		GameSim.Baz.THROWN:
 			pose = "tumble"
 		GameSim.Baz.REACT:
@@ -267,9 +287,63 @@ func _show_baz(delta: float) -> void:
 				pose = "stuck_phone"
 	if not sim.baz.link.is_empty() or sim.state == GameSim.Baz.THROWN:
 		depth = HouseView.LINK_Z
+	var pip := sim.bystander("driver")
+	baz_view.pizza.visible = pip != null and pip.served and sim.state == GameSim.Baz.USE and sim.task.spot == "front_door"
 	_place(baz_view, sim.baz_pos(), depth, delta)
 	baz_view.show_pose(pose, sim.baz.facing, delta)
 	_show_sight()
+
+
+func _show_bystanders(delta: float) -> void:
+	var door_open := false
+	for who in sim.bystanders:
+		var id: String = who.data.id
+		var view: Node3D = extras[id]
+		var label: Label3D = extra_speech[id]
+		view.visible = who.present()
+		extra_left[id] = maxf(0.0, extra_left.get(id, 0.0) - delta)
+		label.visible = extra_left[id] > 0.0
+		if not who.present():
+			view.position.x = who.actor.pos().x
+			label.position = Vector3(minf(who.actor.pos().x, 20.5), 2.2, 0.5)
+			continue
+		var resident: bool = who.data.get("resident", false)
+		var depth := 0.55 if resident else 0.3
+		if not who.actor.link.is_empty():
+			depth = HouseView.LINK_Z
+		elif who.actor.x > 18.8:
+			depth = -0.1 # in line with the front door
+		_place(view, who.actor.pos(), depth, delta)
+		var pose := "idle"
+		match who.mood:
+			Bystander.Mood.WALK:
+				pose = "walk"
+			Bystander.Mood.FLEE:
+				pose = "flee"
+			Bystander.Mood.STAY:
+				pose = who.stop().pose
+			Bystander.Mood.CHAT:
+				pose = "scold"
+			Bystander.Mood.HURT:
+				pose = "slip"
+		if gasp_left.get(id, 0.0) > 0.0 and who.mood != Bystander.Mood.HURT:
+			gasp_left[id] -= delta
+			pose = "gasp"
+		if id == "driver":
+			view.pizza.visible = not who.served and who.mood != Bystander.Mood.HURT
+			if pose == "carry":
+				pose = "idle"
+		view.show_pose(pose, who.actor.facing, delta)
+		label.position = view.position + Vector3(0, 0.95 if resident else 2.05, 0.5)
+		door_open = door_open or (who.actor.link.is_empty() and who.actor.floor_index == 0 and who.actor.x > 18.7 and who.actor.x < 21.3)
+	house.swing_door(door_open, delta)
+
+
+func _bystander_says(who: Bystander, text: String, seconds := 2.4) -> void:
+	var id: String = who.data.id
+	extra_speech[id].text = text
+	extra_left[id] = seconds
+	extras[id].talking = seconds
 
 
 ## A strip on the floor marking how far he can see.
@@ -349,6 +423,43 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("caught")
 		"prank":
 			_play_prank(data)
+		"unrigged":
+			hud.say("Took back: " + level.raw.items[data.item].name)
+			sfx.play("pop")
+		"visit_soon":
+			hud.say("%s is on her way to inspect. Clear the floors, or give her a show!" % data.who.data.name, Hud.GOLD, 4.5)
+			sfx.play("huh")
+		"visit":
+			_bystander_says(data.who, data.who.data.bell_line, 3.0)
+			sfx.play("bell")
+		"stop":
+			if data.stop.has("line"):
+				_bystander_says(data.who, data.stop.line)
+		"served":
+			_bystander_says(data.who, data.who.data.served_line)
+			sfx.play("pop")
+		"visit_over":
+			_bystander_says(data.who, data.who.data.leave_line)
+		"chat":
+			_bystander_says(data.who, data.who.data.chat_line, 2.2)
+			var reply := create_tween()
+			reply.tween_interval(2.2)
+			reply.tween_callback(func() -> void:
+				if sim.state == GameSim.Baz.CHAT:
+					_speak("I'm... the plumber.", 1.9))
+		"startled":
+			_bystander_says(data.who, "MRROWWW!", 1.4)
+			sfx.play("yowl")
+		"witness":
+			gasp_left[data.who.data.id] = 2.6
+			_bystander_says(data.who, data.who.data.witness_line)
+			hud.say("%s saw that! +%d" % [data.who.data.name, data.points], Hud.GOLD, 3.0)
+		"bystander_hit":
+			_bystander_says(data.who, data.who.data.hit_line)
+			var cost := "  -%d" % data.lost if data.lost > 0 else ""
+			hud.say("Oh no, not %s!%s" % [data.who.data.name, cost], Hud.PINK, 3.5)
+			sfx.play("yowl" if data.who.data.get("resident", false) else "slip")
+			Mk.puff(self, Vector3(data.who.actor.pos().x, data.who.actor.pos().y + 0.2, 0.3), Color("fff3b0"), 14)
 		"landed":
 			sfx.play("thud")
 			house.bump(data.spot)

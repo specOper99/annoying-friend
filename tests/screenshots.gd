@@ -59,6 +59,27 @@ func _run() -> void:
 	_prank("marbles", "stair_top", 1)
 	await _snap("7_tumble", 0.7)
 	main._begin()
+	var crumb: Bystander = main.sim.bystander("landlady")
+	crumb.come()
+	crumb.actor.place(0, 8.6)
+	crumb.actor.facing = 1
+	crumb.mood = Bystander.Mood.STAY
+	crumb.left = 9.0
+	crumb.step = 1
+	main.sim.player.place(1, 9.0)
+	main.sim.hidden_in = "wardrobe"
+	main.sim._trigger(main.sim.level.find_prank("glue", "couch"))
+	await _snap("9_witness", 0.7)
+	main._begin()
+	main.sim.player.place(1, 14.9)
+	main.sim.baz.place(0, 17.6)
+	main.sim._complete_action({"kind": "distract", "spot": "laptop"})
+	main.sim.pending[0].left = 2.1
+	main.sim.safe_time = 20.0
+	main.sim.bystander("cat").actor.place(0, 16.0)
+	main.sim.bystander("cat").step = 1
+	await _snap("10_pizza", 3.4)
+	main._begin()
 	main.sim.score = 200
 	main.sim._finish("left")
 	await _snap("8_result")

@@ -193,6 +193,89 @@ func test_chase_can_be_escaped_by_ladder() -> void:
 	check(sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE], "he goes back to his day")
 
 
+func test_pets_and_visitors_set_off_floor_traps() -> void:
+	var sim := new_sim()
+	tuck_away(sim)
+	sim.score = 100
+	rig(sim, "soap", "kitchen_mat")
+	var cat := sim.bystander("cat")
+	cat.actor.place(0, 4.5)
+	cat.step = 1
+	cat.mood = Bystander.Mood.WALK
+	check(run_until(sim, func() -> bool: return sim.lost_points > 0, 5.0), "the cat slips on the soap")
+	check(sim.score >= 85 and not sim.rigged.has("kitchen_mat"), "it costs points and the trap")
+	sim = new_sim()
+	tuck_away(sim)
+	sim.score = 10
+	rig(sim, "soap", "doormat")
+	run_until(sim, func() -> bool: return sim.lost_points > 0, 100.0)
+	check(sim.lost_points == 10 and sim.bystander("landlady").mood == Bystander.Mood.HURT, "Mrs. Crumb slips; the score stops at zero")
+	check(run_until(sim, func() -> bool: return not sim.bystander("landlady").present(), 30.0), "and storms out")
+
+
+func test_visitors_witness_pranks() -> void:
+	var sim := new_sim()
+	tuck_away(sim)
+	var crumb := sim.bystander("landlady")
+	crumb.come()
+	crumb.actor.place(0, 8.9)
+	sim._trigger(sim.level.find_prank("glue", "couch"))
+	check(sim.score == 25 + 15, "a witness in the room adds points, got %d" % sim.score)
+	crumb.actor.place(1, 9.0)
+	sim.chain = 0
+	sim._trigger(sim.level.find_prank("glue", "couch"))
+	check(sim.score == 25 + 15 + 25, "one upstairs does not")
+
+
+func test_landlady_tours_chats_and_leaves() -> void:
+	var sim := new_sim()
+	tuck_away(sim)
+	var seen: Array = []
+	sim.event.connect(func(kind: String, _data: Dictionary) -> void: seen.append(kind))
+	check(run_until(sim, func() -> bool: return "visit_over" in seen, 160.0), "she finishes her round")
+	check(seen.find("visit_soon") < seen.find("visit") and "visit_soon" in seen, "she is announced first")
+	check(seen.count("chat") <= 1, "she corners Baz at most once")
+	check(run_until(sim, func() -> bool: return not sim.bystander("landlady").present(), 30.0), "she goes home")
+
+
+func test_startled_cat_lures_baz() -> void:
+	var sim := new_sim()
+	sim.baz.place(1, 14.0)
+	sim.player.place(0, 8.0)
+	check(sim.available_action().get("kind", "") == "startle" or sim.stock.has("shelf"), "the cat can be startled")
+	sim.stock.shelf = []
+	sim.step(DT, {"interact": true})
+	run_for(sim, 0.6)
+	check(sim.bystander("cat").mood == Bystander.Mood.FLEE, "it bolts")
+	sim.player.place(1, 1.0)
+	check(run_until(sim, func() -> bool: return sim.detour.get("spot", "") in ["shelf", "tv"], 5.0), "Baz comes to look")
+
+
+func test_pizza_is_delivered_or_walks_in() -> void:
+	for late: bool in [false, true]:
+		var sim := new_sim()
+		tuck_away(sim)
+		sim._complete_action({"kind": "distract", "spot": "laptop"})
+		if late:
+			run_for(sim, 8.0)
+			sim.reaction = sim.level.find_prank("glue", "couch")
+			sim._set_state(GameSim.Baz.REACT, 40.0)
+		var pip := sim.bystander("driver")
+		run_until(sim, func() -> bool: return pip.served or pip.called_in, 40.0)
+		check(pip.called_in == late and pip.served != late, "late=%s" % late)
+		check(run_until(sim, func() -> bool: return not pip.present(), 40.0), "then Pip leaves")
+
+
+func test_floor_traps_can_be_taken_back() -> void:
+	var sim := new_sim()
+	sim.baz.place(1, 14.0)
+	sim.player.place(0, 3.1)
+	rig(sim, "soap", "kitchen_mat")
+	sim.step(DT, {"interact": true})
+	run_for(sim, 1.2)
+	check(sim.rigged.is_empty() and sim.pockets == {"soap": 1}, "soap is back in the pocket")
+
+
 func test_time_runs_out() -> void:
 	var sim := new_sim()
 	tuck_away(sim)

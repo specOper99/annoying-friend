@@ -56,7 +56,7 @@
     { "id": "wardrobe",    "name": "Wardrobe",        "floor": 1, "x": 12.0, "prop": "wardrobe", "z": -1.8, "hide": true },
     { "id": "desk",        "name": "Desk drawer",     "floor": 1, "x": 13.9, "prop": "desk", "z": -1.9, "contains": ["glue", "film"] },
     { "id": "laptop",      "name": "Laptop",          "floor": 1, "x": 14.9, "prop": "laptop", "z": -1.9,
-      "distraction": { "verb": "Order Baz a pizza", "to": "front_door", "delay": 9.0, "stay": 4.5, "cooldown": 45, "line": "Pizza?! For ME?" } },
+      "distraction": { "verb": "Order Baz a pizza", "to": "front_door", "x": 18.85, "label": "PIZZA!", "brings": "driver", "delay": 9.0, "stay": 4.5, "cooldown": 45, "line": "Pizza?! For ME?" } },
     { "id": "stair_top",   "name": "Top of the stairs","floor": 1, "x": 17.6, "prop": "floor_mark", "z": 0, "hint": "Small round things would be a disaster here" },
     { "id": "plant",       "name": "Giant plant",     "floor": 1, "x": 19.3, "prop": "plant", "z": -1.6, "hide": true }
   ],
@@ -72,6 +72,28 @@
     { "item": "marbles",    "spot": "stair_top",   "name": "The express route",   "category": "slip",   "trigger": "walk", "points": 25, "react": "slip",  "time": 2.5, "line": "WoooOOOAAAH!", "throw_to": "basket" },
     { "item": "soap",       "spot": "kitchen_mat", "name": "Kitchen on ice",      "category": "slip",   "trigger": "walk", "points": 20, "react": "slip",  "time": 3.0, "line": "My dignity!" },
     { "item": "soap",       "spot": "doormat",     "name": "Unwelcome mat",       "category": "slip",   "trigger": "walk", "points": 25, "react": "slip",  "time": 3.0, "line": "The PIZZA!" }
+  ],
+  "bystanders": [
+    { "id": "cat", "name": "Biscuit", "resident": true, "start": [0, 8.0], "speed": 1.2, "trips_on": ["slip"], "penalty": 15,
+      "hit_line": "Mrrrow!",
+      "startle": { "text": "Startle Biscuit (loud!)", "stay": 3.5, "cooldown": 30, "line": "Biscuit? What was that?" },
+      "route": [
+        { "at": [0, 8.0], "stay": 22, "pose": "loaf" },
+        { "at": [0, 2.6], "stay": 14, "pose": "sit" },
+        { "at": [0, 11.8], "stay": 20, "pose": "loaf" },
+        { "at": [1, 16.4], "stay": 24, "pose": "loaf" },
+        { "at": [1, 8.3], "stay": 24, "pose": "sit" }
+      ] },
+    { "id": "landlady", "name": "Mrs. Crumb", "speed": 1.35, "arrives": [55, 165], "trips_on": ["slip", "sticky"], "penalty": 40, "witness": 15,
+      "bell_line": "Inspection! Only me!", "chat_line": "And who might YOU be, young man?", "witness_line": "Well, I NEVER!", "hit_line": "This is going in the report!", "leave_line": "I'll be back.",
+      "route": [
+        { "at": [0, 15.6], "stay": 4, "pose": "inspect", "line": "Hmm. Dusty." },
+        { "at": [0, 8.9], "stay": 7, "pose": "inspect", "line": "Is that couch... occupied?" },
+        { "at": [1, 14.3], "stay": 6, "pose": "inspect", "line": "I'm writing this down." }
+      ] },
+    { "id": "driver", "name": "Pip", "speed": 2.2, "trips_on": ["slip", "sticky"], "penalty": 25, "witness": 10,
+      "door": [0, 19.55], "patience": 13, "served_line": "Moon Pizza! Enjoy!", "witness_line": "Ha! Best delivery ever!", "hit_line": "The pepperoni!", "leave_line": "Bye now!",
+      "route": [ { "at": [0, 16.2], "stay": 3.5, "pose": "carry", "line": "Hello? Pizza?" } ] }
   ],
   "routine": [
     { "spot": "couch",  "label": "couch time",       "pose": "sit",    "time": 9,  "facing": -1, "z": -1.25, "line": "Just five more episodes." },

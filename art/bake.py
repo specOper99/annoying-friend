@@ -121,7 +121,7 @@ def split_hidden(merged):
     print("faces kept %d of %d" % (kept, total), flush=True)
 
 
-def unwrap(obs, finer=lambda ob: 1.0 if ob.name.endswith(":static") else 1.4):
+def unwrap(obs, finer=lambda ob: 1.0 if ob.name.endswith(":static") else 1.4, gap=0.002):
     bpy.ops.object.select_all(action="DESELECT")
     for ob in obs:
         ob.select_set(True)
@@ -143,7 +143,7 @@ def unwrap(obs, finer=lambda ob: 1.0 if ob.name.endswith(":static") else 1.4):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.uv.select_all(action="SELECT")
     # The "fraction" margin lets thin pieces land on top of others; "add" does not.
-    bpy.ops.uv.pack_islands(rotate=True, rotate_method="AXIS_ALIGNED", margin_method="ADD", margin=0.002, shape_method="AABB")
+    bpy.ops.uv.pack_islands(rotate=True, rotate_method="AXIS_ALIGNED", margin_method="ADD", margin=gap, shape_method="AABB")
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -168,7 +168,16 @@ def bake(obs, size, kind, passes, samples):
     out = np.empty(size * size * 4, np.float32)
     img.pixels.foreach_get(out)
     bpy.data.images.remove(img)
-    return out.reshape(size, size, 4)[..., :3]
+    out = out.reshape(size, size, 4)
+    # Fill the unused space with the nearest colour, so nothing dark bleeds
+    # into thin pieces when the texture is smoothed or seen from afar.
+    from scipy.ndimage import distance_transform_edt
+    empty = out[..., 3] < 0.5
+    print("  %s: %.0f%% of the sheet used" % (kind, 100 - 100 * empty.mean()), flush=True)
+    if empty.all() or not empty.any():
+        return out[..., :3]
+    near = distance_transform_edt(empty, return_distances=False, return_indices=True)
+    return out[near[0], near[1], :3]
 
 
 def denoise(a, size):

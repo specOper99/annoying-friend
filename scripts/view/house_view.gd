@@ -14,6 +14,8 @@ var markers: Dictionary = {}
 var traps: Dictionary = {}
 var room_materials: Dictionary = {}
 var clock := 0.0
+var door_hinge: Node3D
+var doorway: Node3D
 
 
 func setup(level_data: LevelData) -> void:
@@ -21,6 +23,7 @@ func setup(level_data: LevelData) -> void:
 	for room: String in ROOMS:
 		_load_room(room)
 	_build_backdrop()
+	_build_door()
 	for spot: Dictionary in level.raw.spots:
 		_build_marker(spot)
 	for room: Dictionary in level.raw.rooms:
@@ -46,6 +49,47 @@ func _load_room(room: String) -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if level.spots.has(str(part.name)):
 			spot_nodes[str(part.name)] = part
+
+
+## The front door is part of the wall. For visitors, a loose door swings into
+## the hall, and an open doorway with a glimpse of the garden stands in for it.
+func _build_door() -> void:
+	door_hinge = Mk.pivot(self, Vector3(19.8, 0, -0.6))
+	var red := Color("6a1c12")
+	Mk.box(door_hinge, Vector3(0.05, 2.08, 1.0), Vector3(0, 1.05, 0.5), red)
+	for side: float in [-1.0, 1.0]:
+		for z: float in [0.28, 0.72]:
+			Mk.box(door_hinge, Vector3(0.016, 0.6, 0.32), Vector3(side * 0.03, 0.5, z), red.darkened(0.18))
+			Mk.box(door_hinge, Vector3(0.016, 0.44, 0.32), Vector3(side * 0.03, 1.15, z), red.darkened(0.18))
+		Mk.box(door_hinge, Vector3(0.016, 0.34, 0.74), Vector3(side * 0.03, 1.74, 0.5), Color("a87f45"))
+		for z: float in [0.32, 0.5, 0.68]:
+			Mk.box(door_hinge, Vector3(0.024, 0.34, 0.025), Vector3(side * 0.03, 1.74, z), red)
+		Mk.ball(door_hinge, 0.04, Vector3(side * 0.07, 1.0, 0.92), Color("c99a4a"))
+	var dusk := Gradient.new()
+	dusk.offsets = [0.0, 0.62, 0.7, 0.72, 1.0]
+	dusk.colors = [Color("a08a94"), Color("e2b184"), Color("e8c08c"), Color("55663a"), Color("7d8a4c")]
+	var view := GradientTexture2D.new()
+	view.gradient = dusk
+	view.fill_from = Vector2(0, 0)
+	view.fill_to = Vector2(0, 1)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.04, 2.14)
+	quad.orientation = PlaneMesh.FACE_X
+	doorway = Mk.pivot(self, Vector3(19.86, 0, -0.1))
+	var glimpse := Mk.add(doorway, quad, Vector3(0, 1.06, 0), _picture_material(view))
+	glimpse.rotation.y = PI
+	var cream := Color("c9b78f")
+	for z: float in [-0.56, 0.56]:
+		Mk.box(doorway, Vector3(0.1, 2.2, 0.12), Vector3(0, 1.1, z), cream)
+	Mk.box(doorway, Vector3(0.1, 0.13, 1.28), Vector3(0, 2.2, 0), cream)
+	swing_door(false, 1.0)
+
+
+func swing_door(open: bool, delta: float) -> void:
+	door_hinge.rotation.y = lerpf(door_hinge.rotation.y, -1.75 if open else 0.0, minf(1.0, delta * 7.0))
+	door_hinge.visible = door_hinge.rotation.y < -0.03
+	doorway.visible = door_hinge.visible
+	spot_nodes.front_door.visible = not doorway.visible
 
 
 func _build_backdrop() -> void:

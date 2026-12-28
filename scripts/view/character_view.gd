@@ -29,19 +29,20 @@ var shin := 0.0
 ## The current angles, eased towards each pose: joint name -> Vector3.
 var angles: Dictionary = {}
 var talking := 0.0
+var pizza: Node3D
 
 
-func setup(baz: bool) -> void:
+func setup(who: String) -> void:
+	var baz := who == "baz"
 	is_baz = baz
-	clock = 0.0 if baz else 1.7
-	var who := "baz" if baz else "player"
+	clock = {"baz": 0.0, "player": 1.7}.get(who, 3.1)
 	scale = Vector3.ONE * SIZE
 	body = Mk.pivot(self, Vector3.ZERO)
 	var model: Node3D = load(ART + who + ".glb").instantiate()
 	body.add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
-	skin = _painted(load(ART + who + ".webp"))
-	outfit = _painted(load(ART + who + ".webp"))
+	skin = painted(load(ART + who + ".webp"))
+	outfit = painted(load(ART + who + ".webp"))
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		parts[str(part.name)] = part
 		part.material_override = skin if str(part.name) in SKIN_PARTS else outfit
@@ -51,12 +52,15 @@ func setup(baz: bool) -> void:
 		angles[skeleton.get_bone_name(i)] = Vector3.ZERO
 	thigh = -skeleton.get_bone_rest(skeleton.find_bone("shin.L")).origin.y
 	shin = -skeleton.get_bone_rest(skeleton.find_bone("foot.L")).origin.y
-	_build_blob(0.42 if baz else 0.34)
+	blob = soft_shadow(Vector2(1.09, 0.84) if baz else Vector2(0.88, 0.68))
+	add_child(blob)
 	if baz:
 		_build_held()
+	if who in ["baz", "driver"]:
+		_build_pizza()
 
 
-func _painted(texture: Texture2D) -> StandardMaterial3D:
+static func painted(texture: Texture2D) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = texture
 	m.roughness = 0.75
@@ -69,8 +73,8 @@ func _painted(texture: Texture2D) -> StandardMaterial3D:
 	return m
 
 
-## A soft patch of shade under the feet.
-func _build_blob(radius: float) -> void:
+## A soft patch of shade for the floor.
+static func soft_shadow(size: Vector2) -> MeshInstance3D:
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.05, 0.02, 0.0, 0.6))
 	fade.set_color(1, Color(0.05, 0.02, 0.0, 0.0))
@@ -84,10 +88,14 @@ func _build_blob(radius: float) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_texture = spot
 	var quad := QuadMesh.new()
-	quad.size = Vector2(radius * 2.6, radius * 2.0)
+	quad.size = size
 	quad.orientation = PlaneMesh.FACE_Y
-	blob = Mk.add(self, quad, Vector3(0, 0.012, 0), m)
-	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var patch := MeshInstance3D.new()
+	patch.mesh = quad
+	patch.position.y = 0.012
+	patch.material_override = m
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return patch
 
 
 ## Things Baz holds in his right hand, by pose.
@@ -110,6 +118,18 @@ func _build_held() -> void:
 	held = {"phone": phone, "stuck_phone": phone, "brush": brush, "eat": snack}
 	for thing: Node3D in held.values():
 		thing.visible = false
+
+
+func _build_pizza() -> void:
+	var front := BoneAttachment3D.new()
+	skeleton.add_child(front)
+	front.bone_name = "chest"
+	pizza = Mk.pivot(front, Vector3(0, 0.06, 0.42 if is_baz else 0.33))
+	Mk.box(pizza, Vector3(0.44, 0.055, 0.44), Vector3.ZERO, Color("cfa873"))
+	Mk.box(pizza, Vector3(0.445, 0.006, 0.445), Vector3(0, 0.012, 0), Color("a5824f"))
+	Mk.tube(pizza, 0.14, 0.14, 0.004, Vector3(0, 0.029, 0), Color("b23a26"))
+	Mk.tube(pizza, 0.07, 0.07, 0.004, Vector3(0.02, 0.032, 0), Color("ecdcb8"))
+	pizza.visible = false
 
 
 ## Tints the skin, or everything when `all` is set, for a while.
@@ -460,6 +480,49 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			snap = 40.0
 			face = "scream"
 			brow = 1.0
+		"inspect":
+			bend = 0.32
+			look = sin(clock * 1.3) * 0.55
+			nod = sin(clock * 2.1) * 0.1
+			ar = Vector2(-1.0, 0.1)
+			er = 1.0 + sin(clock * 5.0) * 0.12
+			al = Vector2(-0.25, 0.12)
+			el = 1.3
+			turn = 1.1 + sin(clock * 0.8) * 0.5
+			brow = -0.8
+		"scold":
+			bend = 0.16
+			ar = Vector2(-1.15, 0.15)
+			er = 1.35 + sin(clock * 12.0) * 0.3
+			al = Vector2(-0.25, 0.12)
+			el = 1.3
+			nod = sin(clock * 6.0) * 0.08
+			look = 0.0
+			brow = -1.0
+			talking = 0.1
+		"sheepish":
+			# Hands clasped, best behaviour.
+			ar = Vector2(-0.55, 0.05)
+			al = Vector2(-0.55, 0.05)
+			er = 1.15
+			el = 1.15
+			inward = 0.6
+			bend = 0.12
+			nod = 0.12 + sin(clock * 5.0) * 0.08
+			sway = sin(clock * 2.5) * 0.05
+			look = 0.0
+			brow = 1.0
+			face = "wide"
+		"gasp":
+			ar = Vector2(-0.8, 0.25)
+			al = Vector2(-0.8, 0.25)
+			er = 2.1
+			el = 2.1
+			bend = -0.12
+			look = 0.0
+			face = "scream"
+			brow = 1.0
+			snap = 25.0
 		"tumble":
 			grounded = false
 			al = Vector2(-1.6, 0.8)
@@ -473,6 +536,11 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			snap = 40.0
 			face = "scream"
 			brow = 1.0
+	if pizza and pizza.visible:
+		ar = Vector2(-0.45, 0.12)
+		al = Vector2(-0.45, 0.12)
+		er = 1.15
+		el = 1.15
 	if grounded:
 		# Lower the hips just enough for the straighter leg to reach the floor.
 		var reach := maxf(thigh * cos(ll) + shin * cos(ll + kl), thigh * cos(lr) + shin * cos(lr + kr))

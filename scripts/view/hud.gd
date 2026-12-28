@@ -26,6 +26,7 @@ var time_label: Label
 var hearts: Array[Panel] = []
 var baz_now: Label
 var baz_next: Label
+var visitor: Label
 var pockets: Array[Dictionary] = []
 var pocket_panel: PanelContainer
 var touch_layout := false
@@ -171,6 +172,7 @@ func _build_baz() -> void:
 	box.add_theme_constant_override("separation", 0)
 	baz_now = _label(box, "Baz", 18)
 	baz_next = _label(box, "Next", 15, Color(CREAM, 0.75))
+	visitor = _label(box, "", 15, GOLD)
 
 
 func _build_pockets() -> void:
@@ -235,7 +237,7 @@ func _place_toast(preset: Control.LayoutPreset, away: float) -> void:
 
 
 func _build_pip() -> void:
-	pip = _panel(play, Control.PRESET_TOP_RIGHT, Vector2(-14, 78))
+	pip = _panel(play, Control.PRESET_TOP_RIGHT, Vector2(-14, 98))
 	pip.add_theme_stylebox_override("panel", _style(PAPER, 6, 10, BRASS))
 	var box := VBoxContainer.new()
 	pip.add_child(box)
@@ -304,6 +306,8 @@ func refresh(sim: GameSim, delta: float) -> void:
 		fume_label.text = "Calm"
 	baz_now.text = "Baz: " + _baz_status(sim)
 	baz_next.text = "Next: " + sim.next_label()
+	visitor.text = _visitor_status(sim)
+	visitor.visible = visitor.text != ""
 	var ids := sim.pockets.keys()
 	for i in pockets.size():
 		var filled := i < ids.size()
@@ -327,7 +331,7 @@ func _refresh_prompt(sim: GameSim) -> void:
 		progress.value = 1.0 - sim.action.left / sim.action.total
 		prompt.visible = true
 		prompt_key.visible = false
-		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "distract": "Setting up..."}.get(sim.action.kind, "")
+		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "startle": "Boo!", "distract": "Setting up..."}.get(sim.action.kind, "")
 		return
 	var option := sim.available_action()
 	var up := not sim.link_here(1).is_empty()
@@ -345,6 +349,14 @@ func _refresh_prompt(sim: GameSim) -> void:
 	prompt_label.text = option.text
 
 
+func _visitor_status(sim: GameSim) -> String:
+	for who in sim.bystanders:
+		if who.data.has("arrives") and who.present():
+			return who.data.name + (" is leaving" if who.leaving else " is inspecting")
+	var next := sim.next_visit()
+	return "" if next.is_empty() else "%s in %d:%02d" % [next.name, int(next.left) / 60, int(next.left) % 60]
+
+
 func _baz_status(sim: GameSim) -> String:
 	match sim.state:
 		GameSim.Baz.NOTICE, GameSim.Baz.CHASE:
@@ -359,6 +371,8 @@ func _baz_status(sim: GameSim) -> String:
 			return "having a moment"
 		GameSim.Baz.GLOAT:
 			return "feeling smug"
+		GameSim.Baz.CHAT:
+			return "being polite"
 		GameSim.Baz.WALK:
 			return "off to " + sim.task.label if sim.detour.is_empty() else sim.task.label
 	return sim.task.label
@@ -423,7 +437,7 @@ func show_title() -> void:
 	play.visible = false
 	_label(box, "Annoying Friend", 54, PINK)
 	_label(box, level.raw.intro, 20, INK)
-	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.", 18, Color(INK, 0.8))
+	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nMind the cat, and keep the landlady off your traps.", 18, Color(INK, 0.8))
 	_controls_help(box)
 	_button(box, "Start: " + level.raw.title, start_pressed)
 
@@ -458,7 +472,7 @@ func show_result(r: Dictionary) -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 40)
 	box.add_child(grid)
-	for row: Array in [["Annoyance", r.score], ["Pranks landed", r.pranks], ["Best chain", r.best_chain], ["Times spotted", r.spotted]]:
+	for row: Array in [["Annoyance", r.score], ["Pranks landed", r.pranks], ["Best chain", r.best_chain], ["Times spotted", r.spotted], ["Pranks witnessed", r.witnesses], ["Lost on bystanders", r.lost]]:
 		_label(grid, row[0], 22, INK)
 		_label(grid, str(row[1]), 22, PINK)
 	_button(box, "Play again", restart_pressed)

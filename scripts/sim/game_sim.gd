@@ -5,7 +5,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-enum Baz { WALK, USE, SUSPICIOUS, NOTICE, CHASE, SEARCH, CHECK, REACT, THROWN, GLOAT }
+enum Baz { WALK, USE, SUSPICIOUS, NOTICE, CHASE, SEARCH, CHECK, REACT, THROWN, GLOAT, CHAT }
 
 const REACH := 0.55
 const PLAYER_WALK := 3.0
@@ -25,6 +25,12 @@ const LOOK_AROUND_TIME := 2.5
 const FUME_TIME := 18.0
 const MAX_MULTIPLIER := 3.0
 const POCKETS := 5
+const UNRIG_TIME := 0.9
+const STARTLE_TIME := 0.35
+const CHAT_RANGE := 1.3
+const CHAT_TIME := 4.0
+const WITNESS_RANGE := 4.5
+const WARNING := 12.0 # seconds of notice before a visitor arrives
 
 var level: LevelData
 var player: Actor
@@ -47,6 +53,11 @@ var stock: Dictionary = {} # spot id -> items still inside
 var rigged: Dictionary = {} # spot id -> prank
 var cooldowns: Dictionary = {} # distraction spot id -> seconds
 var pending: Array = [] # distractions about to go off
+
+# Bystanders
+var bystanders: Array[Bystander] = []
+var lost_points := 0
+var witnesses := 0
 
 # Baz
 var state := Baz.WALK
@@ -80,6 +91,8 @@ func _init(level_data: LevelData) -> void:
 		if spot.has("contains"):
 			stock[spot.id] = spot.contains.duplicate()
 	task = level.raw.routine[0]
+	for info: Dictionary in level.raw.get("bystanders", []):
+		bystanders.append(Bystander.new(level, info))
 
 
 ## input: {move: -1..1, climb: -1/0/1, sneak, interact, craft}; the last two are
@@ -99,6 +112,7 @@ func step(dt: float, input: Dictionary) -> void:
 	if finished:
 		return
 	_step_pending(dt)
+	_step_bystanders(dt)
 	_step_baz(dt)
 	if time_left == 0.0 and not finished:
 		_finish("time")
@@ -176,11 +190,21 @@ func available_action() -> Dictionary:
 		var option := _option_for(spot)
 		if option.is_empty():
 			continue
-		var rank := gap + (10.0 if option.kind == "hint" else 0.0)
+		var rank: float = gap + {"hint": 10.0, "unrig": 3.0}.get(option.kind, 0.0)
 		if rank < best_rank:
 			best_rank = rank
 			best = option
+	# Anything useful at a spot comes before bothering the cat.
+	if best_rank >= 5.0:
+		for who in bystanders:
+			if _can_startle(who):
+				return {"kind": "startle", "spot": who.data.id, "text": who.data.startle.text}
 	return best
+
+
+func _can_startle(who: Bystander) -> bool:
+	return who.data.has("startle") and who.calm_in == 0.0 and who.mood in [Bystander.Mood.WALK, Bystander.Mood.STAY] \
+		and who.actor.link.is_empty() and who.actor.floor_index == player.floor_index and absf(who.actor.x - player.x) <= REACH
 
 
 func _option_for(spot: Dictionary) -> Dictionary:
@@ -189,6 +213,11 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		if pockets.size() >= POCKETS and not pockets.has(stock[id][0]):
 			return {"kind": "hint", "spot": id, "text": "Pockets full"}
 		return {"kind": "search", "spot": id, "text": "Search " + spot.name}
+	if rigged.has(id) and rigged[id].trigger == "walk":
+		var item: String = rigged[id].item
+		if pockets.size() >= POCKETS and not pockets.has(item):
+			return {"kind": "hint", "spot": id, "text": "Pockets full"}
+		return {"kind": "unrig", "spot": id, "text": "Take back: " + level.raw.items[item].name}
 	if rigged.has(id):
 		return {"kind": "hint", "spot": id, "text": "Rigged: " + rigged[id].name}
 	for item: String in pockets:
@@ -217,6 +246,10 @@ func _interact() -> void:
 			_begin(option, SEARCH_TIME)
 		"rig":
 			_begin(option, RIG_TIME)
+		"unrig":
+			_begin(option, UNRIG_TIME)
+		"startle":
+			_begin(option, STARTLE_TIME)
 		"distract":
 			_begin(option, DISTRACT_TIME)
 		"hide":
@@ -246,10 +279,18 @@ func _complete_action(done: Dictionary) -> void:
 			rigged[id] = level.find_prank(done.item, id)
 			_spend(done.item)
 			event.emit("rigged", {"spot": id, "prank": rigged[id]})
+		"unrig":
+			if rigged.has(id):
+				var item: String = rigged[id].item
+				rigged.erase(id)
+				pockets[item] = pockets.get(item, 0) + 1
+				event.emit("unrigged", {"spot": id, "item": item})
+		"startle":
+			_startle(id)
 		"distract":
 			var info: Dictionary = level.spots[id].distraction
 			cooldowns[id] = float(info.cooldown)
-			pending.append({"left": float(info.delay), "spot": id})
+			pending.append({"left": float(info.delay), "spot": id, "info": info, "brings": info.get("brings", "")})
 			event.emit("distract", {"spot": id})
 
 
@@ -286,14 +327,17 @@ func _set_state(new_state: Baz, duration := 0.0) -> void:
 func _step_pending(dt: float) -> void:
 	for entry: Dictionary in pending.duplicate():
 		entry.left -= dt
+		if entry.brings != "" and entry.left < 2.0:
+			bystander(entry.brings).come()
+			entry.brings = ""
 		if entry.left > 0.0:
 			continue
 		# He finishes what he is reacting to before he answers.
 		if state not in [Baz.WALK, Baz.USE]:
 			continue
 		pending.erase(entry)
-		var info: Dictionary = level.spots[entry.spot].distraction
-		detour = {"spot": info.to, "label": "what's that noise?", "pose": "look", "time": info.stay,
+		var info: Dictionary = entry.info
+		detour = {"spot": info.to, "x": info.get("x", level.spots[info.to].x), "label": info.get("label", "what's that noise?"), "pose": "look", "time": info.stay,
 			"facing": 1 if info.to == "front_door" else -1, "z": 0.0, "line": info.line}
 		task = detour
 		_set_state(Baz.WALK)
@@ -303,7 +347,7 @@ func _step_pending(dt: float) -> void:
 func _step_baz(dt: float) -> void:
 	baz.moving = false
 	state_time = maxf(0.0, state_time - dt)
-	if state in [Baz.WALK, Baz.USE, Baz.SUSPICIOUS, Baz.SEARCH, Baz.CHECK]:
+	if state in [Baz.WALK, Baz.USE, Baz.SUSPICIOUS, Baz.SEARCH, Baz.CHECK, Baz.CHAT]:
 		if can_see_player():
 			times_spotted += 1
 			_set_state(Baz.NOTICE, NOTICE_TIME)
@@ -320,7 +364,7 @@ func _step_baz(dt: float) -> void:
 		Baz.WALK:
 			var spot: Dictionary = level.spots[task.spot]
 			var before := baz.x
-			var arrived := baz.travel(int(spot.floor), spot.x, BAZ_WALK * dt)
+			var arrived := baz.travel(int(spot.floor), task.get("x", spot.x), BAZ_WALK * dt)
 			if _crossed_trap(before):
 				return
 			if arrived:
@@ -368,7 +412,7 @@ func _step_baz(dt: float) -> void:
 					_next_task()
 				else:
 					_resume()
-		Baz.GLOAT:
+		Baz.GLOAT, Baz.CHAT:
 			if state_time == 0.0:
 				_resume()
 
@@ -382,7 +426,7 @@ func _resume() -> void:
 
 func _at_task() -> bool:
 	var spot: Dictionary = level.spots[task.spot]
-	return baz.link.is_empty() and baz.floor_index == int(spot.floor) and absf(baz.x - spot.x) < 0.05
+	return baz.link.is_empty() and baz.floor_index == int(spot.floor) and absf(baz.x - task.get("x", spot.x)) < 0.05
 
 
 func _next_task() -> void:
@@ -447,6 +491,11 @@ func _trigger(prank: Dictionary) -> void:
 	var before := medal()
 	var gained := roundi(prank.points * multiplier())
 	score += gained
+	for who in bystanders:
+		if who.data.has("witness") and _in_view_of(who, baz):
+			score += int(who.data.witness)
+			witnesses += 1
+			event.emit("witness", {"who": who, "points": int(who.data.witness)})
 	landed.append(prank.name)
 	reaction = prank
 	use_left = 0.0
@@ -579,6 +628,193 @@ func _catch() -> void:
 	_set_state(Baz.GLOAT, 3.0)
 
 
+# --- Bystanders -----------------------------------------------------------
+
+func bystander(id: String) -> Bystander:
+	for who in bystanders:
+		if who.data.id == id:
+			return who
+	return null
+
+
+## The next announced visit as {name, left}, or {} when there are none.
+func next_visit() -> Dictionary:
+	var elapsed: float = level.raw.time_limit - time_left
+	for who in bystanders:
+		if who.present():
+			continue
+		for at: float in who.data.get("arrives", []):
+			if at > elapsed:
+				return {"name": who.data.name, "left": at - elapsed}
+	return {}
+
+
+func _in_view_of(who: Bystander, target: Actor) -> bool:
+	if not who.present() or who.mood == Bystander.Mood.HURT or not who.actor.link.is_empty() or not target.link.is_empty():
+		return false
+	if who.actor.floor_index != target.floor_index:
+		return false
+	return who.actor.room_id() == target.room_id() or absf(who.actor.x - target.x) < WITNESS_RANGE
+
+
+func _step_bystanders(dt: float) -> void:
+	var elapsed: float = level.raw.time_limit - time_left
+	for who in bystanders:
+		who.actor.moving = false
+		who.calm_in = maxf(0.0, who.calm_in - dt)
+		for at: float in who.data.get("arrives", []):
+			if elapsed >= at - WARNING and elapsed - dt < at - WARNING:
+				event.emit("visit_soon", {"who": who})
+			if elapsed >= at and elapsed - dt < at and not who.present():
+				who.come()
+				event.emit("visit", {"who": who})
+		if who.present():
+			_step_bystander(who, dt)
+
+
+func _step_bystander(who: Bystander, dt: float) -> void:
+	who.left = maxf(0.0, who.left - dt)
+	match who.mood:
+		Bystander.Mood.WALK:
+			_walk_bystander(who, dt)
+		Bystander.Mood.FLEE:
+			var before := who.actor.x
+			var stop: Array = who.stop().at
+			if who.actor.travel(int(stop[0]), stop[1], Bystander.RUN * dt):
+				who.mood = Bystander.Mood.STAY
+				who.left = who.stop().stay
+			_trip(who, before)
+		Bystander.Mood.STAY:
+			if who.left == 0.0:
+				who.step += 1
+				if who.step >= who.data.route.size():
+					who.step = 0
+					who.leaving = not who.data.get("resident", false)
+					if who.leaving:
+						event.emit("visit_over", {"who": who})
+				who.mood = Bystander.Mood.WALK
+		Bystander.Mood.WAIT:
+			_wait_at_door(who)
+		Bystander.Mood.CHAT:
+			if who.left == 0.0:
+				who.mood = Bystander.Mood.WALK
+		Bystander.Mood.HURT:
+			if who.left == 0.0:
+				if who.data.get("resident", false):
+					_flee(who)
+				else:
+					who.leaving = true
+					who.mood = Bystander.Mood.WALK
+
+
+func _walk_bystander(who: Bystander, dt: float) -> void:
+	var goal: Array = who.stop().at
+	if who.leaving:
+		goal = [0, Bystander.OUTSIDE]
+	elif who.data.has("door") and not who.called_in:
+		goal = who.data.door
+	var before := who.actor.x
+	var arrived := who.actor.travel(int(goal[0]), goal[1], who.data.speed * dt)
+	if _trip(who, before):
+		return
+	if _meet_baz(who):
+		return
+	if not arrived:
+		return
+	if who.leaving:
+		who.mood = Bystander.Mood.AWAY
+	elif who.data.has("door") and not who.called_in:
+		who.mood = Bystander.Mood.WAIT
+		who.left = who.data.patience
+	else:
+		who.mood = Bystander.Mood.STAY
+		who.left = who.stop().stay
+		event.emit("stop", {"who": who, "stop": who.stop()})
+
+
+## Deliveries wait outside; if nobody comes, they let themselves in.
+func _wait_at_door(who: Bystander) -> void:
+	var at_door: bool = state == Baz.USE and task.spot == "front_door"
+	if at_door and not who.served:
+		who.served = true
+		event.emit("served", {"who": who})
+	if who.served and not at_door:
+		who.leaving = true
+		who.mood = Bystander.Mood.WALK
+	elif not who.served and who.left == 0.0:
+		who.called_in = true
+		who.mood = Bystander.Mood.WALK
+
+
+func _trip(who: Bystander, before: float) -> bool:
+	if not who.actor.link.is_empty() or before == who.actor.x:
+		return false
+	for id: String in rigged:
+		var prank: Dictionary = rigged[id]
+		var spot: Dictionary = level.spots[id]
+		if prank.trigger != "walk" or int(spot.floor) != who.actor.floor_index or prank.category not in who.data.trips_on:
+			continue
+		if minf(before, who.actor.x) <= spot.x and spot.x <= maxf(before, who.actor.x):
+			rigged.erase(id)
+			var lost := mini(score, int(who.data.penalty))
+			score -= lost
+			lost_points += lost
+			who.mood = Bystander.Mood.HURT
+			who.left = 2.4
+			event.emit("bystander_hit", {"who": who, "prank": prank, "lost": lost})
+			return true
+	return false
+
+
+## Mrs. Crumb corners Baz for a word, once per visit.
+func _meet_baz(who: Bystander) -> bool:
+	if who.chatted or not who.data.has("chat_line") or state not in [Baz.WALK, Baz.USE] or _task_flag("blind"):
+		return false
+	if not who.actor.link.is_empty() or not baz.link.is_empty() or who.actor.floor_index != baz.floor_index:
+		return false
+	if absf(who.actor.x - baz.x) > CHAT_RANGE:
+		return false
+	who.chatted = true
+	who.mood = Bystander.Mood.CHAT
+	who.left = CHAT_TIME
+	who.actor.facing = 1 if baz.x > who.actor.x else -1
+	baz.facing = -who.actor.facing
+	_set_state(Baz.CHAT, CHAT_TIME)
+	event.emit("chat", {"who": who})
+	return true
+
+
+## A frightened cat is loud: Baz comes to look at the nearest thing to it.
+func _startle(id: String) -> void:
+	var who := bystander(id)
+	if who.mood not in [Bystander.Mood.WALK, Bystander.Mood.STAY]:
+		return
+	var info: Dictionary = who.data.startle
+	var nearest := ""
+	var gap := INF
+	for spot: Dictionary in level.raw.spots:
+		if int(spot.floor) == player.floor_index and absf(spot.x - player.x) < gap:
+			gap = absf(spot.x - player.x)
+			nearest = spot.id
+	who.calm_in = float(info.cooldown)
+	pending.append({"left": 1.2, "spot": nearest, "brings": "",
+		"info": {"to": nearest, "stay": info.stay, "line": info.line}})
+	event.emit("startled", {"who": who})
+	_flee(who)
+
+
+## Bolts for the stop that is furthest from the player.
+func _flee(who: Bystander) -> void:
+	var furthest := -1.0
+	for i in who.data.route.size():
+		var at: Array = who.data.route[i].at
+		var gap := absf(at[1] - player.pos().x) + absf(at[0] - player.floor_index) * 8.0
+		if gap > furthest:
+			furthest = gap
+			who.step = i
+	who.mood = Bystander.Mood.FLEE
+
+
 # --- Outcome --------------------------------------------------------------
 
 func medal() -> String:
@@ -599,6 +835,8 @@ func _finish(reason: String) -> void:
 		"spotted": times_spotted,
 		"caught": times_caught,
 		"pranks": landed.size(),
+		"witnesses": witnesses,
+		"lost": lost_points,
 		"time_left": time_left,
 	}
 	event.emit("finished", result)

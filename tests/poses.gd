@@ -4,6 +4,9 @@ extends SceneTree
 const BAZ := ["idle", "walk", "run", "sit", "eat", "phone", "brush", "shower", "sleep", "look", "notice", "check", "gloat", "burn", "stuck_sit", "stuck_phone", "splat", "blue", "slip", "tumble"]
 const PLAYER := ["idle", "walk", "sneak", "crouch", "climb", "work", "cheer"]
 
+const MORE := [["landlady", "idle"], ["landlady", "walk"], ["landlady", "inspect"], ["landlady", "scold"], ["landlady", "gasp"], ["landlady", "slip"], ["driver", "idle"], ["driver", "walk"], ["driver", "gasp"],
+	["cat", "idle"], ["cat", "walk"], ["cat", "loaf"], ["cat", "sit"], ["cat", "flee"], ["cat", "slip"], ["baz", "sheepish"]]
+
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -26,18 +29,20 @@ func _run() -> void:
 	sun.light_energy = 1.0
 	root.add_child(sun)
 	var figures: Array = []
-	var all := BAZ.map(func(p: String) -> Array: return [true, p]) + PLAYER.map(func(p: String) -> Array: return [false, p])
+	var all := BAZ.map(func(p: String) -> Array: return ["baz", p]) + PLAYER.map(func(p: String) -> Array: return ["player", p]) + MORE
 	for i in all.size():
-		var view := CharacterView.new()
+		var view: Node3D = CatView.new() if all[i][0] == "cat" else CharacterView.new()
 		root.add_child(view)
 		view.setup(all[i][0])
+		if all[i][0] == "driver":
+			view.pizza.visible = all[i][1] == "walk"
 		view.position = Vector3((i % 9) * 1.75, -(i / 9) * 2.4, 0)
 		Mk.box(view, Vector3(1.5, 0.02, 0.5), Vector3(0, -0.01, 0), Color("4a3a2e"))
 		figures.append([view, all[i][1]])
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 8.6
-	camera.position = Vector3(7, -1.45, 10)
+	camera.size = 12.4
+	camera.position = Vector3(7, -3.9, 10)
 	root.add_child(camera)
 	camera.make_current()
 	for f in 40:
