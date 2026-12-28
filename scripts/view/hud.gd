@@ -479,6 +479,10 @@ func _place_prompt() -> void:
 	at -= Vector2(prompt.size.x / 2.0, prompt.size.y + 6.0)
 	var low := play.size.y - (160.0 if touch_layout else 100.0) - prompt.size.y
 	prompt.position = Vector2(clampf(at.x, 16.0, play.size.x - prompt.size.x - 16.0), clampf(at.y, 118.0, low)).round()
+	# Make way for the close-up of a prank
+	if pip.visible and Rect2(prompt.position, prompt.size).intersects(pip.get_rect().grow(10.0)):
+		var on_right := pip.get_rect().get_center().x > play.size.x / 2.0
+		prompt.position.x = pip.position.x - prompt.size.x - 12.0 if on_right else pip.get_rect().end.x + 12.0
 
 
 func _refresh_prompt(sim: GameSim) -> void:
