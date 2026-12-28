@@ -1,11 +1,18 @@
 extends SceneTree
 ## Draws every pose of both characters side by side:
-##   godot --path . --script res://tests/poses.gd -- <outdir>
+##   godot --path . --script res://tests/poses.gd -- <outdir> [faces]
+## With `faces` it draws close-ups instead, each at a chosen moment of a pose.
 const BAZ := ["idle", "walk", "run", "sit", "eat", "phone", "brush", "shower", "sleep", "look", "notice", "check", "gloat", "burn", "stuck_sit", "stuck_phone", "splat", "blue", "slip", "tumble"]
 const PLAYER := ["idle", "walk", "sneak", "crouch", "climb", "work", "cheer"]
 
 const MORE := [["landlady", "idle"], ["landlady", "walk"], ["landlady", "inspect"], ["landlady", "scold"], ["landlady", "gasp"], ["landlady", "slip"], ["driver", "idle"], ["driver", "walk"], ["driver", "gasp"],
 	["cat", "idle"], ["cat", "walk"], ["cat", "loaf"], ["cat", "sit"], ["cat", "flee"], ["cat", "slip"], ["baz", "sheepish"]]
+
+## who, pose, seconds into it, how angry he is
+const FACES := [["baz", "idle", 5.0, 0.0], ["baz", "sit", 3.0, 0.0], ["baz", "idle", 8.2, 0.0], ["baz", "gloat", 1.0, 0.0], ["baz", "look", 0.5, 0.0], ["baz", "notice", 0.9, 0.0],
+	["baz", "soot", 0.2, 0.5], ["baz", "soot", 0.45, 0.5], ["baz", "soot", 1.2, 0.5], ["baz", "soot", 2.1, 0.5], ["baz", "soot", 3.0, 1.0], ["baz", "walk", 1.0, 1.0],
+	["player", "idle", 2.0, 0.0], ["player", "sneak", 1.2, 0.0], ["player", "cheer", 1.0, 0.0], ["landlady", "idle", 2.0, 0.0], ["landlady", "scold", 1.0, 0.0], ["landlady", "gasp", 0.8, 0.0],
+	["driver", "idle", 2.0, 0.0], ["driver", "gasp", 0.8, 0.0], ["baz", "burn", 1.0, 1.0], ["baz", "stuck_sit", 1.1, 1.0], ["baz", "sheepish", 1.0, 0.0], ["baz", "sleep", 1.0, 0.0]]
 
 
 func _initialize() -> void:
@@ -28,6 +35,10 @@ func _run() -> void:
 	sun.light_color = Color("ffe2bd")
 	sun.light_energy = 1.0
 	root.add_child(sun)
+	if "faces" in OS.get_cmdline_user_args():
+		await _faces(dir)
+		quit()
+		return
 	var figures: Array = []
 	var all := BAZ.map(func(p: String) -> Array: return ["baz", p]) + PLAYER.map(func(p: String) -> Array: return ["player", p]) + MORE
 	for i in all.size():
@@ -52,3 +63,27 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(dir + "/poses.png")
 	quit()
+
+
+func _faces(dir: String) -> void:
+	for i in FACES.size():
+		var row: Array = FACES[i]
+		var view := CharacterView.new()
+		root.add_child(view)
+		view.setup(row[0])
+		view.clock = 0.0
+		view.position = Vector3((i % 6) * 2.0, -(i / 6) * 2.5, 0)
+		Mk.box(view, Vector3(1.5, 0.02, 0.5), Vector3(0, -0.01, 0), Color("4a3a2e"))
+		view.temper = row[3]
+		for f in roundi(row[2] * 60.0):
+			view.show_pose(row[1], 1, 1.0 / 60.0)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 10.2
+	camera.position = Vector3(5, -2.75, 10)
+	root.add_child(camera)
+	camera.make_current()
+	for f in 30:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(dir + "/faces.png")

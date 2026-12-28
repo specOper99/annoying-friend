@@ -559,6 +559,7 @@ func _show_baz(delta: float) -> void:
 	var using: bool = sim.state == GameSim.Baz.USE or (sim.state == GameSim.Baz.REACT and sim.reaction.trigger == "use")
 	var lift := 0.24 if using and sim.task.pose == "shower" else 0.0
 	_place(baz_view, sim.baz_pos() + Vector2(0, lift), depth, delta)
+	baz_view.temper = sim.fuming / GameSim.FUME_TIME
 	baz_view.show_pose(pose, sim.baz.facing, delta)
 	_show_sight()
 
