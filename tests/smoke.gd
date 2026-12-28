@@ -16,6 +16,10 @@ func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	if not await _learn(main):
+		print("FAIL: the tutorial")
+		quit(1)
+		return
 	main._begin()
 	await process_frame
 	if main.hud.touch.size.x < 100.0:
@@ -76,6 +80,31 @@ func _run() -> void:
 	DirAccess.remove_absolute(Progress.file_path)
 	ok = ok and kept
 	quit(0 if ok else 1)
+
+
+## Goes through the tutorial and on into the first day.
+func _learn(main: Node) -> bool:
+	var fresh: bool = main.progress.is_new()
+	main.hud.lesson_pressed.emit()
+	main.set_physics_process(false)
+	var bot := Bot.new(main.sim, [["shelf", "search"], ["couch", "rig"], ["stair_top", "rig"]])
+	var told := {}
+	for i in 60 * 120:
+		var input: Dictionary = bot.input()
+		if bot.index == 3 and main.lesson.step() == "hide":
+			input = bot._steer(0, 12.2) if main.sim.player.floor_index > 0 or absf(main.sim.player.x - 12.2) > 0.08 or not main.sim.player.link.is_empty() else {"interact": true}
+		elif main.lesson.step() in ["watch", "chain"]:
+			input = {}
+		main._advance(1.0 / 60.0, input)
+		await process_frame
+		told[main.hud.coach_label.text] = true
+		if main.sim.finished:
+			break
+	print("Tutorial: %d messages, learned %s" % [told.size(), main.progress.learned])
+	var clean: bool = main.progress.pranks.is_empty() and main.progress.levels.is_empty() and main.progress.days.is_empty()
+	main.hud.start_pressed.emit()
+	await process_frame
+	return fresh and clean and main.progress.learned and told.size() >= 9 and main.lesson == null and main.level.raw.id == "couch_dweller" and main.mode == main.Mode.PLAY
 
 
 ## Watches the highlights from the results, which must change nothing.

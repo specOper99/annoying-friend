@@ -37,6 +37,9 @@ var step_timer := 0.0
 var progress := Progress.new()
 var save_in := Progress.EVERY # seconds until the day is saved again
 var look_in := 0.0 # seconds until the next look for a copy from the account
+var lesson: Lesson # only during the tutorial
+var pointer: MeshInstance3D # the arrow over its next spot
+var home := "" # the level to go back to afterwards
 var tape := Highlights.new() # today so far, for the highlights
 var played: GameSim # the real day, while the highlights are on
 var new_best := false
@@ -55,7 +58,8 @@ func _ready() -> void:
 	add_child(hud)
 	hud.setup(levels.values(), packs)
 	hud.level_picked.connect(_pick)
-	hud.start_pressed.connect(_begin)
+	hud.start_pressed.connect(_start)
+	hud.lesson_pressed.connect(_teach)
 	hud.restart_pressed.connect(_begin)
 	hud.continue_pressed.connect(_continue)
 	hud.title_pressed.connect(_to_title)
@@ -109,6 +113,15 @@ func _build_stage() -> void:
 	sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sight)
 	speech = _speech_label(self)
+	pointer = MeshInstance3D.new()
+	var tip := PrismMesh.new()
+	tip.size = Vector3(0.42, 0.36, 0.12)
+	pointer.mesh = tip
+	pointer.rotation.z = PI
+	pointer.material_override = Mk.fresh_mat(Hud.GOLD)
+	pointer.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pointer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pointer)
 	camera = Camera3D.new()
 	camera.fov = 35
 	camera.position = Vector3(10, 4.2, 21)
@@ -145,8 +158,14 @@ func _follow_downloads() -> void:
 
 ## Builds a level's scene and makes it the one that Start and Continue play.
 func _open_level(id: String) -> void:
+	home = id
+	_build_level(levels[id])
+
+
+func _build_level(data: LevelData) -> void:
 	wanted = ""
-	level = levels[id]
+	lesson = null
+	level = data
 	if stage != null:
 		stage.free()
 	extras.clear()
@@ -211,7 +230,28 @@ func _clean_up() -> void:
 	hud.toast_left = 0.0
 
 
+## From the title, or straight from the tutorial into the first real day.
+func _start() -> void:
+	if lesson != null:
+		_open_level(levels.keys()[0])
+	_begin()
+
+
+func _teach() -> void:
+	_build_level(LevelData.load_file(Lesson.FILE))
+	_begin_lesson()
+
+
+func _begin_lesson() -> void:
+	_use(GameSim.new(level))
+	lesson = Lesson.new(sim)
+	_play()
+
+
 func _begin() -> void:
+	if lesson != null:
+		_begin_lesson()
+		return
 	_use(GameSim.new(level))
 	_play()
 	hud.say("White markers hold useful things. Stay out of his sight.", Hud.CREAM, 5.0)
@@ -238,12 +278,16 @@ func _play() -> void:
 
 ## The day so far has already been saved, so it waits on the title screen.
 func _to_title() -> void:
+	if lesson != null:
+		_open_level(home)
 	mode = Mode.TITLE
 	hud.show_title(progress, progress.open_day(level) != null)
 
 
 func _save_day() -> void:
 	save_in = Progress.EVERY
+	if lesson != null:
+		return
 	progress.keep_day(sim)
 	progress.save()
 
@@ -267,7 +311,7 @@ func _press(key: Key) -> void:
 			if mode == Mode.PLAY:
 				mode = Mode.PAUSE
 				_save_day()
-				hud.show_pause()
+				hud.show_pause(lesson == null)
 			elif mode == Mode.PAUSE:
 				mode = Mode.PLAY
 				hud.close_menu()
@@ -313,6 +357,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _advance(delta: float, input: Dictionary) -> void:
+	if lesson != null:
+		sim.step(delta, input)
+		lesson.follow()
+		return
 	tape.record(sim, input)
 	sim.step(delta, input)
 
@@ -379,6 +427,8 @@ func _process(delta: float) -> void:
 func _animate(delta: float) -> void:
 	house.refresh(sim, delta, mode == Mode.REPLAY)
 	hud.refresh(sim, delta)
+	hud.show_coach(lesson)
+	_show_pointer()
 	_show_player(delta)
 	_show_baz(delta)
 	_show_bystanders(delta)
@@ -413,6 +463,13 @@ func _show_periscope() -> void:
 func _baz_on_right() -> bool:
 	var goal: Vector2 = level.spots[sim.reaction.throw_to].x * Vector2.RIGHT if sim.state == GameSim.Baz.THROWN else sim.baz_pos()
 	return camera.unproject_position(Vector3(goal.x, 0, 0)).x > get_viewport().get_visible_rect().size.x * 0.6
+
+
+func _show_pointer() -> void:
+	var at: Array = lesson.arrow() if lesson != null and mode == Mode.PLAY else []
+	pointer.visible = not at.is_empty()
+	if pointer.visible:
+		pointer.position = Vector3(at[1], at[0] * H + 2.0 + absf(sin(house.clock * 3.5)) * 0.18, 0.5)
 
 
 func _show_player(delta: float) -> void:
@@ -680,7 +737,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("caught")
 		"prank":
 			_play_prank(data)
-			if mode == Mode.PLAY:
+			if mode == Mode.PLAY and lesson == null:
 				tape.add_prank(data)
 				if progress.add_prank(data.prank):
 					new_pranks.append(data.prank.name)
@@ -726,7 +783,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("thud")
 			house.bump(data.spot)
 			Mk.puff(self, _at_baz(0.4), Color("ddb892"), 16)
-		"medal":
+		"medal" when lesson == null:
 			var leave: Dictionary = level.raw.get("leave", {"early": "Leave by the front door, or push for more.", "gold": "Slip out the front door!"})
 			var text := "%s reached! " % str(data.medal).capitalize()
 			hud.say(text + leave["gold" if data.medal == "gold" else "early"], Hud.MEDALS[data.medal], 4.5)
@@ -734,6 +791,11 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 		"finished" when mode == Mode.PLAY:
 			mode = Mode.RESULT
 			hud.hide_pip()
+			if lesson != null:
+				progress.learned = true
+				progress.save()
+				hud.show_lesson_done(levels.values()[0])
+				return
 			new_best = progress.add_result(level.raw.id, data)
 			progress.save()
 			hud.show_result(data, new_best, new_pranks, not tape.best.is_empty())

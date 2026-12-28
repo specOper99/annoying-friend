@@ -660,3 +660,77 @@ func test_highlights_need_a_prank() -> void:
 		sim.step(DT, {})
 	check(not tape.start(sim.level), "nothing to show")
 	check(tape.marks.size() <= 3, "and little kept")
+
+
+# --- Tutorial --------------------------------------------------------------
+
+func _pupil() -> Lesson:
+	return Lesson.new(GameSim.new(LevelData.load_file(Lesson.FILE)))
+
+
+## Does what the tutorial says, the way a careful beginner would.
+func _obey(lesson: Lesson, seconds: float, until := "") -> Array:
+	var sim := lesson.sim
+	var bot := Bot.new(sim, [])
+	var steps := []
+	for i in roundi(seconds / DT):
+		var now := lesson.step()
+		if steps.is_empty() or steps[-1] != now:
+			steps.append(now)
+		if sim.finished or now == until:
+			break
+		var input := {}
+		var id := lesson.target()
+		if id != "" and (sim.hidden_in == "" or now == "leave") and sim.action.is_empty():
+			var spot: Dictionary = sim.level.spots[id]
+			if sim.hidden_in != "":
+				input = {"interact": true}
+			elif sim.player.link.is_empty() and sim.player.floor_index == int(spot.floor) and absf(sim.player.x - spot.x) < 0.08:
+				input = {"interact": i % 20 == 0}
+			else:
+				input = bot._steer(int(spot.floor), spot.x)
+		sim.step(DT, input)
+		lesson.follow()
+	return steps
+
+
+func test_tutorial_works_by_doing_as_told() -> void:
+	var lesson := _pupil()
+	check(lesson.sim.level.validate().is_empty(), str(lesson.sim.level.validate()))
+	var steps := _obey(lesson, 150.0)
+	check(steps == Lesson.STEPS, "every step once, in order: %s" % str(steps))
+	check(lesson.sim.finished and lesson.sim.result.reason == "left", "and out of the door")
+	check(lesson.sim.best_chain == 2 and lesson.sim.times_spotted == 0, "with a chain and unseen")
+	print("    took %d s" % (3600.0 - lesson.sim.time_left))
+
+
+func test_tutorial_waits_for_slow_players() -> void:
+	var lesson := _pupil()
+	for i in 60 * 200:
+		lesson.sim.step(DT, {"move": sin(i * 0.004)})
+		lesson.follow()
+	check(lesson.sim.baz.floor_index == 1 and lesson.step() in ["walk", "search"], "he sleeps on")
+
+
+func test_tutorial_survives_mistakes() -> void:
+	# Takes the marbles back
+	var lesson := _pupil()
+	_obey(lesson, 90.0, "hide")
+	lesson.sim._complete_action({"kind": "unrig", "spot": "stair_top"})
+	check(lesson.step() in ["stairs", "marbles"], "asks for them again")
+	check(_obey(lesson, 90.0)[-1] == "leave" and lesson.sim.finished, "and still ends well")
+	# Runs out in front of him
+	lesson = _pupil()
+	_obey(lesson, 90.0, "watch")
+	lesson.sim.step(DT, {})
+	lesson.sim.hidden_in = ""
+	lesson.sim.player.place(1, 16.5)
+	lesson.sim.baz.place(1, 14.5)
+	lesson.sim.baz.facing = 1
+	lesson.sim.step(DT, {})
+	check(lesson.in_trouble() and lesson.arrow().is_empty(), "says so when he sees you")
+	for i in 60 * 15:
+		lesson.sim.step(DT, {})
+		lesson.follow()
+	check(lesson.sim.times_caught >= 1 and not lesson.sim.finished, "being caught does not end it")
+	check(_obey(lesson, 120.0)[-1] == "leave" and lesson.sim.finished, "it can still be finished")

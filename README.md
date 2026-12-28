@@ -8,6 +8,12 @@ in the player's private document as well. Elsewhere it is `user://progress.json`
 Changing a level file or the simulation's variables drops a day in progress, but
 never the records.
 
+## Tutorial
+
+`data/levels/lesson.json` is the first house with other contents, and
+`scripts/sim/lesson.gd` reads the state of the day to say what to do next. It is
+never saved as a day and adds nothing to the prank book.
+
 ## Highlights
 
 `scripts/highlights.gd` keeps the input of the day and a few snapshots, and

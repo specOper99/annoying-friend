@@ -15,12 +15,27 @@ static func load_file(path: String) -> LevelData:
 	assert(parsed is Dictionary, "Level file is missing or not valid JSON: " + path)
 	var level := LevelData.new()
 	level.raw = parsed
+	if parsed.has("based_on"):
+		level.raw = _build_on(parsed)
 	for spot: Dictionary in level.raw.spots:
 		level.spots[spot.id] = spot
 		level.spot_order.append(spot.id)
 		if spot.get("exit", false):
 			level.entrance = spot.id
 	return level
+
+
+## The same place with other things going on: every key replaces the original's,
+## and only the spots in `contents` hold anything. Nothing there distracts Baz.
+static func _build_on(changes: Dictionary) -> Dictionary:
+	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(changes.based_on))
+	all.merge(changes, true)
+	for spot: Dictionary in all.spots:
+		spot.erase("distraction")
+		spot.erase("contains")
+		if changes.contents.has(spot.id):
+			spot.contains = changes.contents[spot.id]
+	return all
 
 
 ## A line this level words in its own way, or the usual one.

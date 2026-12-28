@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders a few staged moments to PNG, for checking the look by eye. Add
-## `seaside` after the folder for the second level, or `film` and a level id for
-## its highlights:
+## `seaside` after the folder for the second level, `lesson` for the
+## tutorial, or `film` and a level id for its highlights:
 ##   godot --path . --fixed-fps 60 --script res://tests/screenshots.gd -- /output/folder
 
 const Bot := preload("res://tests/bot.gd")
@@ -54,6 +54,10 @@ func rigged(item: String, spot: String) -> void:
 
 
 func _run() -> void:
+	if "lesson" in OS.get_cmdline_user_args():
+		await _lesson()
+		quit()
+		return
 	if "film" in OS.get_cmdline_user_args():
 		await _film(OS.get_cmdline_user_args()[-1])
 		quit()
@@ -253,3 +257,34 @@ func _film(id: String) -> void:
 	while main.mode == main.Mode.REPLAY:
 		await process_frame
 	await _snap("f9_back", 0.3)
+
+
+func _lesson() -> void:
+	await _snap("l0_title", 1.0)
+	main.hud.lesson_pressed.emit()
+	var sim: GameSim = main.sim
+	await _snap("l1_walk", 1.0)
+	sim.player.place(0, 8.5)
+	await _snap("l2_search", 1.2)
+	sim._complete_action({"kind": "search", "spot": "shelf"})
+	await _snap("l3_glue", 0.6)
+	sim._complete_action({"kind": "rig", "spot": "couch", "item": "glue"})
+	sim.player.place(0, 13.6)
+	await _snap("l4_stairs", 1.0)
+	sim.player.place(1, 18.2)
+	await _snap("l5_marbles", 1.0)
+	sim._complete_action({"kind": "rig", "spot": "stair_top", "item": "marbles"})
+	await _snap("l6_down", 0.5)
+	sim.player.place(0, 12.2)
+	await _snap("l7_hide", 1.0)
+	sim.hidden_in = "curtain"
+	await _snap("l8_watch", 3.0)
+	while sim.landed.is_empty():
+		await process_frame
+	await _snap("l9_chain", 1.6)
+	while main.lesson.step() != "leave":
+		await process_frame
+	sim.hidden_in = ""
+	await _snap("m1_leave", 1.0)
+	sim._finish("left")
+	await _snap("m2_done", 0.4)

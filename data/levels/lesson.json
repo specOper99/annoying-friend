@@ -1,0 +1,25 @@
+{
+  "based_on": "res://data/levels/couch_dweller.json",
+  "id": "lesson",
+  "title": "Tutorial",
+  "time_limit": 3600,
+  "lives": 100,
+  "medals": { "bronze": 20, "silver": 45, "gold": 70 },
+  "baz_start": [1, 9.55],
+  "contents": { "shelf": ["glue", "marbles"] },
+  "items": {
+    "glue":    { "name": "Super glue", "uses": 1, "color": "ffd60a" },
+    "marbles": { "name": "Marbles",    "uses": 1, "color": "3a86ff" }
+  },
+  "recipes": [],
+  "pranks": [
+    { "item": "marbles", "spot": "stair_top", "name": "The express route",  "category": "slip",   "trigger": "walk", "points": 25, "react": "slip",  "time": 2.5, "line": "WoooOOOAAAH!", "throw_to": "basket" },
+    { "item": "glue",    "spot": "couch",     "name": "One with the couch", "category": "sticky", "trigger": "use",  "points": 25, "react": "stuck", "time": 8.0, "line": "Why... won't... it... let GO!" }
+  ],
+  "bystanders": [],
+  "routine": [
+    { "spot": "bed",    "label": "a nap in YOUR bed", "pose": "sleep", "time": 100000, "facing": 1, "z": -1.6, "blind": true, "deaf": true, "line": "Zzz... my house now... zzz" },
+    { "spot": "couch",  "label": "couch time",        "pose": "sit",   "time": 14, "facing": -1, "z": -1.25, "line": "Just five more episodes." },
+    { "spot": "fridge", "label": "your leftovers",    "pose": "eat",   "time": 20, "facing": -1, "z": -0.95, "line": "You weren't saving this, right?" }
+  ]
+}

@@ -12,6 +12,7 @@ static var file_path := "user://progress.json" # tests use another
 var levels: Dictionary = {} # level id -> {score, medal, chain, days}
 var pranks: Dictionary = {} # "spot:item" -> times landed
 var days: Dictionary = {} # level id -> {day, left, score, at}; see keep_day()
+var learned := false # finished the tutorial
 var works := true # false once a save has failed
 
 
@@ -69,6 +70,11 @@ func day_left(level_id: String) -> int:
 	return days.get(level_id, {}).get("left", 0)
 
 
+## Nobody has played here yet.
+func is_new() -> bool:
+	return not learned and levels.is_empty() and last_level() == ""
+
+
 ## The level played most recently, or "".
 func last_level() -> String:
 	var last := ""
@@ -81,7 +87,7 @@ func last_level() -> String:
 # --- Reading and writing ---------------------------------------------------
 
 func to_text() -> String:
-	return JSON.stringify({"version": 2, "levels": levels, "pranks": pranks, "days": days})
+	return JSON.stringify({"version": 2, "levels": levels, "pranks": pranks, "days": days, "learned": learned})
 
 
 ## Adds what another copy knows. Nothing earned is ever lost, whichever copy is
@@ -91,6 +97,7 @@ func merge_text(text: String) -> void:
 	if parser.parse(text) != OK or not parser.data is Dictionary:
 		return
 	var other: Dictionary = parser.data
+	learned = learned or other.get("learned") == true
 	var their_levels: Variant = other.get("levels")
 	if their_levels is Dictionary:
 		for id: String in their_levels:

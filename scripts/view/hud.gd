@@ -9,6 +9,7 @@ signal continue_pressed
 signal book_pressed
 signal title_pressed
 signal highlights_pressed
+signal lesson_pressed
 signal skip_pressed
 signal level_picked(id: String)
 
@@ -54,6 +55,9 @@ var pip_title: Label
 var pip_points: Label
 var pip_plan: Label # what he does next, for the periscope
 var hidden_shade: ColorRect
+var coach: PanelContainer # the tutorial's next step
+var coach_label: Label
+var coach_count: Label
 var caption: Label # the prank on screen, in the highlights
 var caption_points: Label
 var subtitle: Label # what Baz is saying
@@ -77,6 +81,7 @@ func setup(all_levels: Array, all_packs: Dictionary) -> void:
 	_build_pockets()
 	_build_prompt()
 	_build_pip()
+	_build_coach()
 	touch = TouchPad.new()
 	play.add_child(touch)
 	menu = _full()
@@ -282,6 +287,33 @@ func _build_pip() -> void:
 	pip.visible = false
 
 
+func _build_coach() -> void:
+	coach = _panel(play, Control.PRESET_CENTER_TOP, Vector2(0, 116))
+	coach.add_theme_stylebox_override("panel", _style(PAPER, 10, 14, BRASS))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	coach.add_child(row)
+	coach_count = _label(row, "", 20, PINK)
+	coach_label = _label(row, "", 22, INK)
+	coach.visible = false
+
+
+## Shows the tutorial's next step, or nothing outside it.
+func show_coach(lesson: Lesson) -> void:
+	coach.visible = lesson != null and not lesson.sim.finished
+	if not coach.visible:
+		return
+	coach_label.text = lesson.text(touch.active)
+	coach_count.text = "%d/%d" % [Lesson.STEPS.find(lesson.step()) + 1, Lesson.STEPS.size()]
+	coach.reset_size()
+	# Always on the other floor, so that it never covers you.
+	var upstairs := lesson.sim.player.pos().y > LevelData.FLOOR_HEIGHT * 0.5
+	coach.position = Vector2((play.size.x - coach.size.x) / 2.0, 440.0 if upstairs else 116.0)
+	time_label.text = "No rush"
+	time_label.add_theme_color_override("font_color", CREAM)
+	toast.visible = not touch_layout # no room for both
+
+
 func show_pip(title: String, points: String, on_left := false) -> void:
 	pip.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT if on_left else Control.PRESET_TOP_RIGHT)
 	pip.grow_horizontal = Control.GROW_DIRECTION_END if on_left else Control.GROW_DIRECTION_BEGIN
@@ -321,6 +353,7 @@ func refresh(sim: GameSim, delta: float) -> void:
 	if touch.active and not touch_layout:
 		_use_touch_layout()
 	toast_left = maxf(0.0, toast_left - delta)
+	toast.visible = true
 	toast.modulate.a = minf(1.0, toast_left * 3.0)
 	time_label.text = "%d:%02d" % [int(sim.time_left) / 60, int(sim.time_left) % 60]
 	time_label.add_theme_color_override("font_color", PINK if sim.time_left < 30.0 else CREAM)
@@ -505,8 +538,13 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 	if can_continue:
 		_button(buttons, "Continue  (%d:%02d left)" % [progress.day_left(level.raw.id) / 60, progress.day_left(level.raw.id) % 60], continue_pressed)
 		_button(buttons, "New day", start_pressed, false)
+	elif progress.is_new():
+		_button(buttons, "Tutorial", lesson_pressed)
+		_button(buttons, "Start", start_pressed, false)
 	else:
 		_button(buttons, "Start", start_pressed)
+	if not progress.is_new():
+		_button(buttons, "Tutorial", lesson_pressed, false)
 	_button(buttons, "Prank book", book_pressed, false)
 	for one: LevelData in levels:
 		if packs[one.raw.id].state == LevelPack.FAILED:
@@ -578,13 +616,25 @@ func show_book(progress: Progress) -> void:
 	_button(_button_row(box), "Back", title_pressed)
 
 
-func show_pause() -> void:
+func show_lesson_done(next: LevelData) -> void:
+	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
+	play.visible = false
+	_label(box, "You're a natural", 42, PINK)
+	_label(box, "Search, rig, hide, watch. That's the whole job.", 22, INK)
+	_label(box, "From here on he's awake, he follows a routine, and the clock is running.\nWatch what he does next, top right, and be there first.\nOnce he has fallen for a trick he looks out for that kind, unless he's fuming.", 18, Color(INK, 0.8))
+	var buttons := _button_row(box)
+	_button(buttons, "Play " + next.raw.title, start_pressed)
+	_button(buttons, "Again", restart_pressed, false)
+	_button(buttons, "Title screen", title_pressed, false)
+
+
+func show_pause(can_save := true) -> void:
 	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
 	_label(box, "Paused", 42, PINK)
 	_controls_help(box)
 	var buttons := _button_row(box)
 	_button(buttons, "Keep going", resume_pressed)
-	_button(buttons, "Save and leave", title_pressed, false)
+	_button(buttons, "Save and leave" if can_save else "Leave", title_pressed, false)
 	_button(buttons, "Start over", restart_pressed, false)
 
 
