@@ -59,6 +59,9 @@ def build():
             pillow((0.032, 0.04, 0.012), (fx + dx, 0.27 + dy, s * 0.01), cream, square=1, n=10)
 
 
+HERE_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "house")
+
+
 def main():
     kit.reset()
     build()
@@ -80,8 +83,8 @@ def main():
     x = np.where(x > 0.7, 0.7 + 0.3 * (1 - np.exp(-(x - 0.7) / 0.3)), x)
     srgb = np.where(x <= 0.0031308, x * 12.92, 1.055 * np.maximum(x, 1e-6) ** (1 / 2.4) - 0.055)
     print("mean brightness", srgb.mean())
-    Image.fromarray((np.clip(srgb, 0, 1)[::-1] * 255 + 0.5).astype(np.uint8)).save(os.path.join(bake.OUT, "door.webp"), quality=88, method=6)
-    bake.export("door", obs, {"flap": {"x": FLAP[0], "z": 0, "floor": FLAP[1] / bake.common.H}})
+    Image.fromarray((np.clip(srgb, 0, 1)[::-1] * 255 + 0.5).astype(np.uint8)).save(os.path.join(HERE_OUT, "door.webp"), quality=88, method=6)
+    bake.export("door", obs, {"flap": {"x": FLAP[0], "z": 0, "floor": FLAP[1] / bake.common.H}}, HERE_OUT)
     print("door: %d triangles" % sum(len(p.vertices) - 2 for o in obs for p in o.data.polygons))
 
 

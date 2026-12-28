@@ -26,13 +26,39 @@ static func build_trap(item: String, parent: Node3D) -> void:
 			var heap := Mk.ball(parent, 0.13, Vector3(0, 2.11, 0.92), Color("f4ecd8"))
 			heap.scale.y = 0.5
 			Mk.tube(parent, 0.008, 0.008, 0.2, Vector3(0, 2.18, 0.92), Color("5a4632"))
-		"glue":
+		"honey", "glue":
 			# Smeared over both handles, with a few drips
 			for side: float in [-1.0, 1.0]:
 				for blob: Array in [[0.0, 0.0, 0.075], [0.05, 0.03, 0.045], [-0.05, 0.01, 0.05], [0.01, -0.09, 0.035], [-0.03, -0.15, 0.026], [0.02, -0.21, 0.02]]:
 					var drop := Mk.ball(parent, blob[2], Vector3(side * 0.1, 1.05 + blob[1], 0.605 + blob[0]), Color("e8c23a"))
 					drop.material_override = Mk.shiny(Color("e8c23a"))
+		"net":
+			# Spread flat, with floats round the edge and a tripping cord
+			var weave := Mk.box(parent, Vector3(1.0, 0.012, 1.3), Vector3(0, 0.02, 0.2), Color.WHITE)
+			weave.material_override = net_material(Vector3(7, 9, 1))
+			for i in 8:
+				var a := i * TAU / 8.0
+				var cork := Mk.ball(parent, 0.05, Vector3(cos(a) * 0.5, 0.045, 0.2 + sin(a) * 0.64), Color("d9842f"))
+				cork.material_override = Mk.shiny(Color("d9842f"))
+			Mk.box(parent, Vector3(0.015, 0.015, 1.9), Vector3(0.62, 0.08, 0.2), Color("cbb27c"))
 		"film":
 			Mk.box(parent, Vector3(0.02, 2.2, 2.1), Vector3(0, 1.1, 0.4), Color(0.85, 0.95, 1.0, 0.22))
 			for y: float in [0.5, 1.1, 1.7]:
 				Mk.box(parent, Vector3(0.03, 0.02, 2.1), Vector3(0, y, 0.4), Color(1, 1, 1, 0.35)).rotation.x = 0.12 * (y - 1.0)
+
+
+## Knotted green mesh, see-through between the cords.
+static func net_material(repeat: Vector3) -> StandardMaterial3D:
+	var image := Image.create_empty(64, 64, true, Image.FORMAT_RGBA8)
+	image.fill(Color("4d8076", 0.0))
+	for i in 64:
+		for w: int in range(-4, 5):
+			image.set_pixel((i + w + 64) % 64, i, Color("3f7268"))
+			image.set_pixel((64 - i + w + 64) % 64, i, Color("5b9184"))
+	image.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(image)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.uv1_scale = repeat
+	return m

@@ -11,11 +11,7 @@ static var file_path := "user://progress.json" # tests use another
 
 var levels: Dictionary = {} # level id -> {score, medal, chain, days}
 var pranks: Dictionary = {} # "spot:item" -> times landed
-var day := "" # packed Snapshot, or "" when no day is in progress
-var day_level := ""
-var day_left := 0.0 # seconds on its clock
-var day_score := 0
-var day_at := 0.0 # when `day` last changed; the newer one wins a merge
+var days: Dictionary = {} # level id -> {day, left, score, at}; see keep_day()
 var works := true # false once a save has failed
 
 
@@ -49,38 +45,43 @@ func add_result(level_id: String, result: Dictionary) -> bool:
 		if RANKS.find(result.medal) > RANKS.find(record.medal):
 			record.medal = result.medal
 	levels[level_id] = record
-	clear_day()
+	clear_day(level_id)
 	return better
 
 
+## Each level has its own day in progress: `day` is a packed Snapshot, or "" once
+## that day is over. `at` is when it last changed; the newer one wins a merge.
 func keep_day(sim: GameSim) -> void:
-	day = Snapshot.pack(Snapshot.take(sim))
-	day_level = sim.level.raw.id
-	day_left = sim.time_left
-	day_score = sim.score
-	day_at = Time.get_unix_time_from_system()
+	days[sim.level.raw.id] = {"day": Snapshot.pack(Snapshot.take(sim)), "left": int(sim.time_left), "score": sim.score, "at": Time.get_unix_time_from_system()}
 
 
-func clear_day() -> void:
-	day = ""
-	day_level = ""
-	day_at = Time.get_unix_time_from_system()
+func clear_day(level_id: String) -> void:
+	days[level_id] = {"day": "", "left": 0, "score": 0, "at": Time.get_unix_time_from_system()}
 
 
 ## The day in progress, or null when there is none that still fits the level.
 func open_day(level: LevelData) -> GameSim:
-	if day == "" or day_level != level.raw.id:
-		return null
-	return Snapshot.restore(level, Snapshot.unpack(day))
+	var kept: String = days.get(level.raw.id, {}).get("day", "")
+	return null if kept == "" else Snapshot.restore(level, Snapshot.unpack(kept))
+
+
+func day_left(level_id: String) -> int:
+	return days.get(level_id, {}).get("left", 0)
+
+
+## The level played most recently, or "".
+func last_level() -> String:
+	var last := ""
+	for id: String in days:
+		if last == "" or days[id].at > days[last].at:
+			last = id
+	return last
 
 
 # --- Reading and writing ---------------------------------------------------
 
 func to_text() -> String:
-	return JSON.stringify({
-		"version": 1, "levels": levels, "pranks": pranks,
-		"day": day, "day_level": day_level, "day_left": day_left, "day_score": day_score, "day_at": day_at,
-	})
+	return JSON.stringify({"version": 2, "levels": levels, "pranks": pranks, "days": days})
 
 
 ## Adds what another copy knows. Nothing earned is ever lost, whichever copy is
@@ -107,13 +108,20 @@ func merge_text(text: String) -> void:
 			var times := maxi(int(pranks.get(id, 0)), _whole(their_pranks[id]))
 			if times > 0:
 				pranks[id] = times
-	var at: Variant = other.get("day_at")
-	if at is float and at > day_at and other.get("day") is String:
-		day = other.day
-		day_level = str(other.get("day_level", ""))
-		day_left = _whole(other.get("day_left"))
-		day_score = _whole(other.get("day_score"))
-		day_at = at
+	var their_days: Variant = other.get("days")
+	if their_days is Dictionary:
+		for id: String in their_days:
+			_merge_day(id, their_days[id])
+	# Version 1 kept a single day for the only level there was.
+	if other.get("day_level") is String and other.day_level != "":
+		_merge_day(other.day_level, {"day": other.get("day"), "left": other.get("day_left"), "score": other.get("day_score"), "at": other.get("day_at")})
+
+
+func _merge_day(id: String, theirs: Variant) -> void:
+	if not theirs is Dictionary or not theirs.get("day") is String or not theirs.get("at") is float:
+		return
+	if theirs.at > days.get(id, {"at": 0.0}).at:
+		days[id] = {"day": theirs.day, "left": _whole(theirs.get("left")), "score": _whole(theirs.get("score")), "at": theirs.at}
 
 
 func _whole(value: Variant) -> int:

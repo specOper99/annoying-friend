@@ -10,6 +10,8 @@ enum Baz { WALK, USE, SUSPICIOUS, NOTICE, CHASE, SEARCH, CHECK, REACT, THROWN, G
 const REACH := 0.55
 const PLAYER_WALK := 3.0
 const PLAYER_SNEAK := 1.5
+const SLIDE := 7.0 # down a chute
+const THROW_TIME := 1.1
 const BAZ_WALK := 1.7
 const BAZ_CHASE := 3.25
 const SEARCH_TIME := 0.7
@@ -166,7 +168,12 @@ func _step_player(dt: float, input: Dictionary) -> void:
 			return
 	var speed := PLAYER_SNEAK if sneaking else PLAYER_WALK
 	if not player.link.is_empty():
-		if climb != 0:
+		if player.link.get("down_only", false):
+			# There is no holding on in there.
+			player.move_link(-1, SLIDE * dt)
+			if player.link.is_empty():
+				event.emit("slid", {})
+		elif climb != 0:
 			player.move_link(climb, speed * dt)
 		elif move != 0.0:
 			var slope: float = player.link.b[1] - player.link.a[1]
@@ -178,6 +185,8 @@ func _step_player(dt: float, input: Dictionary) -> void:
 		if not way.is_empty():
 			player.enter_link(way, climb > 0)
 			player.move_link(climb, speed * dt)
+			if way.get("down_only", false):
+				event.emit("slide", {})
 			return
 	if input.get("interact", false):
 		_interact()
@@ -272,6 +281,8 @@ func link_here(climb: int) -> Dictionary:
 	if not player.link.is_empty():
 		return {}
 	for link: Dictionary in level.raw.links:
+		if climb > 0 and link.get("down_only", false):
+			continue
 		var end: Array = link.a if climb > 0 else link.b
 		if int(end[0]) == player.floor_index and absf(end[1] - player.x) <= REACH:
 			return link
@@ -482,7 +493,7 @@ func _step_pending(dt: float) -> void:
 		pending.erase(entry)
 		var info: Dictionary = entry.info
 		detour = {"spot": info.to, "x": info.get("x", level.spots[info.to].x), "label": info.get("label", "what's that noise?"), "pose": "look", "time": info.stay,
-			"facing": 1 if info.to == "front_door" else -1, "z": 0.0, "line": info.line}
+			"facing": 1 if info.to == level.entrance else -1, "z": 0.0, "line": info.line}
 		task = detour
 		_set_state(Baz.WALK)
 		event.emit("lured", {"spot": entry.spot, "line": info.line})
@@ -658,7 +669,7 @@ func _trigger(prank: Dictionary) -> void:
 	# Settle the state before telling anyone, so listeners never see half of it.
 	if prank.has("throw_to"):
 		throw_from = baz.pos()
-		_set_state(Baz.THROWN, 1.1)
+		_set_state(Baz.THROWN, THROW_TIME)
 	else:
 		_set_state(Baz.REACT, prank.time)
 	event.emit("prank", {"prank": prank, "gained": gained, "chain": chain, "multiplier": multiplier()})
@@ -686,7 +697,17 @@ func baz_pos() -> Vector2:
 		return baz.pos()
 	var spot: Dictionary = level.spots[reaction.throw_to]
 	var goal := Vector2(spot.x, spot.floor * LevelData.FLOOR_HEIGHT)
-	return throw_from.lerp(goal, 1.0 - state_time / 1.1)
+	var k := 1.0 - state_time / THROW_TIME
+	if not reaction.has("via"):
+		return throw_from.lerp(goal, k)
+	# Along the floor first, then straight down.
+	var edge := Vector2(reaction.via, throw_from.y)
+	return throw_from.lerp(edge, k * 2.0) if k < 0.5 else edge.lerp(goal, k * 2.0 - 1.0)
+
+
+## True while he is out of sight on his way down a chute.
+func baz_in_chute() -> bool:
+	return state == Baz.THROWN and reaction.has("via") and state_time < THROW_TIME * 0.45
 
 
 func _face(target_x: float) -> void:
@@ -908,7 +929,7 @@ func _walk_bystander(who: Bystander, dt: float) -> void:
 
 ## Deliveries wait outside; if nobody comes, they let themselves in.
 func _wait_at_door(who: Bystander) -> void:
-	var at_door: bool = state == Baz.USE and task.spot == "front_door"
+	var at_door: bool = state == Baz.USE and task.spot == level.entrance
 	if at_door and not who.served:
 		who.served = true
 		event.emit("served", {"who": who})

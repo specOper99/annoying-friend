@@ -5,10 +5,10 @@ extends Node3D
 
 const H := LevelData.FLOOR_HEIGHT
 const LINK_Z := -1.3
-const ART := "res://assets/house/"
-const ROOMS := ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"]
 
 var level: LevelData
+var art: String # folder of this place
+var front: String # the part that is outside every room
 var spot_nodes: Dictionary = {}
 var markers: Dictionary = {}
 var traps: Dictionary = {}
@@ -21,10 +21,14 @@ var doorway: Node3D
 
 func setup(level_data: LevelData) -> void:
 	level = level_data
-	for room: String in ROOMS:
-		_load_room(room)
+	art = "res://assets/%s/" % level.raw.get("place", "house")
+	front = level.raw.get("front", "shell")
+	for room: Dictionary in level.raw.rooms:
+		_load_room(room.id)
+	_load_room(front)
 	_build_backdrop()
-	_build_door()
+	if level.entrance == "front_door":
+		_build_door()
 	for spot: Dictionary in level.raw.spots:
 		if spot.get("door", false):
 			var view := DoorView.new()
@@ -46,9 +50,9 @@ func _picture_material(texture: Texture2D) -> StandardMaterial3D:
 
 
 func _load_room(room: String) -> void:
-	var material := _picture_material(load(ART + room + ".webp"))
+	var material := _picture_material(load(art + room + ".webp"))
 	room_materials[room] = material
-	var scene: Node3D = load(ART + room + ".glb").instantiate()
+	var scene: Node3D = load(art + room + ".glb").instantiate()
 	add_child(scene)
 	for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = material
@@ -92,6 +96,8 @@ func _build_door() -> void:
 
 
 func swing_door(open: bool, delta: float) -> void:
+	if door_hinge == null:
+		return
 	door_hinge.rotation.y = lerpf(door_hinge.rotation.y, -1.75 if open else 0.0, minf(1.0, delta * 7.0))
 	door_hinge.visible = door_hinge.rotation.y < -0.03
 	doorway.visible = door_hinge.visible
@@ -101,7 +107,7 @@ func swing_door(open: bool, delta: float) -> void:
 func _build_backdrop() -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(84, 31.5)
-	var sky := Mk.add(self, quad, Vector3(10, 9.6, -16), _picture_material(load(ART + "backdrop.webp")))
+	var sky := Mk.add(self, quad, Vector3(10, 9.6, -16), _picture_material(load(art + "backdrop.webp")))
 	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -132,13 +138,16 @@ func refresh(sim: GameSim, delta: float) -> void:
 	# Dim the rooms you are not in, just enough to guide the eye.
 	var here := sim.player.room_id()
 	for id: String in room_materials:
-		var level_of_light := 1.0 if id in [here, "shell"] or here == "" else 0.8
+		var level_of_light := 1.0 if id in [here, front] or here == "" else 0.8
 		var m: StandardMaterial3D = room_materials[id]
 		m.albedo_color = m.albedo_color.lerp(Color(level_of_light, level_of_light, level_of_light), minf(1.0, delta * 5.0))
-	var cat := sim.bystander("cat")
+	var pet: Actor = null
+	for who in sim.bystanders:
+		if who.data.get("flap", false):
+			pet = who.actor
 	for view in doors:
 		var door := sim.door(view.door_id)
-		view.refresh(door, here, cat.actor if cat else null, sim.is_pushed(door), delta)
+		view.refresh(door, here, pet, sim.is_pushed(door), delta)
 	for id: String in markers:
 		var marker: MeshInstance3D = markers[id]
 		var is_rigged := sim.rigged.has(id)

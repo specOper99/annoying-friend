@@ -30,19 +30,21 @@ var shin := 0.0
 var angles: Dictionary = {}
 var talking := 0.0
 var pizza: Node3D
+var worn: Dictionary = {} # what a prank left on him: name -> {parts, left}
 
 
-func setup(who: String) -> void:
+## `look` is the outfit: the name of the model to use, if not his usual one.
+func setup(who: String, look := "") -> void:
 	var baz := who == "baz"
 	is_baz = baz
 	clock = {"baz": 0.0, "player": 1.7}.get(who, 3.1)
 	scale = Vector3.ONE * SIZE
 	body = Mk.pivot(self, Vector3.ZERO)
-	var model: Node3D = load(ART + who + ".glb").instantiate()
+	var model: Node3D = load(ART + (look if look != "" else who) + ".glb").instantiate()
 	body.add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
-	skin = painted(load(ART + who + ".webp"))
-	outfit = painted(load(ART + who + ".webp"))
+	skin = painted(load(ART + (look if look != "" else who) + ".webp"))
+	outfit = painted(load(ART + (look if look != "" else who) + ".webp"))
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		parts[str(part.name)] = part
 		part.material_override = skin if str(part.name) in SKIN_PARTS else outfit
@@ -56,6 +58,7 @@ func setup(who: String) -> void:
 	add_child(blob)
 	if baz:
 		_build_held()
+		_build_worn()
 	if who in ["baz", "driver"]:
 		_build_pizza()
 
@@ -120,6 +123,108 @@ func _build_held() -> void:
 		thing.visible = false
 
 
+## A holder that follows one bone. `at` is measured as when standing upright.
+func _follow(bone: String, at: Vector3) -> Node3D:
+	var holder := BoneAttachment3D.new()
+	skeleton.add_child(holder)
+	holder.bone_name = bone
+	return Mk.pivot(holder, at - skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin)
+
+
+func _build_worn() -> void:
+	# A crab, attached where it hurts
+	var crab := _follow("hips", Vector3(0.0, 0.86, -0.27))
+	var shell := Mk.shiny(Color("d9482f"))
+	var back := Mk.ball(crab, 0.1, Vector3.ZERO, Color.WHITE)
+	back.scale = Vector3(1.15, 0.8, 0.6)
+	back.material_override = shell
+	for side: float in [-1.0, 1.0]:
+		Mk.ball(crab, 0.022, Vector3(side * 0.035, 0.1, -0.03), Color("f6efe0"))
+		Mk.ball(crab, 0.012, Vector3(side * 0.035, 0.103, -0.05), Color("1b1512"))
+		var claw := Mk.ball(crab, 0.05, Vector3(side * 0.12, 0.08, 0.06), Color.WHITE)
+		claw.scale = Vector3(0.8, 1.2, 0.8)
+		claw.material_override = shell
+		for i in 3:
+			var leg := Mk.pill(crab, 0.011, 0.12, Vector3(side * 0.13, -0.03 - i * 0.035, -0.01), Color("c23a26"))
+			leg.rotation.z = side * (1.1 + i * 0.3)
+	# Kelp over the head and shoulders
+	var weed := _follow("head", Vector3(0, 1.72, 0.0))
+	var drape := _follow("chest", Vector3(0, 1.32, 0.0))
+	for i in 9:
+		var a := i * TAU / 9.0 + 0.3
+		var ribbon := Mk.shiny(Color("4f7a33") if i % 2 else Color("6d8f3a"))
+		for j in 5:
+			var out := 0.2 + 0.03 * sin(j * 2.0 + i)
+			var bit := Mk.ball(weed if i % 3 else drape, 0.05, Vector3(cos(a + j * 0.09) * out, 0.05 - j * 0.075, sin(a + j * 0.09) * out), Color.WHITE)
+			bit.scale = Vector3(0.75, 1.1, 0.35)
+			bit.rotation.y = -a + PI / 2
+			bit.material_override = ribbon
+	# Feathers, everywhere
+	var plumes: Array[Node3D] = [_follow("chest", Vector3(0, 1.1, 0.02)), _follow("head", Vector3(0, 1.6, 0.0)), _follow("fore.L", Vector3(0.3, 0.85, 0)), _follow("fore.R", Vector3(-0.3, 0.85, 0)), _follow("hips", Vector3(0, 0.85, 0.02))]
+	var spread := [Vector3(0.27, 0.2, 0.22), Vector3(0.17, 0.15, 0.17), Vector3(0.09, 0.14, 0.09), Vector3(0.09, 0.14, 0.09), Vector3(0.27, 0.13, 0.25)]
+	for i in plumes.size():
+		for j in [26, 12, 11, 11, 18][i]:
+			var a: float = j * 2.4
+			var h: float = 1.0 - 2.0 * (j + 0.5) / [26, 12, 11, 11, 18][i]
+			var ring := sqrt(1.0 - h * h * 0.5)
+			var plume := Mk.ball(plumes[i], 0.06, Vector3(cos(a) * ring, h, sin(a) * ring) * spread[i], Color("fbf6e8") if j % 3 else Color("e2d8c0"))
+			plume.scale = Vector3(0.45, 1.15, 0.16)
+			plume.rotation = Vector3(0.5 + 0.3 * sin(j), -a + PI / 2, 0.5 * sin(j * 1.7))
+	# Icicles from the hat, moustache and elbows
+	var frost := _follow("head", Vector3(0, 1.6, 0.0))
+	var icy := Mk.shiny(Color("cdeef7"))
+	for i in 11:
+		var a := i * TAU / 11.0
+		var length := 0.09 + 0.05 * absf(sin(i * 2.3))
+		var spike := Mk.tube(frost, 0.02, 0.002, length, Vector3(cos(a) * 0.26, 0.09 - length / 2, sin(a) * 0.26), Color.WHITE)
+		spike.material_override = icy
+	for x: float in [-0.09, -0.045, 0.05, 0.095]:
+		Mk.tube(frost, 0.011, 0.001, 0.07, Vector3(x, -0.21, 0.19), Color.WHITE).material_override = icy
+	for i in 5:
+		var cube := Mk.box(frost, Vector3.ONE * 0.075, Vector3(cos(i * 1.3) * 0.12, 0.33 + 0.03 * (i % 2), sin(i * 1.3) * 0.12), Color.WHITE)
+		cube.rotation = Vector3(i, i * 2.0, i * 0.7)
+		cube.material_override = icy
+	# A sooty ring round one eye
+	var ring := _follow("head", Vector3(-0.054, 1.556, 0.178))
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.029
+	torus.outer_radius = 0.055
+	torus.rings = 24
+	torus.ring_segments = 8
+	var smudge := Mk.add(ring, torus, Vector3.ZERO, Mk.mat(Color("17161a")))
+	smudge.rotation = Vector3(PI / 2 + 0.05, 0, 0.25)
+	smudge.scale = Vector3(1, 0.7, 1)
+	# The net, hanging from the hat down to the knees
+	var catch := _follow("chest", Vector3(0, 1.05, 0.02))
+	var bell := CylinderMesh.new()
+	bell.top_radius = 0.24
+	bell.bottom_radius = 0.58
+	bell.height = 1.45
+	bell.cap_bottom = false
+	Mk.add(catch, bell, Vector3(0, 0.05, 0), Props.net_material(Vector3(14, 9, 1)))
+	for i in 9:
+		var a := i * TAU / 9.0
+		Mk.ball(catch, 0.045, Vector3(cos(a) * 0.58, -0.68, sin(a) * 0.58), Color("d9842f"))
+	for entry: Array in [["nip", [crab]], ["kelp", [weed, drape]], ["feathers", plumes], ["freeze", [frost]], ["soot", [ring]], ["net", [catch]]]:
+		worn[entry[0]] = {"parts": entry[1], "left": 0.0}
+	take_off()
+
+
+## Leaves something on him for a while, if that prank leaves anything.
+func wear(what: String, seconds: float) -> void:
+	if worn.has(what):
+		worn[what].left = seconds
+		for part: Node3D in worn[what].parts:
+			part.visible = true
+
+
+func take_off() -> void:
+	for what: String in worn:
+		worn[what].left = 0.0
+		for part: Node3D in worn[what].parts:
+			part.visible = false
+
+
 func _build_pizza() -> void:
 	var front := BoneAttachment3D.new()
 	skeleton.add_child(front)
@@ -161,6 +266,12 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		if held.has(pose):
 			held[pose].visible = true
 	_show_tint(delta)
+	for what: String in worn:
+		if worn[what].left > 0.0:
+			worn[what].left -= delta
+			if worn[what].left <= 0.0:
+				for part: Node3D in worn[what].parts:
+					part.visible = false
 
 	# Arms: (swing, spread); a negative swing or leg angle goes forwards.
 	# Elbows and knees: how far they bend, 0 is straight.
@@ -287,6 +398,46 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 				inward = 0.7
 			nod = 0.12
 			turn = 0.45
+		"soak":
+			# Elbows on the rim, not a care in the world
+			grounded = false
+			lift = -0.1 + sin(clock * 1.4) * 0.012
+			lean = -0.2
+			ll = -1.3
+			lr = -1.38
+			kl = 1.05
+			kr = 1.2
+			al = Vector2(-0.35, 1.25)
+			ar = Vector2(-0.35, 1.25)
+			el = 0.75
+			er = 0.75
+			nod = -0.12 + sin(clock * 1.4) * 0.04
+			turn = 0.3
+			face = "shut" if fmod(clock, 6.0) < 3.0 else "calm"
+		"rub":
+			# Cream on the belly, cream on the cheeks
+			var s := sin(clock * 8.0)
+			var high := fmod(clock, 4.0) < 1.8
+			ar = Vector2(-0.95, 0.15) if high else Vector2(-0.5 + s * 0.12, 0.2)
+			er = 2.2 + s * 0.12 if high else 1.35
+			al = Vector2(-0.5 - s * 0.12, 0.2)
+			el = 1.35
+			inward = 0.75
+			bend = -0.04
+			nod = 0.1
+			turn = 0.5
+		"peer":
+			bend = 0.34
+			nod = 0.12
+			ar = Vector2(-1.35, 0.1)
+			al = Vector2(-1.5, 0.1)
+			er = 0.75
+			el = 0.6
+			ll = 0.2
+			lr = -0.25
+			kr = 0.35
+			look = sin(clock * 0.9) * 0.08
+			turn = 1.35
 		"eat":
 			ar = Vector2(-0.85, 0.1)
 			inward = 0.75
@@ -453,7 +604,74 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			snap = 30.0
 			face = "wide"
 			brow = 1.0
-		"blue", "puff":
+		"nip":
+			# Leaping about with both hands on the damage
+			var hop := absf(sin(clock * 10.0))
+			al = Vector2(0.75 + shake * 0.08, 0.35)
+			ar = Vector2(0.75 - shake * 0.08, 0.35)
+			el = 0.5
+			er = 0.5
+			bend = -0.22
+			nod = -0.25
+			lift = hop * 0.3
+			ll = -0.35 * hop
+			lr = 0.3 * hop
+			kl = 0.9 * hop
+			kr = 0.9 * hop
+			turn = 2.1 + sin(clock * 5.0) * 0.35
+			face = "scream"
+			brow = 1.0
+			snap = 28.0
+		"freeze":
+			# Hugging himself, knees knocking
+			ar = Vector2(-0.75 + shake * 0.05, 0.1)
+			al = Vector2(-0.75 - shake * 0.05, 0.1)
+			er = 1.8
+			el = 1.8
+			inward = 0.9
+			bend = 0.22
+			roll = shake * 0.025
+			sway = sin(clock * 31.0) * 0.03
+			ll = -0.12
+			lr = -0.12
+			kl = 0.3 + shake * 0.1
+			kr = 0.3 - shake * 0.1
+			turn = 0.3
+			face = "scream" if shake > 0.0 else "wide"
+			brow = 1.0
+			snap = 40.0
+		"feathers":
+			# If it looks like a chicken...
+			var flap := sin(clock * 15.0)
+			al = Vector2(0.1, 0.95 + flap * 0.45)
+			ar = Vector2(0.1, 0.95 + flap * 0.45)
+			el = 1.9
+			er = 1.9
+			bend = 0.18
+			nod = sin(clock * 9.0) * 0.28
+			lift = maxf(0.0, flap) * 0.12
+			ll = -0.3 * maxf(0.0, sin(clock * 7.0))
+			lr = -0.3 * maxf(0.0, -sin(clock * 7.0))
+			kl = -ll * 2.5
+			kr = -lr * 2.5
+			turn = 0.5
+			face = "scream"
+			brow = 1.0
+			snap = 26.0
+		"net":
+			# Going nowhere, in every direction
+			al = Vector2(-1.1 + sin(clock * 11.0) * 0.4, 0.3)
+			ar = Vector2(-1.1 - sin(clock * 11.0) * 0.4, 0.3)
+			el = 1.5
+			er = 1.5
+			sway = sin(clock * 6.0) * 0.16
+			roll = sin(clock * 5.0) * 0.06
+			bend = 0.15
+			look = sin(clock * 7.0) * 0.5
+			turn = 0.3 + sin(clock * 2.5) * 0.4
+			face = "scream"
+			brow = -1.0
+		"blue", "puff", "kelp", "soot":
 			al = Vector2(-1.0 + shake * 0.03, 0.55)
 			ar = Vector2(-1.0 - shake * 0.03, 0.55)
 			el = 1.5

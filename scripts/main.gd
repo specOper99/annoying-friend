@@ -1,13 +1,15 @@
 extends Node3D
 ## Wires the simulation to the 3D view, the HUD and the player's input.
 
-const LEVEL := "res://data/levels/couch_dweller.json"
+const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json"]
 const H := LevelData.FLOOR_HEIGHT
 
 enum Mode { TITLE, PLAY, PAUSE, RESULT }
 
 var mode := Mode.TITLE
+var levels: Dictionary = {} # level id -> LevelData, in playing order
 var level: LevelData
+var stage: Node3D # everything that belongs to the open level
 var sim: GameSim
 var house: HouseView
 var player_view: CharacterView
@@ -34,11 +36,16 @@ var new_pranks: Array = [] # names of pranks landed today for the first time eve
 
 
 func _ready() -> void:
-	level = LevelData.load_file(LEVEL)
+	for path: String in LEVELS:
+		var one := LevelData.load_file(path)
+		levels[one.raw.id] = one
 	_build_stage()
 	hud = Hud.new()
 	add_child(hud)
-	hud.setup(level)
+	hud.setup(levels.values())
+	hud.level_picked.connect(func(id: String) -> void:
+		_open_level(id)
+		_to_title())
 	hud.start_pressed.connect(_begin)
 	hud.restart_pressed.connect(_begin)
 	hud.continue_pressed.connect(_continue)
@@ -54,7 +61,8 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	progress.load_saved()
-	_use(GameSim.new(level))
+	var last := progress.last_level()
+	_open_level(last if levels.has(last) else levels.keys()[0])
 	_to_title()
 
 
@@ -81,29 +89,13 @@ func _build_stage() -> void:
 	sun.light_energy = 0.42
 	sun.shadow_enabled = false # the rooms are already lit
 	add_child(sun)
-	house = HouseView.new()
-	add_child(house)
-	house.setup(level)
-	player_view = CharacterView.new()
-	add_child(player_view)
-	player_view.setup("player")
-	baz_view = CharacterView.new()
-	add_child(baz_view)
-	baz_view.setup("baz")
-	for info: Dictionary in level.raw.get("bystanders", []):
-		var view: Node3D = CatView.new() if info.id == "cat" else CharacterView.new()
-		add_child(view)
-		view.setup(info.id)
-		view.visible = false
-		extras[info.id] = view
-		extra_speech[info.id] = _speech_label()
 	sight = MeshInstance3D.new()
 	sight.mesh = BoxMesh.new()
 	sight.material_override = Mk.fresh_mat(Color(1, 0.9, 0.3, 0.25))
 	sight.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sight)
-	speech = _speech_label()
+	speech = _speech_label(self)
 	camera = Camera3D.new()
 	camera.fov = 35
 	camera.position = Vector3(10, 4.2, 21)
@@ -111,7 +103,39 @@ func _build_stage() -> void:
 	camera.make_current()
 
 
-func _speech_label() -> Label3D:
+## Builds a level's scene and makes it the one that Start and Continue play.
+func _open_level(id: String) -> void:
+	level = levels[id]
+	if stage != null:
+		stage.free()
+	extras.clear()
+	extra_speech.clear()
+	gasp_left.clear()
+	stage = Node3D.new()
+	add_child(stage)
+	house = HouseView.new()
+	stage.add_child(house)
+	house.setup(level)
+	player_view = CharacterView.new()
+	stage.add_child(player_view)
+	player_view.setup("player")
+	baz_view = CharacterView.new()
+	stage.add_child(baz_view)
+	baz_view.setup("baz", level.raw.get("cast", {}).get("baz", "baz"))
+	for info: Dictionary in level.raw.get("bystanders", []):
+		var model: String = info.get("model", info.id)
+		var view: Node3D = {"cat": CatView, "gull": GullView}.get(model, CharacterView).new()
+		stage.add_child(view)
+		view.setup(model)
+		view.visible = false
+		extras[info.id] = view
+		extra_speech[info.id] = _speech_label(stage)
+	hud.use_level(level)
+	_use(GameSim.new(level))
+
+
+
+func _speech_label(parent: Node3D) -> Label3D:
 	var label := Label3D.new()
 	label.font_size = 56
 	label.outline_size = 18
@@ -123,7 +147,7 @@ func _speech_label() -> Label3D:
 	label.layers = 2 # kept out of the close-up
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	add_child(label)
+	parent.add_child(label)
 	return label
 
 
@@ -132,6 +156,7 @@ func _use(new_sim: GameSim) -> void:
 	new_pranks = []
 	sim.event.connect(_on_sim_event)
 	baz_view.tint_left = 0.0
+	baz_view.take_off()
 	speech_left = 0.0
 	pip_left = 0.0
 	extra_left.clear()
@@ -273,8 +298,14 @@ func _show_periscope() -> void:
 	var focus := baz_view.position + Vector3(0, 0.95, 0)
 	close_up.position = focus + Vector3(0, 0.4, 5.0)
 	close_up.look_at(focus)
-	hud.show_pip("Baz: " + hud._baz_status(sim), "")
+	hud.show_pip("Baz: " + hud._baz_status(sim), "", _baz_on_right())
 	hud.pip_plan.text = "Then: " + "\n".join(sim.next_labels(3))
+
+
+## The close-up goes on the side where it does not cover him.
+func _baz_on_right() -> bool:
+	var goal: Vector2 = level.spots[sim.reaction.throw_to].x * Vector2.RIGHT if sim.state == GameSim.Baz.THROWN else sim.baz_pos()
+	return camera.unproject_position(Vector3(goal.x, 0, 0)).x > get_viewport().get_visible_rect().size.x * 0.6
 
 
 func _show_player(delta: float) -> void:
@@ -299,9 +330,10 @@ func _show_player(delta: float) -> void:
 		pose = "sneak" if sim.sneaking else "walk"
 	if mode == Mode.RESULT and sim.result.won:
 		pose = "cheer"
-	player_view.visible = sim.hidden_in == ""
+	var sliding: bool = p.link.get("kind", "") == "chute"
+	player_view.visible = sim.hidden_in == "" and not sliding
 	# Blink while Baz cannot catch you.
-	if sim.safe_time > 0.0 and mode == Mode.PLAY:
+	if sim.safe_time > 0.0 and mode == Mode.PLAY and not sliding:
 		player_view.visible = fmod(sim.safe_time, 0.24) > 0.08
 	_place(player_view, at, depth, delta)
 	player_view.show_pose(pose, p.facing, delta)
@@ -345,20 +377,20 @@ func _show_baz(delta: float) -> void:
 				depth = sim.task.z
 			if sim.reaction.trigger == "land":
 				depth = -0.5
-			if sim.reaction.spot == "bed":
+			if sim.reaction.trigger == "use" and sim.task.pose == "sleep":
 				depth = 0.0 # he leaps out of it
-			if pose == "itch":
+			if pose in ["itch", "nip"]:
 				depth = 0.0
-			if pose == "stuck" and sim.reaction.spot == "couch":
-				pose = "stuck_sit"
-			elif pose == "stuck" and sim.reaction.spot == "phone":
-				pose = "stuck_phone"
+			depth = sim.reaction.get("depth", depth)
+			if pose == "stuck" and sim.reaction.trigger == "use":
+				pose = {"sit": "stuck_sit", "phone": "stuck_phone"}.get(sim.task.pose, pose)
 	if sim.baz.held:
 		pose = "shove"
 	if not sim.baz.link.is_empty() or sim.state == GameSim.Baz.THROWN:
 		depth = HouseView.LINK_Z
 	var pip := sim.bystander("driver")
-	baz_view.pizza.visible = pip != null and pip.served and sim.state == GameSim.Baz.USE and sim.task.spot == "front_door"
+	baz_view.visible = not sim.baz_in_chute()
+	baz_view.pizza.visible = pip != null and pip.served and sim.state == GameSim.Baz.USE and sim.task.spot == level.entrance
 	_place(baz_view, sim.baz_pos(), depth, delta)
 	baz_view.show_pose(pose, sim.baz.facing, delta)
 	_show_sight()
@@ -475,7 +507,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("craft")
 		"distract":
 			hud.say("Set. He'll hear it soon.")
-			sfx.play("moan" if data.spot == "pipe" else "pop")
+			sfx.play({"pipe": "moan", "kettle": "steam", "icebell": "bell"}.get(data.spot, "pop"))
 			house.bump(data.spot)
 		"lured":
 			_speak(data.line)
@@ -504,6 +536,11 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 		"unspy":
 			if pip_left <= 0.0:
 				hud.hide_pip()
+		"slide":
+			sfx.play("slide")
+		"slid":
+			sfx.play("thud", 1.3)
+			Mk.puff(self, Vector3(sim.player.pos().x, 0.7, -0.6), Color("e8dcc0"), 14)
 		"hide", "unhide":
 			sfx.play("hide")
 		"use":
@@ -522,9 +559,9 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			_speak("HEY! What are you doing?!", 1.6)
 			sfx.play("alert")
 		"gave_up":
-			_speak("Must've been the pipes.")
+			_speak(level.say("gave_up", "Must've been the pipes."))
 		"caught":
-			_speak("Gotcha! Let me tell you about my dream...", 3.0)
+			_speak(level.say("gotcha", "Gotcha! Let me tell you about my dream..."), 3.0)
 			hud.say("Caught!", Hud.PINK)
 			sfx.play("caught")
 		"prank":
@@ -536,7 +573,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			hud.say("Took back: " + level.raw.items[data.item].name)
 			sfx.play("pop")
 		"visit_soon":
-			hud.say("%s is on her way to inspect. Clear the floors, or give her a show!" % data.who.data.name, Hud.GOLD, 4.5)
+			hud.say(data.who.data.get("coming", "%s is on her way to inspect. Clear the floors, or give her a show!" % data.who.data.name), Hud.GOLD, 4.5)
 			sfx.play("huh")
 		"visit":
 			_bystander_says(data.who, data.who.data.bell_line, 3.0)
@@ -555,10 +592,10 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			reply.tween_interval(2.2)
 			reply.tween_callback(func() -> void:
 				if sim.state == GameSim.Baz.CHAT:
-					_speak("I'm... the plumber.", 1.9))
+					_speak(level.say("alibi", "I'm... the plumber."), 1.9))
 		"startled":
-			_bystander_says(data.who, "MRROWWW!", 1.4)
-			sfx.play("yowl")
+			_bystander_says(data.who, data.who.data.get("yell", "MRROWWW!"), 1.4)
+			sfx.play(_cry(data.who))
 		"witness":
 			gasp_left[data.who.data.id] = 2.6
 			_bystander_says(data.who, data.who.data.witness_line)
@@ -567,15 +604,16 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			_bystander_says(data.who, data.who.data.hit_line)
 			var cost := "  -%d" % data.lost if data.lost > 0 else ""
 			hud.say("Oh no, not %s!%s" % [data.who.data.name, cost], Hud.PINK, 3.5)
-			sfx.play("yowl" if data.who.data.get("resident", false) else "slip")
+			sfx.play(_cry(data.who) if data.who.data.get("resident", false) else "slip")
 			Mk.puff(self, Vector3(data.who.actor.pos().x, data.who.actor.pos().y + 0.2, 0.3), Color("fff3b0"), 14)
 		"landed":
 			sfx.play("thud")
 			house.bump(data.spot)
 			Mk.puff(self, _at_baz(0.4), Color("ddb892"), 16)
 		"medal":
+			var leave: Dictionary = level.raw.get("leave", {"early": "Leave by the front door, or push for more.", "gold": "Slip out the front door!"})
 			var text := "%s reached! " % str(data.medal).capitalize()
-			hud.say(text + ("Leave by the front door, or push for more." if data.medal != "gold" else "Slip out the front door!"), Hud.MEDALS[data.medal], 4.5)
+			hud.say(text + leave["gold" if data.medal == "gold" else "early"], Hud.MEDALS[data.medal], 4.5)
 			sfx.play("craft")
 		"finished":
 			mode = Mode.RESULT
@@ -583,6 +621,10 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			var new_best := progress.add_result(level.raw.id, data)
 			progress.save()
 			hud.show_result(data, new_best, new_pranks)
+
+
+func _cry(who: Bystander) -> String:
+	return "squawk" if who.data.get("model", "") == "gull" else "yowl"
 
 
 func _at_baz(height: float) -> Vector3:
@@ -595,10 +637,11 @@ func _play_prank(data: Dictionary) -> void:
 	_speak(prank.line, 3.0)
 	sfx.play(prank.react)
 	pip_left = maxf(3.2, prank.time)
+	baz_view.wear(prank.react, prank.time + {"nip": -0.2, "net": -0.2}.get(prank.react, 9.0))
 	var points := "+%d" % data.gained
 	if data.chain > 1:
 		points += "   chain of %d!" % data.chain
-	hud.show_pip(prank.name, points)
+	hud.show_pip(prank.name, points, _baz_on_right())
 	match prank.react:
 		"burn":
 			baz_view.stain(Color("ff3b1f"), 4.0)
@@ -611,6 +654,20 @@ func _play_prank(data: Dictionary) -> void:
 			Mk.puff(self, _at_baz(1.0), Color("fffdf7"), 90)
 		"itch":
 			Mk.puff(self, _at_baz(1.0), Color("a7c957"), 30)
+		"nip":
+			Mk.puff(self, _at_baz(0.8), Color("ff8a6b"), 14)
+		"net":
+			Mk.puff(self, _at_baz(1.0), Color("7fb3a5"), 18)
+		"freeze":
+			baz_view.stain(Color("7fc4ff"), 9.0)
+			Mk.puff(self, _at_baz(1.0), Color("dff4fa"), 60)
+		"kelp":
+			baz_view.stain(Color("7fae4a"), 14.0)
+			Mk.puff(self, _at_baz(1.1), Color("6d8f3a"), 40)
+		"soot":
+			Mk.puff(self, _at_baz(1.6), Color("35343a"), 26)
+		"feathers":
+			Mk.puff(self, _at_baz(1.2), Color("fffaf0"), 110)
 		"splat":
 			Mk.puff(self, _at_baz(1.3), Color("cfe8f3"), 14)
 		"slip":

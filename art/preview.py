@@ -43,11 +43,13 @@ def tag_random():
 
 if __name__ == "__main__":
     out, rooms = sys.argv[1], sys.argv[2].split(",")
+    import common
+    if "cabin" in rooms or "seaside" in rooms:
+        common.choose("cabin")
     kit.reset()
     for r in rooms:
         importlib.import_module(r).build()
     tag_random()
-    import common
     for level in (0, 1):
         common.fill_light(level)
     setup(int(sys.argv[4]) if len(sys.argv) > 4 else 48)

@@ -1,5 +1,6 @@
 extends SceneTree
-## Renders a few staged moments to PNG, for checking the look by eye:
+## Renders a few staged moments to PNG, for checking the look by eye. Add
+## `seaside` after the folder for the second level:
 ##   godot --path . --fixed-fps 60 --script res://tests/screenshots.gd -- /output/folder
 
 var out: String
@@ -8,10 +9,15 @@ var main: Node
 
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]
-	Progress.file_path = "user://screenshot_progress.json"
+	# Each run starts with nothing saved, and two can run side by side.
+	Progress.file_path = "user://screenshots_%d.json" % OS.get_process_id()
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	_run.call_deferred()
+
+
+func _finalize() -> void:
+	DirAccess.remove_absolute(Progress.file_path)
 
 
 func _snap(name: String, seconds := 0.6) -> void:
@@ -45,6 +51,10 @@ func rigged(item: String, spot: String) -> void:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().size() > 1:
+		await _seaside()
+		quit()
+		return
 	await _snap("1_title", 1.0)
 	for i in [0, 2, 4, 5, 9, 10]:
 		main.progress.add_prank(main.level.raw.pranks[i])
@@ -135,3 +145,81 @@ func _run() -> void:
 	main.sim._finish("left")
 	await _snap("8_result")
 	quit()
+
+
+## Baz about his business at a stop of his routine.
+func _busy(index: int, floor_index: int, x: float) -> void:
+	main._begin()
+	main.sim.safe_time = 60.0
+	main.sim.player.place(floor_index, x)
+	main.sim.routine_index = index
+	main.sim.task = main.level.raw.routine[index]
+	var at: Dictionary = main.level.spots[main.sim.task.spot]
+	main.sim.baz.place(int(at.floor), main.sim.task.get("x", at.x))
+	main.camera.position = Vector3(clampf(x, 5.0, 15.0), main.camera.position.y, main.camera.position.z)
+
+
+func _caught_out(index: int, item: String, floor_index: int, x: float) -> void:
+	_busy(index, floor_index, x)
+	main.sim._arrive()
+	main.sim._trigger(main.level.find_prank(item, main.sim.task.spot))
+
+
+func _seaside() -> void:
+	main.hud.level_picked.emit("seaside")
+	await _snap("s1_title", 1.0)
+	_busy(0, 0, 10.4)
+	await _snap("s2_armchair", 1.6)
+	_busy(1, 0, 6.0)
+	await _snap("s3_tin", 1.6)
+	_busy(2, 1, 4.2)
+	await _snap("s4_suncream", 1.6)
+	_busy(3, 1, 14.6)
+	await _snap("s5_tub", 1.6)
+	_busy(4, 1, 15.8)
+	await _snap("s6_scope", 1.6)
+	_busy(5, 0, 14.8)
+	await _snap("s7_hammock", 1.8)
+	main.wide_shot = true
+	await _snap("s8_wide", 1.6)
+	main.wide_shot = false
+	_caught_out(0, "crab", 0, 10.6)
+	await _snap("s9_crab", 0.9)
+	_caught_out(2, "plumage", 1, 4.6)
+	await _snap("s10_feathers", 1.2)
+	_caught_out(3, "ice", 1, 14.4)
+	await _snap("s11_ice", 1.2)
+	_caught_out(3, "kelp", 1, 14.4)
+	await _snap("s12_kelp", 1.2)
+	_caught_out(4, "soot", 1, 15.8)
+	await _snap("s13_soot", 1.0)
+	_caught_out(5, "bungee", 0, 14.8)
+	main.sim.rigged["pool"] = main.level.find_prank("ice", "pool")
+	await _snap("s14_pool", 2.0)
+	_busy(1, 0, 12.4)
+	main.sim.rigged["deck_door"] = main.level.find_prank("honey", "deck_door")
+	main.sim.baz.place(0, 11.0)
+	main.sim._trigger(main.level.find_prank("net", "den_floor"))
+	await _snap("s15_net", 1.0)
+	_busy(1, 1, 3.8)
+	main.sim.baz.place(1, 2.95)
+	main.sim.rigged["bin"] = main.level.find_prank("kelp", "bin")
+	main.sim._trigger(main.level.find_prank("soap", "wash_floor"))
+	await _snap("s16_chute", 0.35)
+	main.sim.player.place(0, 3.4)
+	await _snap("s17_bin", 1.6)
+	_busy(0, 0, 14.6)
+	main.sim.rigged["den_floor"] = main.level.find_prank("net", "den_floor")
+	var kai: Bystander = main.sim.bystander("lifeguard")
+	kai.come()
+	kai.actor.place(0, 17.3)
+	main.sim.bystander("gull").actor.place(0, 15.6)
+	await _snap("s18_kai", 1.4)
+	main.sim._startle("gull")
+	await _snap("s19_gull", 0.5)
+	main.sim.score = 430
+	main.sim._finish("left")
+	await _snap("s20_result", 0.3)
+	main._to_title()
+	main.hud.show_book(main.progress)
+	await _snap("s21_book", 0.3)

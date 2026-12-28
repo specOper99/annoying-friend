@@ -7,6 +7,7 @@ const FLOOR_HEIGHT := 3.2
 var raw: Dictionary
 var spots: Dictionary = {}
 var spot_order: Array = []
+var entrance := "" # the way out for you, and in for visitors
 
 
 static func load_file(path: String) -> LevelData:
@@ -17,13 +18,22 @@ static func load_file(path: String) -> LevelData:
 	for spot: Dictionary in level.raw.spots:
 		level.spots[spot.id] = spot
 		level.spot_order.append(spot.id)
+		if spot.get("exit", false):
+			level.entrance = spot.id
 	return level
+
+
+## A line this level words in its own way, or the usual one.
+func say(key: String, usual: String) -> String:
+	return raw.get("lines", {}).get(key, usual)
 
 
 ## Returns a list of authoring mistakes; empty means the level is consistent.
 func validate() -> Array[String]:
 	var problems: Array[String] = []
 	var items: Dictionary = raw.items
+	if entrance == "":
+		problems.append("there is no way out")
 	for spot: Dictionary in raw.spots:
 		if room_at(int(spot.floor), spot.x).is_empty():
 			problems.append("spot %s is outside every room" % spot.id)
@@ -107,7 +117,7 @@ func best_link(f1: int, x1: float, f2: int, x2: float, is_player: bool, used: Ar
 		for from_a: bool in [true, false]:
 			var near: Array = link.a if from_a else link.b
 			var far: Array = link.b if from_a else link.a
-			if int(near[0]) != f1:
+			if int(near[0]) != f1 or (from_a and link.get("down_only", false)):
 				continue
 			var cost: float = absf(x1 - near[1]) + link_length(link) \
 				+ route_cost(int(far[0]), far[1], f2, x2, is_player, used + [link.id])

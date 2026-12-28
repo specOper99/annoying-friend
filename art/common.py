@@ -5,10 +5,29 @@ from kit import *
 
 BACK, FRONT, LANE, H, SLAB = -2.5, 1.5, -0.7, 3.2, 0.2
 W = ("#8a5430", "#4c2a15")
-HOLES = [(1, 0.1, 1.1), (1, 15.2, 18.4), (2, 0.1, 1.1)]  # floor index, x from, x to
+# Every place Baz has moved into: which modules build it, which rooms they
+# make, and where its floors are open. Holes: floor index, x from, x to.
+SETS = {
+    "house": {
+        "level": "couch_dweller", "modules": ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"],
+        "rooms": ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"], "outside": "shell",
+        "holes": [(1, 0.1, 1.1), (1, 15.2, 18.4), (2, 0.1, 1.1)],
+    },
+    "cabin": {
+        "level": "seaside", "modules": ["cabin", "seaside"],
+        "rooms": ["galley", "den", "washroom", "bunkroom", "deck", "terrace", "beach"], "outside": "seaside", "exposure": 1.0,
+        "holes": [(1, 9.0, 12.2), (1, 13.1, 14.1)],
+    },
+}
+HOLES = list(SETS["house"]["holes"])
 
 
-def shell(name, x0, x1, level, wallpaper, dado, floor_mat, floor_print=None, dado_h=0.95, dado_print=None):
+def choose(name):
+    HOLES[:] = SETS[name]["holes"]
+    return SETS[name]
+
+
+def shell(name, x0, x1, level, wallpaper, dado, floor_mat, floor_print=None, dado_h=0.95, dado_print=None, light_x=None):
     y = level * H
     begin(name, "static", (0, y, 0))
     mid, w = (x0 + x1) / 2, x1 - x0
@@ -66,7 +85,7 @@ def shell(name, x0, x1, level, wallpaper, dado, floor_mat, floor_print=None, dad
     # Dividing wall on the left side, seen edge-on
     if x0 > 0:
         side_wall(x0, wallpaper, dado, dado_h, trim)
-    pendant(mid, top)
+    pendant(light_x or mid, top)
 
 
 def back_spans(level, x0, x1):
@@ -85,7 +104,7 @@ def side_wall(x, wallpaper, dado, dado_h, trim):
     box((0.17, dado_h, LANE - BACK), (x, dado_h / 2, (LANE + BACK) / 2), dado, 0.008)
     box((0.14, top - 2.25, FRONT - LANE), (x, (top + 2.25) / 2, (FRONT + LANE) / 2), wallpaper, 0.004)
     box((0.22, 2.25, 0.09), (x, 1.125, LANE + 0.03), trim, 0.015)
-    box((0.22, 0.1, FRONT - LANE), (x, 2.27, (FRONT + LANE) / 2), trim, 0.015)
+    box((0.22, 0.1, FRONT - LANE + 0.03), (x, 2.27, (FRONT + LANE) / 2 + 0.015), trim, 0.015)
 
 
 def pendant(x, top, z=-0.9):
@@ -124,7 +143,7 @@ def books(x0, x1, y, z, h):
         x += t + 0.002
 
 
-def window(x, y, w, h):
+def window(x, y, w, h, sea=False):
     im, d = canvas(256, 340, "#000")
     for j in range(340):
         t = j / 340
@@ -132,8 +151,15 @@ def window(x, y, w, h):
         d.line((0, j, 256, j), fill=tuple(c))
     for px, pr in ((40, 70), (130, 50), (215, 80)):
         d.ellipse((px - pr, 270 - pr * 0.4, px + pr, 270 + pr * 1.8), fill="#2f4438")
+    if sea:
+        d.rectangle((0, 214, 256, 340), fill="#5f8f96")
+        d.rectangle((0, 214, 256, 222), fill="#d8a583")
+        for i in range(14):
+            r = random.Random(i)
+            q, j = r.randint(0, 230), 226 + i * 8
+            d.line((q, j, q + r.randint(12, 40), j), fill="#c9c0a6", width=2)
     name = "view%.1f%.1f" % (x + origin[0], y + origin[1])
-    panel(w, h, (x, y, 0.035), flat(name, im.filter(ImageFilter.GaussianBlur(3)), 0.1, 0.8))
+    panel(w, h, (x, y, 0.035), flat(name, im.filter(ImageFilter.GaussianBlur(1.5 if sea else 3)), 0.1, 0.8))
     m = paint("#e6d9bd", 0.4, 0.25)
     for dx, sx, sy, dy in ((-w / 2, 0.08, h + 0.1, 0), (w / 2, 0.08, h + 0.1, 0), (0, 0.04, h, 0), (0, w, 0.04, h * 0.18)):
         box((sx, sy, 0.07), (x + dx, y + dy, 0.05), m, 0.012)

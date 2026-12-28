@@ -5,6 +5,8 @@ extends SceneTree
 
 const Bot := preload("res://tests/bot.gd")
 const LEVEL := "res://data/levels/couch_dweller.json"
+const SEASIDE := "res://data/levels/seaside.json"
+const SEASIDE_PLAN := Bot.SEASIDE_PLAN
 const DT := 1.0 / 60.0
 
 var failures := 0
@@ -31,6 +33,10 @@ func check(ok: bool, what: String) -> void:
 
 func new_sim() -> GameSim:
 	return GameSim.new(LevelData.load_file(LEVEL))
+
+
+func seaside() -> GameSim:
+	return GameSim.new(LevelData.load_file(SEASIDE))
 
 
 func run_for(sim: GameSim, seconds: float, input := {}) -> void:
@@ -464,19 +470,24 @@ func test_progress_keeps_the_best_and_merges() -> void:
 	b.add_prank(sim.level.raw.pranks[1])
 	run_for(sim, 5.0)
 	b.keep_day(sim)
-	b.day_at = a.day_at + 5.0
+	b.days[sim.level.raw.id].at = a.days.x.at + 5.0
 	a.merge_text(b.to_text())
 	check(a.best("x") == {"score": 380, "medal": "gold", "chain": 3, "days": 2}, str(a.best("x")))
 	check(a.found(sim.level) == 2, "pranks from both")
 	var day := a.open_day(sim.level)
 	check(day != null and day.time_left == sim.time_left, "the newer day comes along")
 	# Finishing that day later must not be undone by an old copy.
-	a.day = ""
-	a.day_at += 5.0
+	check(a.last_level() == sim.level.raw.id, "and is the one to go back to")
+	a.clear_day(sim.level.raw.id)
+	a.days[sim.level.raw.id].at += 10.0
 	a.merge_text(b.to_text())
-	check(a.day == "", "a finished day stays finished")
+	check(a.open_day(sim.level) == null, "a finished day stays finished")
+	# A save from before there were two levels
+	var old := Progress.new()
+	old.merge_text(JSON.stringify({"version": 1, "levels": {"couch_dweller": {"score": 9, "medal": "", "chain": 1, "days": 1}}, "pranks": {}, "day": b.days[sim.level.raw.id].day, "day_level": "couch_dweller", "day_left": 325.0, "day_score": 0, "day_at": 5.0}))
+	check(old.best("couch_dweller").score == 9 and old.open_day(sim.level) != null and old.day_left("couch_dweller") == 325, "an old save still opens")
 	var before := a.to_text()
-	for text: String in ["", "[]", "{", '{"levels":{"x":4},"pranks":[1],"day_at":"now"}', '{"levels":{"x":{"score":"9","medal":"platinum"}}}']:
+	for text: String in ["", "[]", "{", '{"levels":{"x":4},"pranks":[1],"days":{"x":{"day":4,"at":"now"},"y":7}}', '{"levels":{"x":{"score":"9","medal":"platinum"}}}']:
 		a.merge_text(text)
 	check(a.to_text() == before, "junk changes nothing")
 
@@ -499,6 +510,105 @@ func test_level_can_be_won_with_gold() -> void:
 		["shelf", "search"], ["couch", "rig"], ["phone", "rig"], ["basket", "rig"],
 		["stair_top", "rig"], ["toybox", "search"], ["craft"], ["bed", "rig"],
 	])
+	for i in roundi(331.0 / DT):
+		sim.step(DT, bot.input())
+	print("    ", sim.result, " errands done: ", bot.index)
+	check(sim.result.get("medal", "") == "gold", "bot earns gold")
+
+
+# --- The second level ------------------------------------------------------
+
+func test_seaside_is_consistent() -> void:
+	var level := LevelData.load_file(SEASIDE)
+	check(level.validate().is_empty(), str(level.validate()))
+	check(level.entrance == "boardwalk", "the boardwalk is the way out")
+	var keys := {}
+	for path: String in [LEVEL, SEASIDE]:
+		for prank: Dictionary in LevelData.load_file(path).raw.pranks:
+			check(not keys.has(Progress.key(prank)), "the prank book tells %s apart" % prank.name)
+			keys[Progress.key(prank)] = true
+
+
+func test_seaside_routine_repeats() -> void:
+	var sim := seaside()
+	sim.player.place(1, 17.95)
+	sim.hidden_in = "screen"
+	var visits := {}
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind == "use":
+			visits[data.task.spot] = visits.get(data.task.spot, 0) + 1)
+	run_for(sim, 320)
+	print("    ", visits)
+	check(visits.size() == 6 and visits.values().min() >= 2, "every stop, more than once")
+
+
+func test_chute_only_goes_down() -> void:
+	var sim := seaside()
+	sim.safe_time = 100.0
+	sim.player.place(0, 0.8)
+	check(sim.link_here(1).is_empty(), "no climbing up it")
+	check(sim.level.best_link(0, 0.8, 1, 0.8, true).link.id != "chute", "no route up it either")
+	check(sim.level.best_link(1, 1.0, 0, 1.0, true).link.id == "chute", "but the quick way down")
+	sim.player.place(1, 0.8)
+	var heard := []
+	sim.event.connect(func(kind: String, _data: Dictionary) -> void: heard.append(kind))
+	sim.step(DT, {"climb": -1})
+	run_for(sim, 0.7)
+	check(sim.player.floor_index == 0 and sim.player.link.is_empty(), "slides all the way without help")
+	check("slide" in heard and "slid" in heard, "and says so")
+
+
+func test_soap_sends_him_down_the_chute() -> void:
+	var sim := seaside()
+	sim.player.place(1, 17.95)
+	sim.hidden_in = "screen"
+	rig(sim, "soap", "wash_floor")
+	rig(sim, "kelp", "bin")
+	sim.baz.place(1, 4.5)
+	sim.task = sim.level.raw.routine[2]
+	check(run_until(sim, func() -> bool: return sim.state == GameSim.Baz.THROWN, 5.0), "he slips")
+	run_for(sim, GameSim.THROW_TIME * 0.4)
+	check(absf(sim.baz_pos().y - LevelData.FLOOR_HEIGHT) < 0.01 and not sim.baz_in_chute(), "first across the floor")
+	run_for(sim, GameSim.THROW_TIME * 0.3)
+	check(absf(sim.baz_pos().x - 0.8) < 0.01 and sim.baz_in_chute(), "then down the chute")
+	run_for(sim, 0.6)
+	check(sim.baz.floor_index == 0 and sim.landed == ["Laundry day", "Dirty laundry"], str(sim.landed))
+
+
+func test_hammock_launches_him_into_the_pool() -> void:
+	var sim := seaside()
+	sim.player.place(1, 17.95)
+	sim.hidden_in = "screen"
+	rig(sim, "bungee", "hammock")
+	rig(sim, "ice", "pool")
+	sim.baz.place(0, 15.0)
+	sim.task = sim.level.raw.routine[5]
+	sim.routine_index = 5
+	check(run_until(sim, func() -> bool: return sim.landed.size() == 2, 8.0), str(sim.landed))
+	check(run_until(sim, func() -> bool: return sim.state == GameSim.Baz.WALK, 8.0), "and he gets over it")
+
+
+func test_ice_cream_bell_and_lifeguard() -> void:
+	var sim := seaside()
+	sim.player.place(1, 18.72)
+	sim.safe_time = 400.0
+	sim._complete_action({"kind": "distract", "spot": "icebell"})
+	check(run_until(sim, func() -> bool: return sim.state == GameSim.Baz.USE and sim.task.spot == "boardwalk", 40.0), "he runs for ice cream")
+	check(sim.baz.facing == 1, "looking down the beach")
+	var seen := {}
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if data.has("who") and data.who.data.id == "lifeguard":
+			seen[kind] = true)
+	run_for(sim, 130)
+	check(seen.has("visit") and seen.has("visit_over") and seen.has("stop"), "Kai does the rounds: %s" % str(seen.keys()))
+
+
+func test_seaside_can_be_won_with_gold() -> void:
+	var sim := seaside()
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind in ["prank", "disarmed", "spotted", "caught", "rigged", "bystander_hit", "witness", "finished"]:
+			print("    %5.1f %s %s %d" % [330.0 - sim.time_left, kind, data.get("prank", {}).get("name", ""), sim.score]))
+	var bot := Bot.new(sim, SEASIDE_PLAN.duplicate())
 	for i in roundi(331.0 / DT):
 		sim.step(DT, bot.input())
 	print("    ", sim.result, " errands done: ", bot.index)

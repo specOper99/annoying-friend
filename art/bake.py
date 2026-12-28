@@ -2,7 +2,7 @@
 texture per room, so the game only has to show finished pictures on simple
 geometry.
 
-    python art/bake.py [texture size] [samples] [room,room,...]
+    python art/bake.py [house|cabin] [texture size] [samples] [room,room,...]
 """
 import json
 import os
@@ -22,15 +22,13 @@ import common
 import kit
 import preview
 
-ROOMS = ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"]
-OUT = os.environ.get("BAKE_OUT") or os.path.join(HERE, "..", "assets", "house")
 # Everywhere the game camera and the close-up camera can look from (x, y, z).
 EYES = [(5.6, 3.9, 14.2), (10, 3.9, 14.2), (14.4, 3.9, 14.2), (10, 4.3, 21.5), (5.5, 4.3, 20), (5, 6.9, 16), (8, 5.4, 14.4)]
 
 
-def build_all():
+def build_all(modules):
     kit.reset()
-    for r in ROOMS:
+    for r in modules:
         __import__(r).build()
     for level in (0, 1):
         common.fill_light(level)
@@ -90,7 +88,7 @@ def split_hidden(merged):
                 continue
             close = Vector((c.x, c.y - 4.0, c.z + 0.5))
             pts = [c] + [c.lerp(me.vertices[i].co, 0.92) for i in p.vertices[:8]]
-            if p.area > 0.4:
+            if p.area > 0.2:
                 a = [me.vertices[i].co for i in p.vertices]
                 pts += [a[0].lerp(a[2], t).lerp(a[1].lerp(a[-1], t), s) for t in np.linspace(0.05, 0.95, 9) for s in np.linspace(0.05, 0.95, 5)]
             for eye in eyes + [close]:
@@ -216,7 +214,7 @@ def denoise(a, size):
     return np.clip(out if k == 1 else zoom(out, (k, k, 1), order=1, grid_mode=True, mode="nearest"), 0, None)
 
 
-def export(room, obs, spots):
+def export(room, obs, spots, out):
     for ob in obs:
         name = ob.name.split(":")[1]
         ob.name = name
@@ -232,21 +230,23 @@ def export(room, obs, spots):
     bpy.ops.object.select_all(action="DESELECT")
     for ob in obs:
         ob.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, room + ".glb"), use_selection=True, export_materials="NONE",
+    bpy.ops.export_scene.gltf(filepath=os.path.join(out, room + ".glb"), use_selection=True, export_materials="NONE",
                               export_normals=False, export_attributes=False, export_yup=True)
 
 
 def main():
-    size = int(sys.argv[1]) if len(sys.argv) > 1 else 2048
-    samples = int(sys.argv[2]) if len(sys.argv) > 2 else 128
-    only = sys.argv[3].split(",") if len(sys.argv) > 3 else ROOMS
-    os.makedirs(OUT, exist_ok=True)
-    import shell
-    shell.backdrop(os.path.join(OUT, "backdrop.webp"))
-    with open(os.path.join(HERE, "..", "data", "levels", "couch_dweller.json")) as f:
+    place = sys.argv[1] if len(sys.argv) > 1 else "house"
+    size = int(sys.argv[2]) if len(sys.argv) > 2 else 2048
+    samples = int(sys.argv[3]) if len(sys.argv) > 3 else 128
+    chosen = common.choose(place)
+    only = sys.argv[4].split(",") if len(sys.argv) > 4 else chosen["rooms"]
+    out = os.environ.get("BAKE_OUT") or os.path.join(HERE, "..", "assets", place)
+    os.makedirs(out, exist_ok=True)
+    __import__(chosen["outside"]).backdrop(os.path.join(out, "backdrop.webp"))
+    with open(os.path.join(HERE, "..", "data", "levels", chosen["level"] + ".json")) as f:
         spots = {s["id"]: s for s in json.load(f)["spots"]}
     t = time.time()
-    build_all()
+    build_all(chosen["modules"])
     merged = merge()
     print("merged %.0fs" % (time.time() - t), flush=True)
     split_hidden(merged)
@@ -259,13 +259,13 @@ def main():
         light = denoise(bake(obs, size // 2, "DIFFUSE", {"DIRECT", "INDIRECT"}, samples), size)
         shine = denoise(bake(obs, size // 2, "GLOSSY", {"DIRECT", "INDIRECT", "COLOR"}, max(16, samples // 3)), size)
         emit = bake(obs, size, "EMIT", None, 1)
-        x = np.clip(np.nan_to_num(color * light + shine + emit) * 1.25, 0, 50)
+        x = np.clip(np.nan_to_num(color * light + shine + emit) * chosen.get("exposure", 1.25), 0, 50)
         # Gentle shoulder, so lamps glow without hard clipped edges.
         x = np.where(x > 0.7, 0.7 + 0.3 * (1 - np.exp(-(x - 0.7) / 0.3)), x)
         srgb = np.where(x <= 0.0031308, x * 12.92, 1.055 * np.maximum(x, 1e-6) ** (1 / 2.4) - 0.055)
         im = Image.fromarray((np.clip(srgb, 0, 1)[::-1] * 255 + 0.5).astype(np.uint8))
-        im.save(os.path.join(OUT, room + ".webp"), quality=88, method=6)
-        export(room, obs, spots)
+        im.save(os.path.join(out, room + ".webp"), quality=88, method=6)
+        export(room, obs, spots, out)
         print("%s: %d triangles, %.0fs" % (room, tris, time.time() - t), flush=True)
 
 

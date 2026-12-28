@@ -8,6 +8,7 @@ signal restart_pressed
 signal continue_pressed
 signal book_pressed
 signal title_pressed
+signal level_picked(id: String)
 
 const INK := Color("2b1a10")
 const CREAM := Color("fbeed3")
@@ -17,7 +18,9 @@ const PAPER := Color("f3e2bf")
 const BRASS := Color("b98a45")
 const MEDALS := {"bronze": Color("d08c4f"), "silver": Color("c3cfd9"), "gold": GOLD}
 
+var levels: Array = [] # every LevelData there is
 var level: LevelData
+var ticks: Dictionary = {} # medal -> its mark on the annoyance bar
 var play: Control
 var menu: Control
 var annoy_fill: ColorRect
@@ -49,8 +52,9 @@ var hidden_shade: ColorRect
 var touch: TouchPad
 
 
-func setup(level_data: LevelData) -> void:
-	level = level_data
+func setup(all_levels: Array) -> void:
+	levels = all_levels
+	level = levels[0]
 	play = _full()
 	hidden_shade = ColorRect.new()
 	hidden_shade.color = Color(0.08, 0.04, 0.02, 0.0)
@@ -67,6 +71,12 @@ func setup(level_data: LevelData) -> void:
 	play.add_child(touch)
 	menu = _full()
 	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func use_level(level_data: LevelData) -> void:
+	level = level_data
+	for medal: String in ticks:
+		ticks[medal].position.x = annoy_width * level.raw.medals[medal] / _scale_max() - 12
 
 
 func _full() -> Control:
@@ -143,7 +153,8 @@ func _build_annoyance() -> void:
 		var tick := Panel.new()
 		tick.add_theme_stylebox_override("panel", _style(MEDALS[medal], 12, 0, INK))
 		tick.size = Vector2(24, 24)
-		tick.position = Vector2(annoy_width * level.raw.medals[medal] / _scale_max() - 12, -3)
+		tick.position.y = -3
+		ticks[medal] = tick
 		annoy_fill.get_parent().add_child(tick)
 	fume_fill = _bar(box, 5, GOLD)
 	fume_label = _label(box, " ", 15, GOLD)
@@ -261,7 +272,10 @@ func _build_pip() -> void:
 	pip.visible = false
 
 
-func show_pip(title: String, points: String) -> void:
+func show_pip(title: String, points: String, on_left := false) -> void:
+	pip.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT if on_left else Control.PRESET_TOP_RIGHT)
+	pip.grow_horizontal = Control.GROW_DIRECTION_END if on_left else Control.GROW_DIRECTION_BEGIN
+	pip.position += Vector2(14 if on_left else -14, 98)
 	pip_title.text = title
 	pip_points.text = points
 	pip_points.visible = points != ""
@@ -362,7 +376,7 @@ func _refresh_prompt(sim: GameSim) -> void:
 func _visitor_status(sim: GameSim) -> String:
 	for who in sim.bystanders:
 		if who.data.has("arrives") and who.present():
-			return who.data.name + (" is leaving" if who.leaving else " is inspecting")
+			return who.data.name + " " + ("is leaving" if who.leaving else str(who.data.get("busy", "is inspecting")))
 	var next := sim.next_visit()
 	return "" if next.is_empty() else "%s in %d:%02d" % [next.name, int(next.left) / 60, int(next.left) % 60]
 
@@ -464,11 +478,12 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 	var box := _open_menu(Control.PRESET_CENTER_LEFT, Vector2(50, 0))
 	play.visible = false
 	_label(box, "Annoying Friend", 54, PINK)
+	_level_cards(box, progress)
 	_label(box, level.raw.intro, 20, INK)
-	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nYour hideout is at the very top of the red ladder.", 18, Color(INK, 0.8))
+	_label(box, level.raw.get("tip", "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nYour hideout is at the very top of the red ladder."), 18, Color(INK, 0.8))
 	_controls_help(box)
 	var best := progress.best(level.raw.id)
-	if best.days > 0 or not progress.pranks.is_empty():
+	if best.days > 0 or progress.found(level) > 0:
 		var row := _button_row(box)
 		if best.medal != "":
 			_disc(row, best.medal, 30)
@@ -476,13 +491,41 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 		_label(row, "Pranks found: %d of %d" % [progress.found(level), level.raw.pranks.size()], 20, INK)
 	var buttons := _button_row(box)
 	if can_continue:
-		_button(buttons, "Continue  (%d:%02d left)" % [int(progress.day_left) / 60, int(progress.day_left) % 60], continue_pressed)
+		_button(buttons, "Continue  (%d:%02d left)" % [progress.day_left(level.raw.id) / 60, progress.day_left(level.raw.id) % 60], continue_pressed)
 		_button(buttons, "New day", start_pressed, false)
 	else:
-		_button(buttons, "Start: " + level.raw.title, start_pressed)
+		_button(buttons, "Start", start_pressed)
 	_button(buttons, "Prank book", book_pressed, false)
 	if not progress.works:
 		_label(box, "This browser won't let the game save your progress.", 16, PINK)
+
+
+## One card per place he has moved into; the open one is lit.
+func _level_cards(box: Node, progress: Progress) -> void:
+	var row := _button_row(box)
+	for one: LevelData in levels:
+		var id: String = one.raw.id
+		var open := one == level
+		var card := _button(row, one.raw.title, start_pressed, false)
+		card.pressed.disconnect(card.pressed.get_connections()[0].callable)
+		card.add_theme_font_size_override("font_size", 21)
+		card.custom_minimum_size.x = 270
+		if open:
+			for state: String in ["normal", "hover", "pressed", "focus"]:
+				card.add_theme_stylebox_override(state, _style(Color("fff3d2"), 14, 12, PINK))
+		else:
+			card.pressed.connect(func() -> void: level_picked.emit(id))
+		var medal: String = progress.best(id).medal
+		if medal != "":
+			card.alignment = HORIZONTAL_ALIGNMENT_LEFT # makes room for the medal
+			_disc(card, medal, 24)
+			var disc: Control = card.get_child(-1)
+			disc.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+			disc.offset_left = -36
+			disc.offset_right = -12
+			disc.offset_top = -12
+			disc.offset_bottom = 12
+			disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 ## Every prank in the level. The ones never landed only tell you where.
@@ -490,7 +533,7 @@ func show_book(progress: Progress) -> void:
 	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
 	play.visible = false
 	_label(box, "Prank book", 42, PINK)
-	_label(box, "%d of %d found" % [progress.found(level), level.raw.pranks.size()], 20, INK)
+	_label(box, "%s: %d of %d found" % [level.raw.title, progress.found(level), level.raw.pranks.size()], 20, INK)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
@@ -524,7 +567,8 @@ func show_pause() -> void:
 func show_result(r: Dictionary, new_best: bool, new_pranks: Array) -> void:
 	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
 	play.visible = false
-	var heading := "Baz is packing a bag!" if r.medal == "gold" else ("Baz is having second thoughts" if r.won else "Baz is staying another month")
+	var words: Dictionary = level.raw.get("results", {"gold": "Baz is packing a bag!", "won": "Baz is having second thoughts", "lost": "Baz is staying another month"})
+	var heading: String = words["gold" if r.medal == "gold" else ("won" if r.won else "lost")]
 	_label(box, heading, 40, INK if r.won else PINK)
 	if r.won:
 		var row := HBoxContainer.new()

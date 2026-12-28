@@ -2,6 +2,14 @@ extends RefCounted
 ## Plays a level through the same inputs a person has: a list of errands, done
 ## in order, while steering clear of Baz. Used to prove levels are winnable.
 
+## A day at the seaside that ends in gold.
+const SEASIDE_PLAN := [
+	["bucket", "search"], ["tub", "rig"], ["crate", "search"], ["den_floor", "rig"], ["washshelf", "search"],
+	["terrace_floor", "rig"], ["bin", "rig"], ["grill", "search"], ["scope", "rig"], ["freezer", "search"], ["pool", "rig"],
+	["cupboard", "search"], ["armchair", "rig"], ["tackle", "search"], ["hammock", "rig"], ["suitcase", "search"],
+	["craft"], ["suncream", "rig"], ["tin", "rig"], ["wash_floor", "rig"],
+]
+
 var sim: GameSim
 var errands: Array # [spot id] or [spot id, "craft"], or ["wait", spot id, state]
 var index := 0
@@ -16,7 +24,7 @@ func input() -> Dictionary:
 	if index >= errands.size():
 		# Everything is set: sit tight until he has walked into enough of it.
 		if sim.medal() == "gold" or sim.rigged.is_empty():
-			return _go("front_door", true)
+			return _go(sim.level.entrance, true)
 		return {} if sim.hidden_in != "" or sim.player.floor_index == 2 else _dodge()
 	var errand: Array = errands[index]
 	if errand[0] == "craft":
@@ -90,7 +98,11 @@ func _dodge() -> Dictionary:
 			best = spot
 	if best_cost >= 50.0:
 		# Cornered by the ladder: use it.
-		return _steer(1 - p.floor_index, 0.6)
+		var out := 0.6
+		for link: Dictionary in sim.level.raw.links:
+			if link.kind == "ladder" and int(link.a[0]) == 0:
+				out = link.a[1]
+		return _steer(1 - p.floor_index, out)
 	if absf(best.x - p.x) < 0.08:
 		return {"interact": true}
 	return _steer(p.floor_index, best.x)

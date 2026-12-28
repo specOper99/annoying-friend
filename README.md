@@ -7,3 +7,15 @@ In a browser it is stored by `web/shell.html` in localStorage and, on claude.ai,
 in the player's private document as well. Elsewhere it is `user://progress.json`.
 Changing a level file or the simulation's variables drops a day in progress, but
 never the records.
+
+## Levels
+
+A level is a file in `data/levels` plus a set of baked rooms in
+`assets/<place>`. To add one:
+
+1. Write the level file. `place` names the art folder and `front` the part that
+   is outside every room; `cast`, `lines`, `leave` and `results` are optional.
+   Prank spots need ids no other level uses, since the prank book is shared.
+2. Model the rooms in `art/`, add the place to `SETS` in `art/common.py`, then
+   run `python art/bake.py <place> 2048 24`.
+3. Add the file to `LEVELS` in `scripts/main.gd`.

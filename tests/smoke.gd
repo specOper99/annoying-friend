@@ -53,6 +53,7 @@ func _run() -> void:
 	root.add_child(main)
 	await process_frame
 	var kept: bool = main.progress.best("couch_dweller").score == score and score > 0 and main.progress.pranks.size() == 7
+	kept = kept and main.level.raw.id == "couch_dweller"
 	main._continue()
 	kept = kept and main.sim.pockets == {"glue": 2} and is_equal_approx(main.sim.time_left, left)
 	print("Progress kept: ", kept, ", save size ", main.progress.to_text().length())
@@ -60,6 +61,21 @@ func _run() -> void:
 	for i in 50:
 		main._save_day()
 	print("One save takes %.2f ms" % ((Time.get_ticks_usec() - clock) / 50000.0))
+	# Now the seaside, without losing the half-finished day at home.
+	main._to_title()
+	main.hud.level_picked.emit("seaside")
+	main._begin()
+	await process_frame
+	main.set_physics_process(false)
+	bot = Bot.new(main.sim, Bot.SEASIDE_PLAN.duplicate())
+	while not main.sim.finished:
+		main.sim.step(1.0 / 60.0, bot.input())
+		await process_frame
+	print("Seaside finished: ", main.sim.result)
+	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
+	kept = kept and main.progress.best("seaside").medal == "gold" and main.progress.open_day(main.levels.couch_dweller) != null
+	main.hud.show_book(main.progress)
+	print("Both levels kept: ", kept)
 	DirAccess.remove_absolute(Progress.file_path)
 	ok = ok and kept
 	quit(0 if ok else 1)
