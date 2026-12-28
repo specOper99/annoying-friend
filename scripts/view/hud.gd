@@ -8,6 +8,8 @@ signal restart_pressed
 signal continue_pressed
 signal book_pressed
 signal title_pressed
+signal highlights_pressed
+signal skip_pressed
 signal level_picked(id: String)
 
 const INK := Color("2b1a10")
@@ -52,6 +54,10 @@ var pip_title: Label
 var pip_points: Label
 var pip_plan: Label # what he does next, for the periscope
 var hidden_shade: ColorRect
+var caption: Label # the prank on screen, in the highlights
+var caption_points: Label
+var subtitle: Label # what Baz is saying
+var curtain: ColorRect # closed between two scenes
 var touch: TouchPad
 
 
@@ -582,7 +588,48 @@ func show_pause() -> void:
 	_button(buttons, "Start over", restart_pressed, false)
 
 
-func show_result(r: Dictionary, new_best: bool, new_pranks: Array) -> void:
+## The highlights: black bars, the name of the prank, and a way out.
+func show_film() -> void:
+	close_menu()
+	play.visible = false
+	curtain = ColorRect.new()
+	curtain.color = INK
+	curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(curtain)
+	for top: bool in [true, false]:
+		var bar := ColorRect.new()
+		bar.color = INK
+		bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
+		bar.offset_bottom = 64.0 if top else 0.0
+		bar.offset_top = 0.0 if top else -100.0
+		menu.add_child(bar)
+	var title := _label(menu, "Highlights of the day", 26, GOLD)
+	title.position = Vector2(28, 14)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", -4)
+	menu.add_child(words)
+	words.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	words.offset_left = 28
+	words.offset_top = -92
+	caption = _label(words, "", 36, CREAM)
+	caption_points = _label(words, "", 24, PINK)
+	subtitle = _label(menu, "", 26, CREAM)
+	subtitle.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	subtitle.offset_left = 420
+	subtitle.offset_right = -160
+	subtitle.offset_top = -100
+	subtitle.offset_bottom = 0
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var skip := _button(menu, "Skip", skip_pressed)
+	skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	skip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	skip.position -= Vector2(28, 22)
+
+
+func show_result(r: Dictionary, new_best: bool, new_pranks: Array, film := false) -> void:
 	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
 	play.visible = false
 	var words: Dictionary = level.raw.get("results", {"gold": "Baz is packing a bag!", "won": "Baz is having second thoughts", "lost": "Baz is staying another month"})
@@ -613,4 +660,6 @@ func show_result(r: Dictionary, new_best: bool, new_pranks: Array) -> void:
 		found.custom_minimum_size.x = 520
 	var buttons := _button_row(box)
 	_button(buttons, "Play again", restart_pressed)
+	if film:
+		_button(buttons, "Watch highlights", highlights_pressed, false)
 	_button(buttons, "Title screen", title_pressed, false)

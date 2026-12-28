@@ -2,6 +2,14 @@ extends RefCounted
 ## Plays a level through the same inputs a person has: a list of errands, done
 ## in order, while steering clear of Baz. Used to prove levels are winnable.
 
+## A day at home that ends in gold, with a chain of seven.
+const HOME_PLAN := [
+	["desk", "search"], ["cabinet", "search"], ["shower", "rig"], ["trunk", "search"], ["bath_door", "rig"],
+	["cupboard", "search"], ["sink", "rig"], ["shelf", "search"], ["couch", "rig"],
+	["basket", "rig"], ["stair_top", "rig"], ["toybox", "search"], ["craft"], ["bed", "rig"],
+	["laptop", "distract"],
+]
+
 ## A day at the seaside that ends in gold.
 const SEASIDE_PLAN := [
 	["bucket", "search"], ["tub", "rig"], ["crate", "search"], ["den_floor", "rig"], ["washshelf", "search"],

@@ -8,6 +8,12 @@ in the player's private document as well. Elsewhere it is `user://progress.json`
 Changing a level file or the simulation's variables drops a day in progress, but
 never the records.
 
+## Highlights
+
+`scripts/highlights.gd` keeps the input of the day and a few snapshots, and
+plays the best chain back by running the simulation again. That only works
+while the simulation has no randomness of its own.
+
 ## Levels
 
 A level is a file in `data/levels` plus a set of baked rooms in

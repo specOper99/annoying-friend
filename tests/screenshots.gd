@@ -1,7 +1,10 @@
 extends SceneTree
 ## Renders a few staged moments to PNG, for checking the look by eye. Add
-## `seaside` after the folder for the second level:
+## `seaside` after the folder for the second level, or `film` and a level id for
+## its highlights:
 ##   godot --path . --fixed-fps 60 --script res://tests/screenshots.gd -- /output/folder
+
+const Bot := preload("res://tests/bot.gd")
 
 var out: String
 var main: Node
@@ -51,6 +54,10 @@ func rigged(item: String, spot: String) -> void:
 
 
 func _run() -> void:
+	if "film" in OS.get_cmdline_user_args():
+		await _film(OS.get_cmdline_user_args()[-1])
+		quit()
+		return
 	if OS.get_cmdline_user_args().size() > 1:
 		await _seaside()
 		quit()
@@ -223,3 +230,26 @@ func _seaside() -> void:
 	main._to_title()
 	main.hud.show_book(main.progress)
 	await _snap("s21_book", 0.3)
+
+
+## A whole day by the bot, then every prank of the highlights as it goes off.
+func _film(id: String) -> void:
+	main.hud.level_picked.emit(id)
+	main._begin()
+	main.set_physics_process(false)
+	RenderingServer.render_loop_enabled = false
+	var bot := Bot.new(main.sim, (Bot.SEASIDE_PLAN if id == "seaside" else Bot.HOME_PLAN).duplicate())
+	while not main.sim.finished:
+		main._advance(1.0 / 60.0, bot.input())
+	await _snap("f0_result", 0.3)
+	main.hud.highlights_pressed.emit()
+	main.set_physics_process(true)
+	RenderingServer.render_loop_enabled = false
+	for i in main.tape.best.size():
+		while main.mode == main.Mode.REPLAY and (main.tape.scene < i or main.tape.since() < 38):
+			await process_frame
+		await _snap("f%d" % (i + 1), 0.0)
+		RenderingServer.render_loop_enabled = false
+	while main.mode == main.Mode.REPLAY:
+		await process_frame
+	await _snap("f9_back", 0.3)

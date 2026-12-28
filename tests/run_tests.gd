@@ -613,3 +613,50 @@ func test_seaside_can_be_won_with_gold() -> void:
 		sim.step(DT, bot.input())
 	print("    ", sim.result, " errands done: ", bot.index)
 	check(sim.result.get("medal", "") == "gold", "bot earns gold")
+
+
+# --- Highlights ------------------------------------------------------------
+
+func test_highlights_show_the_best_chain_again() -> void:
+	for path: String in [LEVEL, SEASIDE]:
+		var level := LevelData.load_file(path)
+		var sim := GameSim.new(level)
+		var tape := Highlights.new()
+		var chains := [[]]
+		sim.event.connect(func(kind: String, data: Dictionary) -> void:
+			if kind == "prank":
+				tape.add_prank(data)
+				if data.chain == 1:
+					chains.append([])
+				chains[-1].append([data.prank.name, data.gained]))
+		var bot := Bot.new(sim, (SEASIDE_PLAN if path == SEASIDE else Bot.HOME_PLAN).duplicate())
+		while not sim.finished:
+			var input: Dictionary = bot.input()
+			tape.record(sim, input)
+			sim.step(DT, input)
+		var longest: int = chains.map(func(c: Array) -> int: return c.size()).max()
+		check(tape.best.size() == longest and longest > 3, "keeps the longest chain")
+		check(tape.start(level), "the film opens")
+		var again := []
+		var on_screen := []
+		tape.sim.event.connect(func(kind: String, data: Dictionary) -> void:
+			if kind == "prank":
+				again.append([data.prank.name, data.gained])
+				on_screen.append(not tape.skipping()))
+		var frames := 0
+		while not tape.over() and frames < 10000:
+			tape.advance(DT)
+			frames += 1
+		check(again in chains, "the same pranks for the same points: %s" % str(again))
+		check(again.size() == longest and false not in on_screen, "every one of them on screen")
+		check(frames < longest * 60 * 7, "without dawdling: %d s" % (frames / 60))
+
+
+func test_highlights_need_a_prank() -> void:
+	var sim := new_sim()
+	var tape := Highlights.new()
+	for i in 1000:
+		tape.record(sim, {})
+		sim.step(DT, {})
+	check(not tape.start(sim.level), "nothing to show")
+	check(tape.marks.size() <= 3, "and little kept")

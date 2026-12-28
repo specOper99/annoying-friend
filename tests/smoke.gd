@@ -23,21 +23,17 @@ func _run() -> void:
 		quit(1)
 		return
 	main.set_physics_process(false) # the bot supplies the input instead
-	var bot := Bot.new(main.sim, [
-		["desk", "search"], ["cabinet", "search"], ["shower", "rig"], ["trunk", "search"], ["bath_door", "rig"],
-		["cupboard", "search"], ["sink", "rig"], ["shelf", "search"], ["couch", "rig"],
-		["basket", "rig"], ["stair_top", "rig"], ["toybox", "search"], ["craft"], ["bed", "rig"],
-		["laptop", "distract"],
-	])
+	var bot := Bot.new(main.sim, Bot.HOME_PLAN.duplicate())
 	var seen := {}
 	main.sim.event.connect(func(kind: String, data: Dictionary) -> void:
 		if data.has("who"): seen[data.who.data.id] = true)
 	while not main.sim.finished:
-		main.sim.step(1.0 / 60.0, bot.input())
+		main._advance(1.0 / 60.0, bot.input())
 		await process_frame
 	print("Bystanders involved: ", seen.keys())
 	print("Smoke run finished: ", main.sim.result)
 	var ok: bool = main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
+	ok = await _watch(main, 7) and ok
 	# Come back later: the record is there, and so is a day left halfway.
 	main.set_physics_process(true)
 	main._begin()
@@ -69,13 +65,33 @@ func _run() -> void:
 	main.set_physics_process(false)
 	bot = Bot.new(main.sim, Bot.SEASIDE_PLAN.duplicate())
 	while not main.sim.finished:
-		main.sim.step(1.0 / 60.0, bot.input())
+		main._advance(1.0 / 60.0, bot.input())
 		await process_frame
 	print("Seaside finished: ", main.sim.result)
 	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
+	ok = await _watch(main, 8) and ok
 	kept = kept and main.progress.best("seaside").medal == "gold" and main.progress.open_day(main.levels.couch_dweller) != null
 	main.hud.show_book(main.progress)
 	print("Both levels kept: ", kept)
 	DirAccess.remove_absolute(Progress.file_path)
 	ok = ok and kept
 	quit(0 if ok else 1)
+
+
+## Watches the highlights from the results, which must change nothing.
+func _watch(main: Node, pranks: int) -> bool:
+	var day: GameSim = main.sim
+	var before: String = main.progress.to_text()
+	main.hud.highlights_pressed.emit()
+	var shown := {}
+	var frames := 0
+	main.set_physics_process(true)
+	while main.mode == main.Mode.REPLAY and frames < 6000:
+		await process_frame
+		if main.mode == main.Mode.REPLAY:
+			shown[main.hud.caption.text] = true
+		frames += 1
+	main.set_physics_process(false)
+	shown.erase("")
+	print("Highlights: %d pranks in %d s" % [shown.size(), frames / 60])
+	return shown.size() == pranks and main.mode == main.Mode.RESULT and main.sim == day and main.progress.to_text() == before

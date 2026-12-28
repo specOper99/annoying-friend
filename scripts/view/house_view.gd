@@ -133,10 +133,11 @@ func _build_marker(spot: Dictionary) -> void:
 	markers[spot.id] = marker
 
 
-func refresh(sim: GameSim, delta: float) -> void:
+## `filming` lights the room Baz is in, and leaves out the helpful markers.
+func refresh(sim: GameSim, delta: float, filming := false) -> void:
 	clock += delta
 	# Dim the rooms you are not in, just enough to guide the eye.
-	var here := sim.player.room_id()
+	var here := sim.baz.room_id() if filming else sim.player.room_id()
 	for id: String in room_materials:
 		var level_of_light := 1.0 if id in [here, front] or here == "" else 0.8
 		var m: StandardMaterial3D = room_materials[id]
@@ -152,7 +153,7 @@ func refresh(sim: GameSim, delta: float) -> void:
 		var marker: MeshInstance3D = markers[id]
 		var is_rigged := sim.rigged.has(id)
 		var is_full: bool = not sim.stock.get(id, []).is_empty()
-		marker.visible = is_rigged or is_full
+		marker.visible = (is_rigged or is_full) and not filming
 		if marker.visible:
 			marker.rotation.y = clock * 2.0
 			marker.position.y = level.spots[id].floor * H + 2.0 + sin(clock * 3.0) * 0.05

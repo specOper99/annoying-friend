@@ -4,7 +4,10 @@ extends Node3D
 const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json"]
 const H := LevelData.FLOOR_HEIGHT
 
-enum Mode { TITLE, PLAY, PAUSE, RESULT }
+enum Mode { TITLE, PLAY, PAUSE, RESULT, REPLAY }
+
+## Where the camera stands for each prank of the highlights, seen from Baz.
+const SHOTS := [Vector3(-1.3, 0.4, 6.0), Vector3(1.4, 0.8, 5.8), Vector3(-0.6, -0.2, 6.1), Vector3(0.9, 1.1, 5.9)]
 
 var mode := Mode.TITLE
 var levels: Dictionary = {} # level id -> LevelData, in playing order
@@ -34,6 +37,11 @@ var step_timer := 0.0
 var progress := Progress.new()
 var save_in := Progress.EVERY # seconds until the day is saved again
 var look_in := 0.0 # seconds until the next look for a copy from the account
+var tape := Highlights.new() # today so far, for the highlights
+var played: GameSim # the real day, while the highlights are on
+var new_best := false
+var film_scene := -1
+var film_focus := Vector3.ZERO
 var new_pranks: Array = [] # names of pranks landed today for the first time ever
 
 
@@ -51,6 +59,8 @@ func _ready() -> void:
 	hud.restart_pressed.connect(_begin)
 	hud.continue_pressed.connect(_continue)
 	hud.title_pressed.connect(_to_title)
+	hud.highlights_pressed.connect(_watch)
+	hud.skip_pressed.connect(_end_film)
 	hud.book_pressed.connect(func() -> void: hud.show_book(progress))
 	hud.resume_pressed.connect(func() -> void:
 		mode = Mode.PLAY
@@ -184,12 +194,19 @@ func _speech_label(parent: Node3D) -> Label3D:
 func _use(new_sim: GameSim) -> void:
 	sim = new_sim
 	new_pranks = []
+	tape = Highlights.new()
 	sim.event.connect(_on_sim_event)
+	_clean_up()
+
+
+## Nothing from the scene before carries over into the next.
+func _clean_up() -> void:
 	baz_view.tint_left = 0.0
 	baz_view.take_off()
 	speech_left = 0.0
 	pip_left = 0.0
 	extra_left.clear()
+	gasp_left.clear()
 	hud.hide_pip()
 	hud.toast_left = 0.0
 
@@ -254,6 +271,8 @@ func _press(key: Key) -> void:
 			elif mode == Mode.PAUSE:
 				mode = Mode.PLAY
 				hud.close_menu()
+			elif mode == Mode.REPLAY:
+				_end_film()
 
 
 func _any_key(keys: Array) -> bool:
@@ -282,11 +301,62 @@ func _read_input() -> Dictionary:
 
 func _physics_process(delta: float) -> void:
 	if mode == Mode.PLAY:
-		sim.step(delta, _read_input())
+		_advance(delta, _read_input())
 		# Only between steps, when nothing is half done.
 		save_in -= delta
 		if save_in <= 0.0 and mode == Mode.PLAY:
 			_save_day()
+	elif mode == Mode.REPLAY:
+		tape.advance(delta)
+		if tape.over():
+			_end_film()
+
+
+func _advance(delta: float, input: Dictionary) -> void:
+	tape.record(sim, input)
+	sim.step(delta, input)
+
+
+# --- Highlights -----------------------------------------------------------
+
+func _watch() -> void:
+	if not tape.start(level):
+		return
+	played = sim
+	sim = tape.sim
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if not tape.skipping():
+			_on_sim_event(kind, data))
+	mode = Mode.REPLAY
+	_clean_up()
+	hud.show_film()
+
+
+func _end_film() -> void:
+	if mode != Mode.REPLAY:
+		return
+	sim = played
+	mode = Mode.RESULT
+	_clean_up()
+	camera.rotation = Vector3.ZERO
+	camera.position = _camera_goal()
+	hud.show_result(sim.result, new_best, new_pranks, true)
+
+
+## Follows Baz from a new side for every prank, drifting a little, and leans in
+## as it goes off.
+func _film_camera(delta: float) -> void:
+	hud.curtain.visible = tape.skipping()
+	var focus := Vector3(sim.baz_pos().x, sim.baz_pos().y + 0.98, baz_view.position.z)
+	var since := tape.since() / 60.0
+	var away: Vector3 = SHOTS[tape.scene % SHOTS.size()]
+	away = away.rotated(Vector3.UP, since * 0.05) * lerpf(1.0, 0.84, smoothstep(-0.2, 0.35, since))
+	if film_scene != tape.scene or tape.skipping():
+		film_scene = tape.scene
+		film_focus = focus
+	film_focus = film_focus.lerp(focus, minf(1.0, delta * 7.0))
+	camera.position = film_focus + away
+	camera.look_at(film_focus)
 
 
 func _process(delta: float) -> void:
@@ -299,22 +369,27 @@ func _process(delta: float) -> void:
 			if mode == Mode.TITLE:
 				_to_title()
 	if mode != Mode.PAUSE:
-		_animate(delta)
-	_move_camera(delta)
+		_animate(delta * (tape.speed() if mode == Mode.REPLAY else 1.0))
+	if mode == Mode.REPLAY:
+		_film_camera(delta)
+	else:
+		_move_camera(delta)
 
 
 func _animate(delta: float) -> void:
-	house.refresh(sim, delta)
+	house.refresh(sim, delta, mode == Mode.REPLAY)
 	hud.refresh(sim, delta)
 	_show_player(delta)
 	_show_baz(delta)
 	_show_bystanders(delta)
 	speech_left = maxf(0.0, speech_left - delta)
-	speech.visible = speech_left > 0.0
+	speech.visible = speech_left > 0.0 and mode != Mode.REPLAY
+	if mode == Mode.REPLAY:
+		hud.subtitle.text = speech.text if speech_left > 0.0 else ""
 	speech.position = baz_view.position + Vector3(0, 2.3, 0.4)
-	if not wide_shot:
+	if not wide_shot and mode != Mode.REPLAY:
 		speech.position.x = clampf(speech.position.x, camera.position.x - 5.2, camera.position.x + 5.2)
-	if sim.spying and pip_left <= 0.0:
+	if sim.spying and pip_left <= 0.0 and mode != Mode.REPLAY:
 		_show_periscope()
 	if pip_left > 0.0:
 		pip_left -= delta
@@ -423,7 +498,10 @@ func _show_baz(delta: float) -> void:
 	var pip := sim.bystander("driver")
 	baz_view.visible = not sim.baz_in_chute()
 	baz_view.pizza.visible = pip != null and pip.served and sim.state == GameSim.Baz.USE and sim.task.spot == level.entrance
-	_place(baz_view, sim.baz_pos(), depth, delta)
+	# Standing in the bathtub, not through it.
+	var using: bool = sim.state == GameSim.Baz.USE or (sim.state == GameSim.Baz.REACT and sim.reaction.trigger == "use")
+	var lift := 0.24 if using and sim.task.pose == "shower" else 0.0
+	_place(baz_view, sim.baz_pos() + Vector2(0, lift), depth, delta)
 	baz_view.show_pose(pose, sim.baz.facing, delta)
 	_show_sight()
 
@@ -436,7 +514,7 @@ func _show_bystanders(delta: float) -> void:
 		var label: Label3D = extra_speech[id]
 		view.visible = who.present()
 		extra_left[id] = maxf(0.0, extra_left.get(id, 0.0) - delta)
-		label.visible = extra_left[id] > 0.0
+		label.visible = extra_left[id] > 0.0 and mode != Mode.REPLAY
 		if not who.present():
 			view.position.x = who.actor.pos().x
 			label.position = Vector3(minf(who.actor.pos().x, 20.5), 2.2, 0.5)
@@ -505,7 +583,7 @@ func _show_sight() -> void:
 	sight.material_override.albedo_color = Color(1, 0.15, 0.25, 0.55) if angry else Color(1, 0.95, 0.35, 0.42)
 
 
-func _move_camera(delta: float) -> void:
+func _camera_goal() -> Vector3:
 	var goal := Vector3(10, 4.3, 21.5)
 	if mode == Mode.TITLE:
 		goal = Vector3(5.5, 4.3, 20)
@@ -514,7 +592,11 @@ func _move_camera(delta: float) -> void:
 		# Rise with you to the hideout, keeping some of the house in view.
 		var climbed := clampf(sim.player.pos().y / H - 1.0, 0.0, 1.0)
 		goal += Vector3(0, 3.2, 3.0) * climbed
-	camera.position = camera.position.lerp(goal, minf(1.0, delta * 4.0))
+	return goal
+
+
+func _move_camera(delta: float) -> void:
+	camera.position = camera.position.lerp(_camera_goal(), minf(1.0, delta * 4.0))
 	camera.rotation.x = -0.055
 
 
@@ -598,9 +680,11 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("caught")
 		"prank":
 			_play_prank(data)
-			if progress.add_prank(data.prank):
-				new_pranks.append(data.prank.name)
-			save_in = 0.0
+			if mode == Mode.PLAY:
+				tape.add_prank(data)
+				if progress.add_prank(data.prank):
+					new_pranks.append(data.prank.name)
+				save_in = 0.0
 		"unrigged":
 			hud.say("Took back: " + level.raw.items[data.item].name)
 			sfx.play("pop")
@@ -647,12 +731,12 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			var text := "%s reached! " % str(data.medal).capitalize()
 			hud.say(text + leave["gold" if data.medal == "gold" else "early"], Hud.MEDALS[data.medal], 4.5)
 			sfx.play("craft")
-		"finished":
+		"finished" when mode == Mode.PLAY:
 			mode = Mode.RESULT
 			hud.hide_pip()
-			var new_best := progress.add_result(level.raw.id, data)
+			new_best = progress.add_result(level.raw.id, data)
 			progress.save()
-			hud.show_result(data, new_best, new_pranks)
+			hud.show_result(data, new_best, new_pranks, not tape.best.is_empty())
 
 
 func _cry(who: Bystander) -> String:
@@ -668,12 +752,16 @@ func _play_prank(data: Dictionary) -> void:
 	var prank: Dictionary = data.prank
 	_speak(prank.line, 3.0)
 	sfx.play(prank.react)
-	pip_left = maxf(3.2, prank.time)
 	baz_view.wear(prank.react, prank.time + {"nip": -0.2, "net": -0.2}.get(prank.react, 9.0))
 	var points := "+%d" % data.gained
 	if data.chain > 1:
 		points += "   chain of %d!" % data.chain
-	hud.show_pip(prank.name, points, _baz_on_right())
+	if mode == Mode.REPLAY:
+		hud.caption.text = prank.name
+		hud.caption_points.text = points
+	else:
+		pip_left = maxf(3.2, prank.time)
+		hud.show_pip(prank.name, points, _baz_on_right())
 	match prank.react:
 		"burn":
 			baz_view.stain(Color("ff3b1f"), 4.0)
