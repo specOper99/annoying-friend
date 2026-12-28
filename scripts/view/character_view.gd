@@ -480,6 +480,19 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			snap = 40.0
 			face = "scream"
 			brow = 1.0
+		"shove":
+			var heave := maxf(0.0, sin(clock * 9.0))
+			bend = 0.3 + heave * 0.12
+			ar = Vector2(0.1, 0.2)
+			al = Vector2(0.1, 0.2)
+			er = 2.0 - heave * 0.25
+			el = 2.0 - heave * 0.25
+			ll = 0.45
+			lr = -0.35
+			kr = 0.5
+			look = 0.0
+			brow = -1.0
+			face = "shout"
 		"inspect":
 			bend = 0.32
 			look = sin(clock * 1.3) * 0.55

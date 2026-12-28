@@ -14,6 +14,7 @@ var markers: Dictionary = {}
 var traps: Dictionary = {}
 var room_materials: Dictionary = {}
 var clock := 0.0
+var doors: Array[DoorView] = []
 var door_hinge: Node3D
 var doorway: Node3D
 
@@ -25,6 +26,11 @@ func setup(level_data: LevelData) -> void:
 	_build_backdrop()
 	_build_door()
 	for spot: Dictionary in level.raw.spots:
+		if spot.get("door", false):
+			var view := DoorView.new()
+			add_child(view)
+			view.setup(spot, level, _picture_material(load(DoorView.ART + ".webp")))
+			doors.append(view)
 		_build_marker(spot)
 	for room: Dictionary in level.raw.rooms:
 		_build_lamp(room)
@@ -129,6 +135,10 @@ func refresh(sim: GameSim, delta: float) -> void:
 		var level_of_light := 1.0 if id in [here, "shell"] or here == "" else 0.8
 		var m: StandardMaterial3D = room_materials[id]
 		m.albedo_color = m.albedo_color.lerp(Color(level_of_light, level_of_light, level_of_light), minf(1.0, delta * 5.0))
+	var cat := sim.bystander("cat")
+	for view in doors:
+		var door := sim.door(view.door_id)
+		view.refresh(door, here, cat.actor if cat else null, sim.is_pushed(door), delta)
 	for id: String in markers:
 		var marker: MeshInstance3D = markers[id]
 		var is_rigged := sim.rigged.has(id)

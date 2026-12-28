@@ -331,7 +331,7 @@ func _refresh_prompt(sim: GameSim) -> void:
 		progress.value = 1.0 - sim.action.left / sim.action.total
 		prompt.visible = true
 		prompt_key.visible = false
-		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "startle": "Boo!", "distract": "Setting up..."}.get(sim.action.kind, "")
+		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "wedge": "Wedging...", "startle": "Boo!", "distract": "Setting up..."}.get(sim.action.kind, "")
 		return
 	var option := sim.available_action()
 	var up := not sim.link_here(1).is_empty()
@@ -426,8 +426,8 @@ func _controls_help(box: Node) -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 22)
 	box.add_child(grid)
-	for row: Array in [["A / D", "Walk"], ["W / S", "Stairs and ladder"], ["Shift", "Sneak (he hears footsteps)"],
-			["E or Space", "Search, rig, hide"], ["C", "Mix two items"], ["Tab", "See the whole house"], ["Esc", "Pause"]]:
+	for row: Array in [["A / D", "Walk"], ["W / S", "Stairs and ladder"], ["Shift", "Sneak (he hears steps and doors)"],
+			["E or Space", "Search, rig, hide, wedge a door"], ["C", "Mix two items"], ["Tab", "See the whole house"], ["Esc", "Pause"]]:
 		_label(grid, row[0], 18, PINK)
 		_label(grid, row[1], 18, INK)
 
@@ -437,7 +437,7 @@ func show_title() -> void:
 	play.visible = false
 	_label(box, "Annoying Friend", 54, PINK)
 	_label(box, level.raw.intro, 20, INK)
-	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nMind the cat, and keep the landlady off your traps.", 18, Color(INK, 0.8))
+	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nShut doors hide you. Mind the cat and the landlady.", 18, Color(INK, 0.8))
 	_controls_help(box)
 	_button(box, "Start: " + level.raw.title, start_pressed)
 

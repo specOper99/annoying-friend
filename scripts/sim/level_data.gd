@@ -30,6 +30,8 @@ func validate() -> Array[String]:
 		for item: String in spot.get("contains", []):
 			if not items.has(item):
 				problems.append("spot %s contains unknown item %s" % [spot.id, item])
+		if spot.get("door", false) and not raw.rooms.any(func(r: Dictionary) -> bool: return int(r.floor) == int(spot.floor) and r.x[1] == spot.x):
+			problems.append("door %s is not between two rooms" % spot.id)
 		if spot.has("distraction") and not spots.has(spot.distraction.to):
 			problems.append("distraction %s leads nowhere" % spot.id)
 	for prank: Dictionary in raw.pranks:

@@ -50,7 +50,10 @@
     { "id": "shower",      "name": "Shower",          "floor": 1, "x": 1.9,  "prop": "shower", "z": -1.7, "hint": "What if the water were a different colour?" },
     { "id": "sink",        "name": "Toothbrush",      "floor": 1, "x": 3.5,  "prop": "sink", "z": -2.0, "hint": "His toothpaste is far too mild" },
     { "id": "cabinet",     "name": "Bathroom cabinet","floor": 1, "x": 4.7,  "prop": "cabinet", "z": -2.1, "contains": ["soap", "dye"] },
-    { "id": "bath_door",   "name": "Bathroom doorway","floor": 1, "x": 6.0,  "prop": "film", "z": 0, "hint": "See-through things are hard to see" },
+    { "id": "bath_door",   "name": "Bathroom door",   "floor": 1, "x": 6.0,  "prop": "door", "z": 0, "door": true },
+    { "id": "bedroom_door","name": "Bedroom door",    "floor": 1, "x": 13.0, "prop": "door", "z": 0, "door": true },
+    { "id": "kitchen_door","name": "Kitchen door",    "floor": 0, "x": 6.0,  "prop": "door", "z": 0, "door": true },
+    { "id": "hall_door",   "name": "Living room door","floor": 0, "x": 13.0, "prop": "door", "z": 0, "door": true },
     { "id": "toybox",      "name": "Party box",       "floor": 1, "x": 7.3,  "prop": "toybox", "z": -1.7, "contains": ["balloon"] },
     { "id": "bed",         "name": "Bed",             "floor": 1, "x": 9.6,  "prop": "bed", "z": -1.4, "hint": "Something soft that bursts would fit under the pillow" },
     { "id": "wardrobe",    "name": "Wardrobe",        "floor": 1, "x": 12.0, "prop": "wardrobe", "z": -1.8, "hide": true },
@@ -66,6 +69,8 @@
     { "item": "glue",       "spot": "couch",       "name": "One with the couch",  "category": "sticky", "trigger": "use",  "points": 25, "react": "stuck", "time": 5.0, "line": "Why... won't... it... let GO!" },
     { "item": "glue",       "spot": "phone",       "name": "Long-distance call",  "category": "sticky", "trigger": "use",  "points": 20, "react": "stuck", "time": 4.5, "line": "Mum? MUM? I can't hang up!" },
     { "item": "film",       "spot": "bath_door",   "name": "Invisible wall",      "category": "sticky", "trigger": "walk", "points": 20, "react": "splat", "time": 3.5, "line": "Mmmpf?!" },
+    { "item": "glue",       "spot": "hall_door",   "name": "Hard to let go",      "category": "sticky", "trigger": "walk", "points": 20, "react": "stuck", "time": 4.0, "line": "The door is holding ME!" },
+    { "item": "flour",      "spot": "kitchen_door","name": "Baker's welcome",     "category": "messy",  "trigger": "walk", "points": 20, "react": "puff",  "time": 3.5, "line": "Who keeps flour UP there?!" },
     { "item": "dye",        "spot": "shower",      "name": "Feeling blue",        "category": "colour", "trigger": "use",  "points": 25, "react": "blue",  "time": 4.0, "line": "I'm a BLUEBERRY!" },
     { "item": "flour_bomb", "spot": "bed",         "name": "Pillow surprise",     "category": "messy",  "trigger": "use",  "points": 35, "react": "puff",  "time": 4.0, "line": "It SNOWED?!" },
     { "item": "flour",      "spot": "basket",      "name": "Powdered laundry",    "category": "messy",  "trigger": "land", "points": 25, "react": "puff",  "time": 3.5, "line": "Achoo! ACHOO!" },
@@ -74,7 +79,7 @@
     { "item": "soap",       "spot": "doormat",     "name": "Unwelcome mat",       "category": "slip",   "trigger": "walk", "points": 25, "react": "slip",  "time": 3.0, "line": "The PIZZA!" }
   ],
   "bystanders": [
-    { "id": "cat", "name": "Biscuit", "resident": true, "start": [0, 8.0], "speed": 1.2, "trips_on": ["slip"], "penalty": 15,
+    { "id": "cat", "name": "Biscuit", "resident": true, "flap": true, "start": [0, 8.0], "speed": 1.2, "trips_on": ["slip"], "penalty": 15,
       "hit_line": "Mrrrow!",
       "startle": { "text": "Startle Biscuit (loud!)", "stay": 3.5, "cooldown": 30, "line": "Biscuit? What was that?" },
       "route": [
@@ -84,14 +89,14 @@
         { "at": [1, 16.4], "stay": 24, "pose": "loaf" },
         { "at": [1, 8.3], "stay": 24, "pose": "sit" }
       ] },
-    { "id": "landlady", "name": "Mrs. Crumb", "speed": 1.35, "arrives": [55, 165], "trips_on": ["slip", "sticky"], "penalty": 40, "witness": 15,
+    { "id": "landlady", "name": "Mrs. Crumb", "speed": 1.35, "arrives": [55, 165], "trips_on": ["slip", "sticky", "messy"], "penalty": 40, "witness": 15,
       "bell_line": "Inspection! Only me!", "chat_line": "And who might YOU be, young man?", "witness_line": "Well, I NEVER!", "hit_line": "This is going in the report!", "leave_line": "I'll be back.",
       "route": [
         { "at": [0, 15.6], "stay": 4, "pose": "inspect", "line": "Hmm. Dusty." },
         { "at": [0, 8.9], "stay": 7, "pose": "inspect", "line": "Is that couch... occupied?" },
         { "at": [1, 14.3], "stay": 6, "pose": "inspect", "line": "I'm writing this down." }
       ] },
-    { "id": "driver", "name": "Pip", "speed": 2.2, "trips_on": ["slip", "sticky"], "penalty": 25, "witness": 10,
+    { "id": "driver", "name": "Pip", "speed": 2.2, "trips_on": ["slip", "sticky", "messy"], "penalty": 25, "witness": 10,
       "door": [0, 19.55], "patience": 13, "served_line": "Moon Pizza! Enjoy!", "witness_line": "Ha! Best delivery ever!", "hit_line": "The pepperoni!", "leave_line": "Bye now!",
       "route": [ { "at": [0, 16.2], "stay": 3.5, "pose": "carry", "line": "Hello? Pizza?" } ] }
   ],

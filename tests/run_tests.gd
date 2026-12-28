@@ -276,6 +276,83 @@ func test_floor_traps_can_be_taken_back() -> void:
 	check(sim.rigged.is_empty() and sim.pockets == {"soap": 1}, "soap is back in the pocket")
 
 
+func test_shut_doors_block_sight() -> void:
+	for open: bool in [false, true]:
+		var sim := new_sim()
+		sim.baz.place(0, 12.0)
+		sim.baz.facing = 1
+		sim._set_state(GameSim.Baz.USE)
+		sim.use_left = 9.0
+		sim.player.place(0, 14.2)
+		sim.door("hall_door").open_left = 1.0 if open else 0.0
+		sim.step(DT, {})
+		check((sim.state == GameSim.Baz.NOTICE) == open, "open=%s" % open)
+
+
+func test_doors_creak_unless_you_sneak() -> void:
+	for sneak: bool in [true, false]:
+		var sim := new_sim()
+		sim._set_state(GameSim.Baz.USE)
+		sim.use_left = 9.0
+		sim.baz.place(0, 10.3)
+		sim.baz.facing = -1
+		sim.player.place(0, 14.5)
+		var heard := [false]
+		sim.event.connect(func(kind: String, _d: Dictionary) -> void:
+			if kind == "suspicious": heard[0] = true)
+		run_for(sim, 0.6, {"move": -1.0, "sneak": sneak})
+		check(heard[0] != sneak, "sneak=%s" % sneak)
+	var sim := new_sim()
+	sim.player.place(0, 14.5)
+	sim.baz.place(1, 9.0)
+	run_for(sim, 0.6, {"move": -1.0})
+	check(not sim.door("hall_door").is_shut() and sim.player.x < 13.0, "it opens as you walk through")
+	run_for(sim, 1.6, {"move": -1.0})
+	check(sim.door("hall_door").is_shut(), "and shuts behind you")
+
+
+func test_wedged_door_holds_baz_up() -> void:
+	var sim := new_sim()
+	sim.baz.place(0, 10.0)
+	sim.player.place(0, 13.3)
+	sim._set_state(GameSim.Baz.CHASE)
+	sim.last_seen = {"floor": 0, "x": 14.5}
+	check(sim.available_action().get("kind", "") == "wedge", "offered in a chase")
+	sim.step(DT, {"interact": true})
+	run_for(sim, 0.6)
+	check(sim.door("hall_door").wedged, "wedged")
+	run_for(sim, 1.5)
+	check(sim.baz.x < 13.0 and sim.baz.held and sim.times_caught == 0, "he is stuck behind it, at %.2f" % sim.baz.x)
+	tuck_away(sim)
+	check(run_until(sim, func() -> bool: return sim.baz.x > 13.2, 4.0), "but forces it in the end")
+	check(sim.door("hall_door").cooldown > 0.0, "no new wedge right away")
+
+
+func test_wedge_never_traps_anyone_for_good() -> void:
+	var sim := new_sim()
+	tuck_away(sim)
+	var used: Array = []
+	var tours := [0]
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind == "visit_over": tours[0] += 1
+		if kind == "use": used.append(data.task.spot))
+	for i in roundi(200.0 / DT):
+		for one in sim.doors:
+			if sim._can_wedge(one):
+				sim._complete_action({"kind": "wedge", "spot": one.id})
+		sim.step(DT, {})
+	check(used.size() >= 6, "his day goes on, got %s" % [used])
+	check(tours[0] >= 1, "Mrs. Crumb finishes a round")
+
+
+func test_door_pranks() -> void:
+	for pair: Array in [["glue", "hall_door"], ["flour", "kitchen_door"]]:
+		var sim := new_sim()
+		tuck_away(sim)
+		rig(sim, pair[0], pair[1])
+		check(run_until(sim, func() -> bool: return sim.score == 20, 60.0), pair[1])
+
+
 func test_time_runs_out() -> void:
 	var sim := new_sim()
 	tuck_away(sim)

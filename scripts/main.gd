@@ -285,6 +285,8 @@ func _show_baz(delta: float) -> void:
 				pose = "stuck_sit"
 			elif pose == "stuck" and sim.reaction.spot == "phone":
 				pose = "stuck_phone"
+	if sim.baz.held:
+		pose = "shove"
 	if not sim.baz.link.is_empty() or sim.state == GameSim.Baz.THROWN:
 		depth = HouseView.LINK_Z
 	var pip := sim.bystander("driver")
@@ -326,6 +328,11 @@ func _show_bystanders(delta: float) -> void:
 				pose = "scold"
 			Bystander.Mood.HURT:
 				pose = "slip"
+		if who.actor.held:
+			pose = "shove"
+		if resident and sim.doors.any(func(d: Door) -> bool: return d.is_reached_by(who.actor, 1.0)):
+			depth = 0.3 # lined up with the flap
+			view.position.z = lerpf(view.position.z, depth, minf(1.0, delta * 9.0))
 		if gasp_left.get(id, 0.0) > 0.0 and who.mood != Bystander.Mood.HURT:
 			gasp_left[id] -= delta
 			pose = "gasp"
@@ -355,7 +362,11 @@ func _show_sight() -> void:
 	if not sight.visible:
 		return
 	var room := level.room_at(b.floor_index, b.x)
-	var reach := maxf(GameSim.DOORWAY_SIGHT, (room.x[1] - b.x) if b.facing > 0 else (b.x - room.x[0]))
+	var reach: float = (room.x[1] - b.x) if b.facing > 0 else (b.x - room.x[0])
+	# He sees a little way into the next room, but only through an open door.
+	var beyond := maxf(reach, GameSim.DOORWAY_SIGHT)
+	if not sim.shut_door_between(b.floor_index, b.x, b.x + beyond * b.facing):
+		reach = beyond
 	var end := clampf(b.x + reach * b.facing, 0.05, 19.95)
 	sight.mesh.size = Vector3(absf(end - b.x), 0.02, 0.9)
 	sight.position = Vector3((end + b.x) / 2, b.floor_index * H + 0.03, 0.55)
@@ -398,6 +409,25 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 		"lured":
 			_speak(data.line)
 			sfx.play("bell")
+		"door":
+			if not data.quiet:
+				# Baz's own doors creak lower, so you can tell he is coming.
+				sfx.play("creak", {"player": 1.25, "baz": 0.8}.get(data.opened_by, 1.0))
+		"door_shut":
+			sfx.play("latch")
+		"wedged":
+			hud.say("Wedged. That will hold him up for a bit.")
+			sfx.play("rig")
+		"door_stuck":
+			sfx.play("thud")
+			if data.actor == sim.baz:
+				_speak("Oi! Since when does this STICK?", 2.2)
+			else:
+				for who in sim.bystanders:
+					if who.actor == data.actor:
+						_bystander_says(who, "This door needs fixing!")
+		"door_forced":
+			sfx.play("thud", 0.8)
 		"hide", "unhide":
 			sfx.play("hide")
 		"use":

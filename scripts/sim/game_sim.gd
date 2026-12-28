@@ -30,6 +30,9 @@ const STARTLE_TIME := 0.35
 const CHAT_RANGE := 1.3
 const CHAT_TIME := 4.0
 const WITNESS_RANGE := 4.5
+const WEDGE_TIME := 0.5
+const CREAK := 5.0 # how far away he hears a door you open at a walk
+const SLEEP_CREAK := 2.5
 const WARNING := 12.0 # seconds of notice before a visitor arrives
 
 var level: LevelData
@@ -53,6 +56,10 @@ var stock: Dictionary = {} # spot id -> items still inside
 var rigged: Dictionary = {} # spot id -> prank
 var cooldowns: Dictionary = {} # distraction spot id -> seconds
 var pending: Array = [] # distractions about to go off
+
+# Doors
+var doors: Array[Door] = []
+var creak_x := INF # where you made a door creak this tick
 
 # Bystanders
 var bystanders: Array[Bystander] = []
@@ -90,6 +97,8 @@ func _init(level_data: LevelData) -> void:
 	for spot: Dictionary in level.raw.spots:
 		if spot.has("contains"):
 			stock[spot.id] = spot.contains.duplicate()
+		if spot.get("door", false):
+			doors.append(Door.new(spot))
 	task = level.raw.routine[0]
 	for info: Dictionary in level.raw.get("bystanders", []):
 		bystanders.append(Bystander.new(level, info))
@@ -108,12 +117,15 @@ func step(dt: float, input: Dictionary) -> void:
 			chain = 0
 	for id: String in cooldowns.keys():
 		cooldowns[id] = maxf(0.0, cooldowns[id] - dt)
+	_step_doors(dt)
 	_step_player(dt, input)
+	_push_doors(player, "player")
 	if finished:
 		return
 	_step_pending(dt)
 	_step_bystanders(dt)
 	_step_baz(dt)
+	_push_doors(baz, "baz")
 	if time_left == 0.0 and not finished:
 		_finish("time")
 
@@ -164,6 +176,88 @@ func _step_player(dt: float, input: Dictionary) -> void:
 	player.move_x(move * speed * dt)
 
 
+# --- Doors ----------------------------------------------------------------
+
+func door(id: String) -> Door:
+	for one in doors:
+		if one.id == id:
+			return one
+	return null
+
+
+func shut_door_between(on_floor: int, x1: float, x2: float) -> bool:
+	return doors.any(func(d: Door) -> bool: return d.is_shut() and d.stands_between(on_floor, x1, x2))
+
+
+func _step_doors(dt: float) -> void:
+	creak_x = INF
+	for one in doors:
+		one.cooldown = maxf(0.0, one.cooldown - dt)
+		if one.open_left > 0.0:
+			one.open_left -= dt
+			if one.is_shut():
+				event.emit("door_shut", {"door": one})
+
+
+## Doors give way to anyone walking at them.
+func _push_doors(actor: Actor, who: String) -> void:
+	if not actor.moving or actor.held:
+		return
+	for one in doors:
+		if not one.is_reached_by(actor, Door.NEAR) or (one.x - actor.x) * actor.facing < -0.25:
+			continue
+		if one.wedged:
+			# Only you know to kick the wedge away.
+			if actor != player or absf(one.x - actor.x) > 0.3:
+				continue
+			one.let_go()
+		if one.is_shut():
+			one.swing = actor.facing
+			var quiet := actor == player and sneaking
+			if actor == player and not quiet:
+				creak_x = one.x
+			event.emit("door", {"door": one, "opened_by": who, "quiet": quiet})
+		one.open_left = Door.STAY_OPEN
+
+
+## Stops someone at a wedged door until they have shoved it open.
+func _held_up(actor: Actor, before: float, dt: float) -> bool:
+	actor.held = false
+	if not actor.link.is_empty() or actor.x == before:
+		return false
+	for one in doors:
+		if not one.wedged or not one.is_reached_by(actor, Door.ARM) or (one.x - before) * actor.facing < 0.0:
+			continue
+		if absf(before - one.x) >= Door.ARM:
+			actor.x = one.x - Door.ARM * actor.facing
+		else:
+			actor.x = before
+		actor.held = true
+		if one.hold_left == Door.WEDGE_HOLDS:
+			event.emit("door_stuck", {"door": one, "actor": actor})
+		one.hold_left -= dt
+		if one.hold_left <= 0.0:
+			one.let_go()
+			actor.held = false
+			event.emit("door_forced", {"door": one})
+		return true
+	return false
+
+
+## True while somebody shoves against it.
+func is_pushed(one: Door) -> bool:
+	if not one.wedged:
+		return false
+	return (baz.held and one.is_reached_by(baz, Door.ARM + 0.05)) or bystanders.any(func(who: Bystander) -> bool:
+		return who.present() and who.actor.held and one.is_reached_by(who.actor, Door.ARM + 0.05))
+
+
+func _can_wedge(one: Door) -> bool:
+	if one.wedged or one.cooldown > 0.0 or one.is_reached_by(baz, Door.ARM):
+		return false
+	return not bystanders.any(func(who: Bystander) -> bool: return who.present() and one.is_reached_by(who.actor, Door.ARM))
+
+
 func link_here(climb: int) -> Dictionary:
 	if not player.link.is_empty():
 		return {}
@@ -190,7 +284,7 @@ func available_action() -> Dictionary:
 		var option := _option_for(spot)
 		if option.is_empty():
 			continue
-		var rank: float = gap + {"hint": 10.0, "unrig": 3.0}.get(option.kind, 0.0)
+		var rank: float = gap + {"hint": 10.0, "unrig": 3.0, "wedge": 2.0}.get(option.kind, 0.0)
 		if rank < best_rank:
 			best_rank = rank
 			best = option
@@ -213,6 +307,11 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		if pockets.size() >= POCKETS and not pockets.has(stock[id][0]):
 			return {"kind": "hint", "spot": id, "text": "Pockets full"}
 		return {"kind": "search", "spot": id, "text": "Search " + spot.name}
+	# With him on your heels, only shutting him out matters.
+	var way := door(id)
+	var wedge := {"kind": "wedge", "spot": id, "text": "Wedge shut: " + spot.name}
+	if way and state in [Baz.NOTICE, Baz.CHASE] and _can_wedge(way):
+		return wedge
 	if rigged.has(id) and rigged[id].trigger == "walk":
 		var item: String = rigged[id].item
 		if pockets.size() >= POCKETS and not pockets.has(item):
@@ -224,6 +323,12 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		if not level.find_prank(item, id).is_empty():
 			return {"kind": "rig", "spot": id, "item": item,
 				"text": "%s + %s" % [level.raw.items[item].name, spot.name]}
+	if way:
+		if way.wedged:
+			return {"kind": "hint", "spot": id, "text": "Wedged shut"}
+		if way.cooldown > 0.0:
+			return {"kind": "hint", "spot": id, "text": "Wedge: ready in %d s" % ceili(way.cooldown)}
+		return wedge if _can_wedge(way) else {}
 	if spot.has("distraction"):
 		if cooldowns.get(id, 0.0) > 0.0:
 			return {"kind": "hint", "spot": id, "text": "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
@@ -248,6 +353,8 @@ func _interact() -> void:
 			_begin(option, RIG_TIME)
 		"unrig":
 			_begin(option, UNRIG_TIME)
+		"wedge":
+			_begin(option, WEDGE_TIME)
 		"startle":
 			_begin(option, STARTLE_TIME)
 		"distract":
@@ -287,6 +394,13 @@ func _complete_action(done: Dictionary) -> void:
 				event.emit("unrigged", {"spot": id, "item": item})
 		"startle":
 			_startle(id)
+		"wedge":
+			var one := door(id)
+			if _can_wedge(one):
+				one.wedged = true
+				one.open_left = 0.0
+				one.hold_left = Door.WEDGE_HOLDS
+				event.emit("wedged", {"spot": id})
 		"distract":
 			var info: Dictionary = level.spots[id].distraction
 			cooldowns[id] = float(info.cooldown)
@@ -346,6 +460,7 @@ func _step_pending(dt: float) -> void:
 
 func _step_baz(dt: float) -> void:
 	baz.moving = false
+	baz.held = false
 	state_time = maxf(0.0, state_time - dt)
 	if state in [Baz.WALK, Baz.USE, Baz.SUSPICIOUS, Baz.SEARCH, Baz.CHECK, Baz.CHAT]:
 		if can_see_player():
@@ -356,7 +471,7 @@ func _step_baz(dt: float) -> void:
 			event.emit("spotted", {})
 			return
 		if state in [Baz.WALK, Baz.USE] and _hears_player():
-			noise_x = player.x
+			noise_x = player.x if creak_x == INF else creak_x
 			_set_state(Baz.SUSPICIOUS, 1.9)
 			event.emit("suspicious", {})
 			return
@@ -365,6 +480,8 @@ func _step_baz(dt: float) -> void:
 			var spot: Dictionary = level.spots[task.spot]
 			var before := baz.x
 			var arrived := baz.travel(int(spot.floor), task.get("x", spot.x), BAZ_WALK * dt)
+			if _held_up(baz, before, dt):
+				return
 			if _crossed_trap(before):
 				return
 			if arrived:
@@ -553,6 +670,8 @@ func can_see_player() -> bool:
 	if player.link.is_empty() and baz.link.is_empty():
 		if player.floor_index != baz.floor_index:
 			return false
+		if shut_door_between(baz.floor_index, player.x, baz.x):
+			return false
 		return player.room_id() == baz.room_id() or absf(gap.x) < DOORWAY_SIGHT
 	if gap.length() > LINK_SIGHT:
 		return false
@@ -560,6 +679,8 @@ func can_see_player() -> bool:
 		return player.link.id == baz.link.id
 	var on_link := baz if player.link.is_empty() else player
 	var on_floor := player if player.link.is_empty() else baz
+	if shut_door_between(on_floor.floor_index, on_floor.x, on_link.pos().x):
+		return false
 	# Only the half of the link nearest that floor is in view.
 	return on_floor.floor_index == (int(on_link.link.a[0]) if on_link.t < 0.5 else int(on_link.link.b[0]))
 
@@ -567,6 +688,9 @@ func can_see_player() -> bool:
 func _hears_player() -> bool:
 	if not player.moving or sneaking or safe_time > 0.0 or _task_flag("deaf"):
 		return false
+	if creak_x != INF and baz.link.is_empty() and player.floor_index == baz.floor_index \
+			and absf(creak_x - baz.x) < (SLEEP_CREAK if _task_flag("blind") else CREAK):
+		return true
 	if not player.link.is_empty() or not baz.link.is_empty():
 		return false
 	var radius := SLEEP_HEARING if _task_flag("blind") else HEARING
@@ -600,11 +724,15 @@ func _chase(dt: float) -> void:
 		if unseen_time < 0.35 and hidden_in == "":
 			_remember_player()
 	var reachable := hidden_in == "" or hide_blown
+	if player.link.is_empty() and baz.link.is_empty() and shut_door_between(baz.floor_index, player.x, baz.x):
+		reachable = false
 	if reachable and safe_time == 0.0 and player.pos().distance_to(baz.pos()) < CATCH_RANGE:
 		_catch()
 		return
 	var before := baz.x
 	var arrived := baz.travel(last_seen.floor, last_seen.x, BAZ_CHASE * dt)
+	if _held_up(baz, before, dt):
+		return
 	if _crossed_trap(before):
 		return
 	if arrived and not can_see_player():
@@ -652,7 +780,7 @@ func next_visit() -> Dictionary:
 func _in_view_of(who: Bystander, target: Actor) -> bool:
 	if not who.present() or who.mood == Bystander.Mood.HURT or not who.actor.link.is_empty() or not target.link.is_empty():
 		return false
-	if who.actor.floor_index != target.floor_index:
+	if who.actor.floor_index != target.floor_index or shut_door_between(target.floor_index, who.actor.x, target.x):
 		return false
 	return who.actor.room_id() == target.room_id() or absf(who.actor.x - target.x) < WITNESS_RANGE
 
@@ -670,6 +798,8 @@ func _step_bystanders(dt: float) -> void:
 				event.emit("visit", {"who": who})
 		if who.present():
 			_step_bystander(who, dt)
+			if not who.data.get("flap", false):
+				_push_doors(who.actor, who.data.id)
 
 
 func _step_bystander(who: Bystander, dt: float) -> void:
@@ -715,6 +845,8 @@ func _walk_bystander(who: Bystander, dt: float) -> void:
 		goal = who.data.door
 	var before := who.actor.x
 	var arrived := who.actor.travel(int(goal[0]), goal[1], who.data.speed * dt)
+	if not who.data.get("flap", false) and _held_up(who.actor, before, dt):
+		return
 	if _trip(who, before):
 		return
 	if _meet_baz(who):
@@ -793,7 +925,7 @@ func _startle(id: String) -> void:
 	var nearest := ""
 	var gap := INF
 	for spot: Dictionary in level.raw.spots:
-		if int(spot.floor) == player.floor_index and absf(spot.x - player.x) < gap:
+		if not spot.get("door", false) and int(spot.floor) == player.floor_index and absf(spot.x - player.x) < gap:
 			gap = absf(spot.x - player.x)
 			nearest = spot.id
 	who.calm_in = float(info.cooldown)

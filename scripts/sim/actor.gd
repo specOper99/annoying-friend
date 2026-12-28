@@ -11,6 +11,7 @@ var facing := -1
 var link: Dictionary = {}
 var t := 0.0
 var moving := false
+var held := false # pushing against a wedged door
 var bounds: Array
 
 

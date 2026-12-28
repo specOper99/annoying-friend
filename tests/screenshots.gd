@@ -38,6 +38,11 @@ func _prank(item: String, spot: String, floor_index: int, task := -1) -> void:
 	sim._trigger(sim.level.find_prank(item, spot))
 
 
+func rigged(item: String, spot: String) -> void:
+	var prank: Dictionary = main.sim.level.find_prank(item, spot)
+	main.sim.rigged[spot] = prank if not prank.is_empty() else {"item": item, "spot": spot, "name": "", "trigger": "use", "category": ""}
+
+
 func _run() -> void:
 	await _snap("1_title", 1.0)
 	main._begin()
@@ -79,6 +84,26 @@ func _run() -> void:
 	main.sim.bystander("cat").actor.place(0, 16.0)
 	main.sim.bystander("cat").step = 1
 	await _snap("10_pizza", 3.4)
+	main._begin()
+	main.sim.player.place(0, 14.4)
+	main.sim.baz.place(0, 11.4)
+	main.sim.last_seen = {"floor": 0, "x": 14.4}
+	main.sim._complete_action({"kind": "wedge", "spot": "hall_door"})
+	main.sim._set_state(GameSim.Baz.CHASE)
+	rigged("flour", "kitchen_door")
+	await _snap("11_wedge", 1.4)
+	main._begin()
+	main.sim.safe_time = 60.0
+	main.sim.player.place(1, 5.2)
+	main.sim.player.facing = 1
+	main.sim.baz.place(0, 13.7)
+	main.sim.baz.facing = -1
+	rigged("glue", "kitchen_door")
+	rigged("film", "bath_door")
+	main.sim.bystander("cat").actor.place(0, 6.6)
+	main.sim.bystander("cat").step = 1
+	main.sim.bystander("cat").mood = Bystander.Mood.WALK
+	await _snap("12_doors", 0.42)
 	main._begin()
 	main.sim.score = 200
 	main.sim._finish("left")
