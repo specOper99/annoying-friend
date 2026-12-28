@@ -12,6 +12,8 @@ const FACE_PARTS := ["eyes", "mouth", "lips"]
 ## Heads are this much larger than life. Faces do the comedy, and the camera
 ## is far away.
 const HEADS := {"baz": 1.42, "player": 1.5, "landlady": 1.5, "driver": 1.42}
+## Eyebrows, likewise: they have to be read from across the house.
+const BROWS := {"baz": 1.4, "player": 1.2, "landlady": 1.15, "driver": 1.15}
 ## How far each head is pushed down into its collar.
 const NECKS := {"player": 0.05, "landlady": 0.045, "driver": 0.02}
 ## How far each upper lid hangs when nothing is going on, in radians.
@@ -89,6 +91,9 @@ func setup(who: String, look := "") -> void:
 	thigh = -skeleton.get_bone_rest(skeleton.find_bone("shin.L")).origin.y
 	shin = -skeleton.get_bone_rest(skeleton.find_bone("foot.L")).origin.y
 	head_size = HEADS.get(who, 1.42) if skeleton.find_bone("jaw") >= 0 else 1.0
+	for side: String in [".L", ".R"]:
+		if skeleton.find_bone("brow" + side) >= 0:
+			_ease_part("brow" + side, Vector3(minf(1.15, BROWS.get(who, 1.15)), BROWS.get(who, 1.15), 1.15), 1.0)
 	neck = NECKS.get(who, 0.03) if head_size > 1.0 and not baz else 0.0
 	lid_rest = LIDS.get(who, -0.4)
 	lids = lid_rest
@@ -636,8 +641,14 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			# "YOU!" One finger out, the other fist ready
 			ar = Vector2(-1.5, 0.05)
 			er = 0.1 + shake * 0.04
-			al = Vector2(0.3, 0.7)
+			al = Vector2(0.75, 0.8)
 			el = 1.7
+			# Lunging from the back foot
+			bend = 0.3
+			nod = -0.2
+			ll = 0.45
+			lr = -0.5
+			kr = 0.6
 			lift = maxf(0.0, sin(pose_time * 12.0)) * 0.2 * maxf(0.0, 1.0 - pose_time * 2.0)
 			snap = 25.0
 			look = 0.0
@@ -663,8 +674,9 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			ar = Vector2(0.35, 0.75)
 			el = 1.75
 			er = 1.75
-			bend = -0.2
-			lift = absf(sin(clock * 9.0)) * 0.03
+			bend = -0.38
+			roll = sin(clock * 4.5) * 0.06
+			lift = absf(sin(clock * 9.0)) * 0.05
 			nod = -0.12 + sin(clock * 9.0) * 0.06
 			turn = 0.35
 			talking = 0.1
@@ -838,17 +850,25 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 				brow = 1.0
 			else:
 				# Ah. THAT has happened.
+				# One fist at the heavens, the whole of him thrown off balance,
+				# then the same again the other way.
 				var stamp := sin(clock * 13.0)
-				al = Vector2(-2.3 + stamp * 0.35, 0.45)
-				ar = Vector2(-2.3 - stamp * 0.35, 0.45)
-				el = 1.2
-				er = 1.2
-				ll = -0.7 * maxf(0.0, stamp)
-				lr = -0.7 * maxf(0.0, -stamp)
-				kl = -ll * 1.8
-				kr = -lr * 1.8
-				roll = stamp * 0.07
-				nod = -0.15
+				var flip := 1.0 if fmod(pose_time, 1.7) < 0.95 else -1.0
+				var high := Vector2(-2.75 + stamp * 0.3, 0.3)
+				var wide := Vector2(-0.5, 1.05 + stamp * 0.1)
+				al = high if flip > 0.0 else wide
+				ar = wide if flip > 0.0 else high
+				el = 0.5 + stamp * 0.35 if flip > 0.0 else 0.9
+				er = 0.9 if flip > 0.0 else 0.5 + stamp * 0.35
+				ll = -0.95 * maxf(0.0, stamp) if flip < 0.0 else 0.1
+				lr = -0.95 * maxf(0.0, stamp) if flip > 0.0 else 0.1
+				kl = maxf(0.0, -ll) * 1.7
+				kr = maxf(0.0, -lr) * 1.7
+				roll = flip * 0.2
+				sway = flip * 0.16
+				tilt = -flip * 0.12
+				nod = -0.25
+				turn = flip * 0.3
 				snap = 26.0
 				face = "shout"
 				brow = -1.0

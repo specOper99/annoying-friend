@@ -10,9 +10,9 @@ const MORE := [["landlady", "idle"], ["landlady", "walk"], ["landlady", "inspect
 
 ## who, pose, seconds into it, how angry he is
 const FACES := [["baz", "idle", 5.0, 0.0], ["baz", "sit", 3.0, 0.0], ["baz", "idle", 8.2, 0.0], ["baz", "gloat", 1.0, 0.0], ["baz", "look", 0.5, 0.0], ["baz", "notice", 0.9, 0.0],
-	["baz", "soot", 0.2, 0.5], ["baz", "soot", 0.45, 0.5], ["baz", "soot", 1.2, 0.5], ["baz", "soot", 2.1, 0.5], ["baz", "soot", 3.0, 1.0], ["baz", "walk", 1.0, 1.0],
+	["baz", "soot", 0.2, 0.5], ["baz", "soot", 0.45, 0.5], ["baz", "soot", 1.2, 0.5], ["baz", "soot", 2.1, 0.5], ["baz", "soot", 2.9, 1.0], ["baz", "soot", 3.75, 1.0], ["baz", "walk", 1.0, 1.0],
 	["player", "idle", 2.0, 0.0], ["player", "sneak", 1.2, 0.0], ["player", "cheer", 1.0, 0.0], ["landlady", "idle", 2.0, 0.0], ["landlady", "scold", 1.0, 0.0], ["landlady", "gasp", 0.8, 0.0],
-	["driver", "idle", 2.0, 0.0], ["driver", "gasp", 0.8, 0.0], ["baz", "burn", 1.0, 1.0], ["baz", "stuck_sit", 1.1, 1.0], ["baz", "sheepish", 1.0, 0.0], ["baz", "sleep", 1.0, 0.0]]
+	["driver", "idle", 2.0, 0.0], ["driver", "gasp", 0.8, 0.0], ["baz", "burn", 1.0, 1.0], ["baz", "stuck_sit", 1.1, 1.0], ["baz", "sleep", 1.0, 0.0]]
 
 
 func _initialize() -> void:
