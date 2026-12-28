@@ -8,6 +8,7 @@ var main: Node
 
 func _initialize() -> void:
 	out = OS.get_cmdline_user_args()[0]
+	Progress.file_path = "user://screenshot_progress.json"
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	_run.call_deferred()
@@ -45,6 +46,18 @@ func rigged(item: String, spot: String) -> void:
 
 func _run() -> void:
 	await _snap("1_title", 1.0)
+	for i in [0, 2, 4, 5, 9, 10]:
+		main.progress.add_prank(main.level.raw.pranks[i])
+	main.progress.add_result("couch_dweller", {"won": true, "medal": "gold", "score": 398, "best_chain": 7})
+	main._begin()
+	main._press(KEY_ESCAPE)
+	await _snap("17_pause", 0.3)
+	main._to_title()
+	await _snap("18_title_back", 0.3)
+	main.hud.show_book(main.progress)
+	await _snap("19_book", 0.3)
+	main.hud.show_result({"reason": "left", "won": true, "medal": "gold", "score": 428, "best_chain": 7, "spotted": 0, "caught": 0, "pranks": 7, "witnesses": 1, "lost": 0}, true, ["Feeling blue", "Pillow surprise", "Ants in his pants", "Invisible wall", "The express route"])
+	await _snap("20_result", 0.3)
 	main._begin()
 	main.sim.pockets = {"glue": 2, "flour": 1, "balloon": 1}
 	main.sim.player.place(0, 13.8)

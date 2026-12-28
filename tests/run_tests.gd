@@ -409,6 +409,78 @@ func test_itching_powder() -> void:
 	check(sim._best_item_for("couch") == "itch", "but not a trick he knows")
 
 
+## Freezing and thawing a day at any moment must not change what follows.
+func test_a_saved_day_carries_on_exactly() -> void:
+	var errands := [["desk", "search"], ["cabinet", "search"], ["shower", "rig"], ["trunk", "search"], ["bath_door", "rig"],
+		["cupboard", "search"], ["sink", "rig"], ["shelf", "search"], ["couch", "rig"], ["laptop", "distract"]]
+	var sim := new_sim()
+	var bot := Bot.new(sim, errands.duplicate())
+	var inputs := []
+	var saves := {}
+	for i in 60 * 170:
+		if i % 611 == 0:
+			saves[i] = Snapshot.pack(Snapshot.take(sim))
+		inputs.append(bot.input())
+		sim.step(DT, inputs[-1])
+	check(sim.landed.size() >= 3, "a busy day: %s" % str(sim.landed))
+	var final := Snapshot.take(sim)
+	for start: int in saves:
+		var again := Snapshot.restore(sim.level, Snapshot.unpack(saves[start]))
+		check(again != null, "restored at %d" % start)
+		if again == null:
+			continue
+		for i in range(start, inputs.size()):
+			again.step(DT, inputs[i])
+		check(Snapshot.take(again) == final, "same ending from tick %d" % start)
+
+
+func test_damaged_or_outdated_days_are_refused() -> void:
+	var sim := new_sim()
+	var saved := Snapshot.take(sim)
+	check(Snapshot.restore(sim.level, saved) != null, "a good one opens")
+	for text: String in ["", "nonsense", "H4sIAAAAAAAAA2NgYGBgAAAAAP//", Marshalls.raw_to_base64("x".repeat(40).to_utf8_buffer())]:
+		check(Snapshot.restore(sim.level, Snapshot.unpack(text)) == null, "refuses '%s'" % text)
+	var broken := saved.duplicate(true)
+	broken.sim.score = "lots"
+	check(Snapshot.restore(sim.level, broken) == null, "wrong type")
+	broken = saved.duplicate(true)
+	broken.doors.pop_back()
+	check(Snapshot.restore(sim.level, broken) == null, "missing door")
+	var changed := LevelData.load_file(LEVEL)
+	changed.raw.time_limit = 100
+	check(Snapshot.restore(changed, saved) == null, "another version of the level")
+
+
+func test_progress_keeps_the_best_and_merges() -> void:
+	var sim := new_sim()
+	var a := Progress.new()
+	check(a.add_result("x", {"won": true, "medal": "silver", "score": 200, "best_chain": 3}), "a first best")
+	check(not a.add_result("x", {"won": false, "medal": "", "score": 390, "best_chain": 9}), "lost days set no record")
+	check(a.best("x") == {"score": 200, "medal": "silver", "chain": 3, "days": 2}, str(a.best("x")))
+	check(a.add_prank(sim.level.raw.pranks[0]), "new prank")
+	check(not a.add_prank(sim.level.raw.pranks[0]), "known prank")
+	var b := Progress.new()
+	b.add_result("x", {"won": true, "medal": "gold", "score": 380, "best_chain": 2})
+	b.add_prank(sim.level.raw.pranks[1])
+	run_for(sim, 5.0)
+	b.keep_day(sim)
+	b.day_at = a.day_at + 5.0
+	a.merge_text(b.to_text())
+	check(a.best("x") == {"score": 380, "medal": "gold", "chain": 3, "days": 2}, str(a.best("x")))
+	check(a.found(sim.level) == 2, "pranks from both")
+	var day := a.open_day(sim.level)
+	check(day != null and day.time_left == sim.time_left, "the newer day comes along")
+	# Finishing that day later must not be undone by an old copy.
+	a.day = ""
+	a.day_at += 5.0
+	a.merge_text(b.to_text())
+	check(a.day == "", "a finished day stays finished")
+	var before := a.to_text()
+	for text: String in ["", "[]", "{", '{"levels":{"x":4},"pranks":[1],"day_at":"now"}', '{"levels":{"x":{"score":"9","medal":"platinum"}}}']:
+		a.merge_text(text)
+	check(a.to_text() == before, "junk changes nothing")
+
+
 func test_time_runs_out() -> void:
 	var sim := new_sim()
 	tuck_away(sim)

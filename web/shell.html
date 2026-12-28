@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Annoying Friend</title>
-<meta name="claude:search" content="A playable 3D prank comedy seen from the side, like an open dollhouse. The player sneaks around a two-storey house, collects household items and rigs pranks for Baz, a houseguest who will not leave, then hides and watches. Stealth puzzle game with chains, medals, keyboard, gamepad and touch controls.">
+<meta name="claude:search" content="A playable 3D prank comedy seen from the side, like an open dollhouse. The player sneaks around a two-storey house, collects household items and rigs pranks for Baz, a houseguest who will not leave, then hides and watches. Stealth puzzle game with chains, medals, keyboard, gamepad and touch controls. Remembers best results, pranks found and a day in progress.">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1a10; color: #fbeed3; font: 17px/1.5 Fredoka, "Trebuchet MS", system-ui, sans-serif; touch-action: none; }
@@ -64,6 +64,66 @@ progress::-moz-progress-bar { background: #e2553a; }
 		return new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
 	};
 	window.ENGINE_BYTES = 1e7; /* set by tools/export_web.sh */
+
+	// Progress is one JSON text, written by scripts/progress.gd. It lives in this
+	// browser and, on claude.ai, also in the player's own private document there,
+	// so that it follows them to other devices. Either may be missing.
+	const KEY = 'annoying-friend-progress';
+	const CLOUD_EVERY = 20000;
+	let doc = null; // the document, once its contents are known
+	let arrived = ''; // its contents, until the game has merged them
+	let waiting = null; // the newest text not yet sent
+	let sending = false;
+	let sentAt = 0;
+	const send = async () => {
+		if (!doc || arrived || sending || waiting === null) return;
+		const text = waiting;
+		waiting = null;
+		sending = true;
+		sentAt = Date.now();
+		try {
+			await doc.set({ text });
+		} catch (err) {
+			console.warn('Progress not copied to the account:', err);
+			if (waiting === null) waiting = text;
+		}
+		sending = false;
+	};
+	setInterval(() => { if (Date.now() - sentAt > CLOUD_EVERY) send(); }, 1000);
+	addEventListener('pagehide', send);
+	document.addEventListener('visibilitychange', () => { if (document.hidden) send(); });
+	window.gameSave = {
+		read() {
+			try { return localStorage.getItem(KEY) || ''; } catch (err) { return ''; }
+		},
+		write(text) {
+			waiting = text;
+			try { localStorage.setItem(KEY, text); return true; } catch (err) { return !!doc; }
+		},
+		late() {
+			const text = arrived;
+			arrived = '';
+			return text;
+		},
+	};
+	(async () => {
+		if (!window.claude || !window.claude.use) return;
+		const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+		const id = db && user && await user.id();
+		if (!id) return;
+		const mine = db.doc('data/users/' + id + '/progress');
+		for (let tries = 0; tries < 5; tries++) {
+			const found = await mine.get();
+			// Never write until it is certain what is already stored.
+			if (found.exists || !(found.metadata && found.metadata.fromCache)) {
+				const text = found.exists && found.data().text;
+				arrived = typeof text === 'string' ? text : '';
+				doc = mine;
+				return;
+			}
+			await new Promise((done) => setTimeout(done, 5000));
+		}
+	})().catch((err) => console.warn('No progress from the account:', err));
 
 	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
 	if (missing.length) {

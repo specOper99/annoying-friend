@@ -5,6 +5,9 @@ extends CanvasLayer
 signal start_pressed
 signal resume_pressed
 signal restart_pressed
+signal continue_pressed
+signal book_pressed
+signal title_pressed
 
 const INK := Color("2b1a10")
 const CREAM := Color("fbeed3")
@@ -414,17 +417,20 @@ func _open_menu(preset: Control.LayoutPreset, offset: Vector2) -> VBoxContainer:
 	return box
 
 
-func _button(parent: Node, text: String, pressed: Signal) -> Button:
+## The main button is gold and has the focus; the others are quieter.
+func _button(parent: Node, text: String, pressed: Signal, main := true) -> Button:
 	var b := Button.new()
 	b.text = text
+	var base := GOLD if main else Color("dcc08c")
 	b.add_theme_font_size_override("font_size", 26)
 	for state: String in ["normal", "hover", "pressed", "focus"]:
-		b.add_theme_stylebox_override(state, _style(GOLD if state == "normal" else GOLD.lightened(0.3), 14, 12))
+		b.add_theme_stylebox_override(state, _style(base if state == "normal" else base.lightened(0.3), 14, 12))
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, INK)
 	parent.add_child(b)
 	b.pressed.connect(func() -> void: pressed.emit())
-	b.grab_focus.call_deferred()
+	if main:
+		b.grab_focus.call_deferred()
 	return b
 
 
@@ -439,25 +445,83 @@ func _controls_help(box: Node) -> void:
 		_label(grid, row[1], 18, INK)
 
 
-func show_title() -> void:
+func _button_row(box: Node) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	return row
+
+
+func _disc(parent: Node, medal: String, size: int) -> void:
+	var disc := Panel.new()
+	disc.custom_minimum_size = Vector2(size, size)
+	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	disc.add_theme_stylebox_override("panel", _style(MEDALS[medal], size / 2, 0, INK))
+	parent.add_child(disc)
+
+
+func show_title(progress: Progress, can_continue: bool) -> void:
 	var box := _open_menu(Control.PRESET_CENTER_LEFT, Vector2(50, 0))
 	play.visible = false
 	_label(box, "Annoying Friend", 54, PINK)
 	_label(box, level.raw.intro, 20, INK)
 	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nYour hideout is at the very top of the red ladder.", 18, Color(INK, 0.8))
 	_controls_help(box)
-	_button(box, "Start: " + level.raw.title, start_pressed)
+	var best := progress.best(level.raw.id)
+	if best.days > 0 or not progress.pranks.is_empty():
+		var row := _button_row(box)
+		if best.medal != "":
+			_disc(row, best.medal, 30)
+			_label(row, "Best day: %d" % best.score, 20, INK)
+		_label(row, "Pranks found: %d of %d" % [progress.found(level), level.raw.pranks.size()], 20, INK)
+	var buttons := _button_row(box)
+	if can_continue:
+		_button(buttons, "Continue  (%d:%02d left)" % [int(progress.day_left) / 60, int(progress.day_left) % 60], continue_pressed)
+		_button(buttons, "New day", start_pressed, false)
+	else:
+		_button(buttons, "Start: " + level.raw.title, start_pressed)
+	_button(buttons, "Prank book", book_pressed, false)
+	if not progress.works:
+		_label(box, "This browser won't let the game save your progress.", 16, PINK)
+
+
+## Every prank in the level. The ones never landed only tell you where.
+func show_book(progress: Progress) -> void:
+	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
+	play.visible = false
+	_label(box, "Prank book", 42, PINK)
+	_label(box, "%d of %d found" % [progress.found(level), level.raw.pranks.size()], 20, INK)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	box.add_child(grid)
+	for prank: Dictionary in level.raw.pranks:
+		var times := int(progress.pranks.get(Progress.key(prank), 0))
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(330, 0)
+		card.add_theme_stylebox_override("panel", _style(Color("fff6e0") if times > 0 else Color(INK, 0.1), 8, 10))
+		grid.add_child(card)
+		var lines := VBoxContainer.new()
+		lines.add_theme_constant_override("separation", 0)
+		card.add_child(lines)
+		var place: String = level.spots[prank.spot].name
+		_label(lines, prank.name if times > 0 else "???", 19, PINK if times > 0 else Color(INK, 0.6))
+		_label(lines, "%s + %s, %s" % [level.raw.items[prank.item].name, place, "once" if times == 1 else "%d times" % times] if times > 0 else place, 15, Color(INK, 0.8))
+	_button(_button_row(box), "Back", title_pressed)
 
 
 func show_pause() -> void:
 	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
 	_label(box, "Paused", 42, PINK)
 	_controls_help(box)
-	_button(box, "Start over", restart_pressed)
-	_button(box, "Keep going", resume_pressed)
+	var buttons := _button_row(box)
+	_button(buttons, "Keep going", resume_pressed)
+	_button(buttons, "Save and leave", title_pressed, false)
+	_button(buttons, "Start over", restart_pressed, false)
 
 
-func show_result(r: Dictionary) -> void:
+func show_result(r: Dictionary, new_best: bool, new_pranks: Array) -> void:
 	var box := _open_menu(Control.PRESET_CENTER, Vector2.ZERO)
 	play.visible = false
 	var heading := "Baz is packing a bag!" if r.medal == "gold" else ("Baz is having second thoughts" if r.won else "Baz is staying another month")
@@ -466,11 +530,10 @@ func show_result(r: Dictionary) -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		box.add_child(row)
-		var disc := Panel.new()
-		disc.custom_minimum_size = Vector2(52, 52)
-		disc.add_theme_stylebox_override("panel", _style(MEDALS[r.medal], 26, 0, INK))
-		row.add_child(disc)
+		_disc(row, r.medal, 52)
 		_label(row, str(r.medal).capitalize() + " medal", 30, INK)
+		if new_best:
+			_label(row, "New best!", 30, PINK)
 	elif r.reason == "caught":
 		_label(box, "He caught you three times. Now he's telling you about his podcast.", 20, INK)
 	else:
@@ -482,4 +545,10 @@ func show_result(r: Dictionary) -> void:
 	for row: Array in [["Annoyance", r.score], ["Pranks landed", r.pranks], ["Best chain", r.best_chain], ["Times spotted", r.spotted], ["Pranks witnessed", r.witnesses], ["Lost on bystanders", r.lost]]:
 		_label(grid, row[0], 22, INK)
 		_label(grid, str(row[1]), 22, PINK)
-	_button(box, "Play again", restart_pressed)
+	if not new_pranks.is_empty():
+		var found := _label(box, "New in your prank book: " + ", ".join(new_pranks), 18, INK)
+		found.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		found.custom_minimum_size.x = 520
+	var buttons := _button_row(box)
+	_button(buttons, "Play again", restart_pressed)
+	_button(buttons, "Title screen", title_pressed, false)

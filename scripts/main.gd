@@ -27,6 +27,10 @@ var pip_left := 0.0
 var wide_shot := false
 var pressed: Dictionary = {}
 var step_timer := 0.0
+var progress := Progress.new()
+var save_in := Progress.EVERY # seconds until the day is saved again
+var look_in := 0.0 # seconds until the next look for a copy from the account
+var new_pranks: Array = [] # names of pranks landed today for the first time ever
 
 
 func _ready() -> void:
@@ -37,6 +41,9 @@ func _ready() -> void:
 	hud.setup(level)
 	hud.start_pressed.connect(_begin)
 	hud.restart_pressed.connect(_begin)
+	hud.continue_pressed.connect(_continue)
+	hud.title_pressed.connect(_to_title)
+	hud.book_pressed.connect(func() -> void: hud.show_book(progress))
 	hud.resume_pressed.connect(func() -> void:
 		mode = Mode.PLAY
 		hud.close_menu())
@@ -46,8 +53,9 @@ func _ready() -> void:
 	hud.pip_view.add_child(close_up)
 	sfx = Sfx.new()
 	add_child(sfx)
-	_new_game()
-	hud.show_title()
+	progress.load_saved()
+	_use(GameSim.new(level))
+	_to_title()
 
 
 func _build_stage() -> void:
@@ -119,8 +127,9 @@ func _speech_label() -> Label3D:
 	return label
 
 
-func _new_game() -> void:
-	sim = GameSim.new(level)
+func _use(new_sim: GameSim) -> void:
+	sim = new_sim
+	new_pranks = []
 	sim.event.connect(_on_sim_event)
 	baz_view.tint_left = 0.0
 	speech_left = 0.0
@@ -131,12 +140,39 @@ func _new_game() -> void:
 
 
 func _begin() -> void:
-	_new_game()
+	_use(GameSim.new(level))
+	_play()
+	hud.say("White markers hold useful things. Stay out of his sight.", Hud.CREAM, 5.0)
+
+
+func _continue() -> void:
+	var saved := progress.open_day(level)
+	if saved == null:
+		_begin()
+		return
+	_use(saved)
+	_play()
+	hud.say("Welcome back. Baz didn't even notice you were gone.", Hud.CREAM, 4.0)
+
+
+func _play() -> void:
 	mode = Mode.PLAY
 	pressed.clear()
 	hud.touch.tapped.clear()
 	hud.close_menu()
-	hud.say("White markers hold useful things. Stay out of his sight.", Hud.CREAM, 5.0)
+	_save_day()
+
+
+## The day so far has already been saved, so it waits on the title screen.
+func _to_title() -> void:
+	mode = Mode.TITLE
+	hud.show_title(progress, progress.open_day(level) != null)
+
+
+func _save_day() -> void:
+	save_in = Progress.EVERY
+	progress.keep_day(sim)
+	progress.save()
 
 
 func _unhandled_input(input_event: InputEvent) -> void:
@@ -157,6 +193,7 @@ func _press(key: Key) -> void:
 		KEY_ESCAPE, KEY_P:
 			if mode == Mode.PLAY:
 				mode = Mode.PAUSE
+				_save_day()
 				hud.show_pause()
 			elif mode == Mode.PAUSE:
 				mode = Mode.PLAY
@@ -190,9 +227,20 @@ func _read_input() -> Dictionary:
 func _physics_process(delta: float) -> void:
 	if mode == Mode.PLAY:
 		sim.step(delta, _read_input())
+		# Only between steps, when nothing is half done.
+		save_in -= delta
+		if save_in <= 0.0 and mode == Mode.PLAY:
+			_save_day()
 
 
 func _process(delta: float) -> void:
+	look_in -= delta
+	if look_in <= 0.0:
+		look_in = 1.0
+		if progress.merge_late():
+			progress.save()
+			if mode == Mode.TITLE:
+				_to_title()
 	if mode != Mode.PAUSE:
 		_animate(delta)
 	_move_camera(delta)
@@ -481,6 +529,9 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("caught")
 		"prank":
 			_play_prank(data)
+			if progress.add_prank(data.prank):
+				new_pranks.append(data.prank.name)
+			save_in = 0.0
 		"unrigged":
 			hud.say("Took back: " + level.raw.items[data.item].name)
 			sfx.play("pop")
@@ -529,7 +580,9 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 		"finished":
 			mode = Mode.RESULT
 			hud.hide_pip()
-			hud.show_result(data)
+			var new_best := progress.add_result(level.raw.id, data)
+			progress.save()
+			hud.show_result(data, new_best, new_pranks)
 
 
 func _at_baz(height: float) -> Vector3:

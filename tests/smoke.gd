@@ -10,6 +10,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	Progress.file_path = "user://smoke_progress.json"
+	if FileAccess.file_exists(Progress.file_path):
+		DirAccess.remove_absolute(Progress.file_path)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
@@ -35,4 +38,28 @@ func _run() -> void:
 	print("Bystanders involved: ", seen.keys())
 	print("Smoke run finished: ", main.sim.result)
 	var ok: bool = main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
+	# Come back later: the record is there, and so is a day left halfway.
+	main.set_physics_process(true)
+	main._begin()
+	main.sim.pockets = {"glue": 2}
+	for i in 90:
+		await process_frame
+	main._press(KEY_ESCAPE)
+	main._to_title()
+	var left: float = main.sim.time_left
+	var score: int = main.progress.best("couch_dweller").score
+	main.free()
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	var kept: bool = main.progress.best("couch_dweller").score == score and score > 0 and main.progress.pranks.size() == 7
+	main._continue()
+	kept = kept and main.sim.pockets == {"glue": 2} and is_equal_approx(main.sim.time_left, left)
+	print("Progress kept: ", kept, ", save size ", main.progress.to_text().length())
+	var clock := Time.get_ticks_usec()
+	for i in 50:
+		main._save_day()
+	print("One save takes %.2f ms" % ((Time.get_ticks_usec() - clock) / 50000.0))
+	DirAccess.remove_absolute(Progress.file_path)
+	ok = ok and kept
 	quit(0 if ok else 1)
