@@ -20,6 +20,9 @@ const MEDALS := {"bronze": Color("d08c4f"), "silver": Color("c3cfd9"), "gold": G
 
 var levels: Array = [] # every LevelData there is
 var level: LevelData
+var packs: Dictionary = {} # level id -> LevelPack
+var cards: Dictionary = {} # level id -> its button on the title screen
+var on_title := false
 var ticks: Dictionary = {} # medal -> its mark on the annoyance bar
 var play: Control
 var menu: Control
@@ -52,8 +55,9 @@ var hidden_shade: ColorRect
 var touch: TouchPad
 
 
-func setup(all_levels: Array) -> void:
+func setup(all_levels: Array, all_packs: Dictionary) -> void:
 	levels = all_levels
+	packs = all_packs
 	level = levels[0]
 	play = _full()
 	hidden_shade = ColorRect.new()
@@ -405,6 +409,7 @@ func _baz_status(sim: GameSim) -> String:
 # --- Menus ----------------------------------------------------------------
 
 func close_menu() -> void:
+	on_title = false
 	for child in menu.get_children():
 		child.queue_free()
 	play.visible = true
@@ -478,6 +483,7 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 	var box := _open_menu(Control.PRESET_CENTER_LEFT, Vector2(50, 0))
 	play.visible = false
 	_label(box, "Annoying Friend", 54, PINK)
+	on_title = true
 	_level_cards(box, progress)
 	_label(box, level.raw.intro, 20, INK)
 	_label(box, level.raw.get("tip", "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nYour hideout is at the very top of the red ladder."), 18, Color(INK, 0.8))
@@ -496,6 +502,9 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 	else:
 		_button(buttons, "Start", start_pressed)
 	_button(buttons, "Prank book", book_pressed, false)
+	for one: LevelData in levels:
+		if packs[one.raw.id].state == LevelPack.FAILED:
+			_label(box, "Couldn't fetch %s. Check the connection, then pick it again." % one.raw.title, 16, PINK)
 	if not progress.works:
 		_label(box, "This browser won't let the game save your progress.", 16, PINK)
 
@@ -515,6 +524,10 @@ func _level_cards(box: Node, progress: Progress) -> void:
 				card.add_theme_stylebox_override(state, _style(Color("fff3d2"), 14, 12, PINK))
 		else:
 			card.pressed.connect(func() -> void: level_picked.emit(id))
+		cards[id] = card
+		if packs[id].state == LevelPack.LOADING:
+			show_loading(id, packs[id].done)
+			continue
 		var medal: String = progress.best(id).medal
 		if medal != "":
 			card.alignment = HORIZONTAL_ALIGNMENT_LEFT # makes room for the medal
@@ -526,6 +539,11 @@ func _level_cards(box: Node, progress: Progress) -> void:
 			disc.offset_top = -12
 			disc.offset_bottom = 12
 			disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## A level's art is on its way: say so on its card.
+func show_loading(id: String, done: float) -> void:
+	cards[id].text = "Packing bags… %d%%" % (done * 100)
 
 
 ## Every prank in the level. The ones never landed only tell you where.

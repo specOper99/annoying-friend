@@ -19,3 +19,6 @@ A level is a file in `data/levels` plus a set of baked rooms in
 2. Model the rooms in `art/`, add the place to `SETS` in `art/common.py`, then
    run `python art/bake.py <place> 2048 24`.
 3. Add the file to `LEVELS` in `scripts/main.gd`.
+4. List its art in `exclude_filter` in `export_presets.cfg`. Only the first level
+   comes with the game; `tools/export_web.sh` packs each of the others into
+   `<level id>.pck`, which the browser fetches when the level is picked.

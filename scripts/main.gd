@@ -8,6 +8,8 @@ enum Mode { TITLE, PLAY, PAUSE, RESULT }
 
 var mode := Mode.TITLE
 var levels: Dictionary = {} # level id -> LevelData, in playing order
+var packs: Dictionary = {} # level id -> LevelPack
+var wanted := "" # the level to open once its art has arrived
 var level: LevelData
 var stage: Node3D # everything that belongs to the open level
 var sim: GameSim
@@ -39,13 +41,12 @@ func _ready() -> void:
 	for path: String in LEVELS:
 		var one := LevelData.load_file(path)
 		levels[one.raw.id] = one
+		packs[one.raw.id] = LevelPack.new(one)
 	_build_stage()
 	hud = Hud.new()
 	add_child(hud)
-	hud.setup(levels.values())
-	hud.level_picked.connect(func(id: String) -> void:
-		_open_level(id)
-		_to_title())
+	hud.setup(levels.values(), packs)
+	hud.level_picked.connect(_pick)
 	hud.start_pressed.connect(_begin)
 	hud.restart_pressed.connect(_begin)
 	hud.continue_pressed.connect(_continue)
@@ -62,8 +63,10 @@ func _ready() -> void:
 	add_child(sfx)
 	progress.load_saved()
 	var last := progress.last_level()
-	_open_level(last if levels.has(last) else levels.keys()[0])
+	_open_level(levels.keys()[0] if not levels.has(last) or packs[last].state != LevelPack.READY else last)
 	_to_title()
+	if levels.has(last) and last != level.raw.id:
+		_pick(last)
 
 
 func _build_stage() -> void:
@@ -103,8 +106,36 @@ func _build_stage() -> void:
 	camera.make_current()
 
 
+## Opens a level on the title screen, fetching its art first if need be.
+func _pick(id: String) -> void:
+	if packs[id].state == LevelPack.READY:
+		_open_level(id)
+	else:
+		wanted = id
+		packs[id].start()
+	_to_title()
+
+
+func _follow_downloads() -> void:
+	for id: String in packs:
+		var pack: LevelPack = packs[id]
+		if pack.state != LevelPack.LOADING:
+			continue
+		pack.poll()
+		if not hud.on_title:
+			continue
+		if pack.state == LevelPack.LOADING:
+			hud.show_loading(id, pack.done)
+		else:
+			_to_title() # to say that it failed, or that it is there
+	if wanted != "" and hud.on_title and packs[wanted].state == LevelPack.READY:
+		_open_level(wanted)
+		_to_title()
+
+
 ## Builds a level's scene and makes it the one that Start and Continue play.
 func _open_level(id: String) -> void:
+	wanted = ""
 	level = levels[id]
 	if stage != null:
 		stage.free()
@@ -132,7 +163,6 @@ func _open_level(id: String) -> void:
 		extra_speech[info.id] = _speech_label(stage)
 	hud.use_level(level)
 	_use(GameSim.new(level))
-
 
 
 func _speech_label(parent: Node3D) -> Label3D:
@@ -181,6 +211,7 @@ func _continue() -> void:
 
 
 func _play() -> void:
+	wanted = "" # whatever is still on its way will not pull the player out
 	mode = Mode.PLAY
 	pressed.clear()
 	hud.touch.tapped.clear()
@@ -259,6 +290,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_follow_downloads()
 	look_in -= delta
 	if look_in <= 0.0:
 		look_in = 1.0

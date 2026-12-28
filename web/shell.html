@@ -125,6 +125,51 @@ progress::-moz-progress-bar { background: #e2553a; }
 		}
 	})().catch((err) => console.warn('No progress from the account:', err));
 
+	// The art of every level but the first, asked for by scripts/level_pack.gd.
+	const parts = {};
+	const STALLED = 30000;
+	window.gameParts = {
+		start(name) {
+			const part = parts[name] = { state: 0, bytes: null };
+			(async () => {
+				const stop = new AbortController();
+				let timer;
+				const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), STALLED); };
+				alive();
+				try {
+					const reply = await realFetch(name + '.pck', { signal: stop.signal });
+					if (!reply.ok) throw new Error('status ' + reply.status);
+					const size = window.PART_BYTES[name] || 1e7;
+					const chunks = [];
+					let got = 0;
+					const reader = reply.body.getReader();
+					for (;;) {
+						const { done, value } = await reader.read();
+						if (done) break;
+						alive();
+						chunks.push(value);
+						got += value.length;
+						part.state = Math.min(1, got / size);
+					}
+					part.bytes = await new Blob(chunks).arrayBuffer();
+					part.state = 'ready';
+				} catch (err) {
+					console.warn('Could not fetch ' + name + ':', err);
+					part.state = 'failed';
+				}
+				clearTimeout(timer);
+			})();
+			return true;
+		},
+		state(name) { return parts[name] ? parts[name].state : 'failed'; },
+		take(name) {
+			const bytes = parts[name].bytes;
+			parts[name].bytes = null;
+			return bytes;
+		},
+	};
+	window.PART_BYTES = {}; /* set by tools/export_web.sh */
+
 	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
 	if (missing.length) {
 		fail('this browser lacks ' + missing.join(', '));
