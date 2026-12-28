@@ -41,6 +41,7 @@ var pip: PanelContainer
 var pip_view: SubViewport
 var pip_title: Label
 var pip_points: Label
+var pip_plan: Label # what he does next, for the periscope
 var hidden_shade: ColorRect
 var touch: TouchPad
 
@@ -251,7 +252,8 @@ func _build_pip() -> void:
 	holder.add_child(pip_view)
 	pip_title = _label(box, "", 20, INK)
 	pip_points = _label(box, "", 22, PINK)
-	for l: Label in [pip_title, pip_points]:
+	pip_plan = _label(box, "", 16, INK)
+	for l: Label in [pip_title, pip_points, pip_plan]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pip.visible = false
 
@@ -259,6 +261,8 @@ func _build_pip() -> void:
 func show_pip(title: String, points: String) -> void:
 	pip_title.text = title
 	pip_points.text = points
+	pip_points.visible = points != ""
+	pip_plan.visible = points == ""
 	pip.visible = true
 	pip_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
@@ -339,12 +343,15 @@ func _refresh_prompt(sim: GameSim) -> void:
 	if (up or down) and option.get("kind", "hint") == "hint" and sim.hidden_in == "":
 		var way: Dictionary = sim.link_here(1 if up else -1)
 		option = {"kind": "climb", "text": "%s the %s" % ["Up" if up else "Down", way.name]}
+		if up and down:
+			option.text = "Up to your hideout, down to the kitchen"
 	prompt.visible = not option.is_empty()
 	if option.is_empty():
 		return
 	prompt_key.visible = option.kind != "hint"
 	prompt_key.text = " %s " % ("Act" if touch.active else "E")
 	if option.kind == "climb":
+		prompt_key.visible = up != down
 		prompt_key.text = " %s " % ("Up" if up else "Down") if touch.active else (" W " if up else " S ")
 	prompt_label.text = option.text
 
@@ -437,7 +444,7 @@ func show_title() -> void:
 	play.visible = false
 	_label(box, "Annoying Friend", 54, PINK)
 	_label(box, level.raw.intro, 20, INK)
-	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nShut doors hide you. Mind the cat and the landlady.", 18, Color(INK, 0.8))
+	_label(box, "Rig the house. Hide. Watch. Do it again while he's still\nfuming for a bigger score, then slip out the front door.\nYour hideout is at the very top of the red ladder.", 18, Color(INK, 0.8))
 	_controls_help(box)
 	_button(box, "Start: " + level.raw.title, start_pressed)
 

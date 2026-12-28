@@ -22,10 +22,10 @@ import common
 import kit
 import preview
 
-ROOMS = ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "shell"]
+ROOMS = ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"]
 OUT = os.environ.get("BAKE_OUT") or os.path.join(HERE, "..", "assets", "house")
 # Everywhere the game camera and the close-up camera can look from (x, y, z).
-EYES = [(5.6, 3.9, 14.2), (10, 3.9, 14.2), (14.4, 3.9, 14.2), (10, 4.3, 21.5), (5.5, 4.3, 20)]
+EYES = [(5.6, 3.9, 14.2), (10, 3.9, 14.2), (14.4, 3.9, 14.2), (10, 4.3, 21.5), (5.5, 4.3, 20), (5, 6.9, 16), (8, 5.4, 14.4)]
 
 
 def build_all():

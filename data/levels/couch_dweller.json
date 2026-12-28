@@ -6,17 +6,20 @@
   "lives": 3,
   "medals": { "bronze": 80, "silver": 180, "gold": 360 },
   "bounds": [0.4, 19.6],
+  "floor_bounds": { "2": [0.4, 5.6] },
   "rooms": [
     { "id": "kitchen",  "name": "Kitchen",     "floor": 0, "x": [0, 6],   "wall": "f2c14e", "tile": "c9a27a" },
     { "id": "living",   "name": "Living room", "floor": 0, "x": [6, 13],  "wall": "e07a5f", "tile": "a8744f" },
     { "id": "hall",     "name": "Hallway",     "floor": 0, "x": [13, 20], "wall": "81b29a", "tile": "a8744f" },
     { "id": "bathroom", "name": "Bathroom",    "floor": 1, "x": [0, 6],   "wall": "8ecae6", "tile": "dfe7ec" },
     { "id": "bedroom",  "name": "Bedroom",     "floor": 1, "x": [6, 13],  "wall": "b392c9", "tile": "b98a62" },
-    { "id": "landing",  "name": "Landing",     "floor": 1, "x": [13, 20], "wall": "f4a6a0", "tile": "b98a62" }
+    { "id": "landing",  "name": "Landing",     "floor": 1, "x": [13, 20], "wall": "f4a6a0", "tile": "b98a62" },
+    { "id": "attic",    "name": "Hideout",     "floor": 2, "x": [0, 6],   "wall": "a77849", "tile": "93653c" }
   ],
   "links": [
     { "id": "stairs", "kind": "stairs", "name": "stairs", "a": [0, 15.2], "b": [1, 18.4], "player_only": false },
-    { "id": "ladder", "kind": "ladder", "name": "fire ladder", "a": [0, 0.6], "b": [1, 0.6], "player_only": true }
+    { "id": "ladder", "kind": "ladder", "name": "fire ladder", "a": [0, 0.6], "b": [1, 0.6], "player_only": true },
+    { "id": "attic_ladder", "kind": "ladder", "name": "ladder to your hideout", "a": [1, 0.6], "b": [2, 0.6], "player_only": true }
   ],
   "player_start": [0, 18.9],
   "baz_start": [0, 10.0],
@@ -29,7 +32,8 @@
     "soap":      { "name": "Soap bar",      "uses": 1, "color": "b8f2e6" },
     "dye":       { "name": "Blue dye",      "uses": 1, "color": "1d4ed8" },
     "film":      { "name": "Cling film",    "uses": 1, "color": "cfe8f3" },
-    "flour_bomb":{ "name": "Flour balloon", "uses": 1, "color": "ffd6e0" }
+    "flour_bomb":{ "name": "Flour balloon", "uses": 1, "color": "ffd6e0" },
+    "itch":      { "name": "Itching powder", "uses": 2, "color": "a7c957" }
   },
   "recipes": [ { "a": "balloon", "b": "flour", "result": "flour_bomb" } ],
   "spots": [
@@ -61,7 +65,11 @@
     { "id": "laptop",      "name": "Laptop",          "floor": 1, "x": 14.9, "prop": "laptop", "z": -1.9,
       "distraction": { "verb": "Order Baz a pizza", "to": "front_door", "x": 18.85, "label": "PIZZA!", "brings": "driver", "delay": 9.0, "stay": 4.5, "cooldown": 45, "line": "Pizza?! For ME?" } },
     { "id": "stair_top",   "name": "Top of the stairs","floor": 1, "x": 17.6, "prop": "floor_mark", "z": 0, "hint": "Small round things would be a disaster here" },
-    { "id": "plant",       "name": "Giant plant",     "floor": 1, "x": 19.3, "prop": "plant", "z": -1.6, "hide": true }
+    { "id": "plant",       "name": "Giant plant",     "floor": 1, "x": 19.3, "prop": "plant", "z": -1.6, "hide": true },
+    { "id": "trunk",       "name": "Old trunk",       "floor": 2, "x": 1.95, "prop": "trunk", "z": -1.5, "contains": ["itch"] },
+    { "id": "pipe",        "name": "Speaking pipe",   "floor": 2, "x": 2.98, "prop": "pipe", "z": -1.5,
+      "distraction": { "verb": "Moan down the pipe", "to": "sink", "label": "haunted pipes?!", "delay": 2.0, "stay": 4.0, "cooldown": 40, "line": "Are the pipes... HAUNTED?" } },
+    { "id": "scope",       "name": "Periscope",       "floor": 2, "x": 4.0,  "prop": "scope", "z": -1.2, "spy": true }
   ],
   "pranks": [
     { "item": "hot_sauce",  "spot": "fridge",      "name": "Five-alarm sandwich", "category": "spicy",  "trigger": "use",  "points": 20, "react": "burn",  "time": 4.0, "line": "HOT! HOT! HOT!" },
@@ -71,6 +79,8 @@
     { "item": "film",       "spot": "bath_door",   "name": "Invisible wall",      "category": "sticky", "trigger": "walk", "points": 20, "react": "splat", "time": 3.5, "line": "Mmmpf?!" },
     { "item": "glue",       "spot": "hall_door",   "name": "Hard to let go",      "category": "sticky", "trigger": "walk", "points": 20, "react": "stuck", "time": 4.0, "line": "The door is holding ME!" },
     { "item": "flour",      "spot": "kitchen_door","name": "Baker's welcome",     "category": "messy",  "trigger": "walk", "points": 20, "react": "puff",  "time": 3.5, "line": "Who keeps flour UP there?!" },
+    { "item": "itch",       "spot": "couch",       "name": "Ants in his pants",   "category": "itchy",  "trigger": "use",  "points": 25, "react": "itch",  "time": 4.5, "line": "Itchy! ITCHY! Everywhere!" },
+    { "item": "itch",       "spot": "bed",         "name": "Sweet dreams",        "category": "itchy",  "trigger": "use",  "points": 25, "react": "itch",  "time": 4.5, "line": "BEDBUGS! Oh, the BEDBUGS!" },
     { "item": "dye",        "spot": "shower",      "name": "Feeling blue",        "category": "colour", "trigger": "use",  "points": 25, "react": "blue",  "time": 4.0, "line": "I'm a BLUEBERRY!" },
     { "item": "flour_bomb", "spot": "bed",         "name": "Pillow surprise",     "category": "messy",  "trigger": "use",  "points": 35, "react": "puff",  "time": 4.0, "line": "It SNOWED?!" },
     { "item": "flour",      "spot": "basket",      "name": "Powdered laundry",    "category": "messy",  "trigger": "land", "points": 25, "react": "puff",  "time": 3.5, "line": "Achoo! ACHOO!" },

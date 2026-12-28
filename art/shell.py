@@ -64,22 +64,32 @@ def build():
 
     # Eaves and roof
     y = 2 * C.H - 0.02
-    box((21.0, 0.3, 0.12), (10, y - 0.02, C.FRONT + 0.06), trim, 0.02)
-    box((21.2, 0.09, 0.22), (10, y + 0.16, C.FRONT + 0.12), trim, 0.02)
-    pipe([(-0.6, y + 0.26, C.FRONT + 0.24), (20.6, y + 0.26, C.FRONT + 0.24)], 0.07, metal("#6b5a48", 0.5), 12)
+    # The roof stops short of the attic hideout, which stays open to view
+    cut = 6.2
+    box((20.5 - cut, 0.3, 0.12), ((20.5 + cut) / 2, y - 0.02, C.FRONT + 0.06), trim, 0.02)
+    box((20.6 - cut, 0.09, 0.22), ((20.6 + cut) / 2, y + 0.16, C.FRONT + 0.12), trim, 0.02)
+    pipe([(cut, y + 0.26, C.FRONT + 0.24), (20.6, y + 0.26, C.FRONT + 0.24)], 0.07, metal("#6b5a48", 0.5), 12)
     roof = printed("roof", tile_roof(), (1.5, 1.5), 0.8, 0.35, 0.8)
-    mesh([(-0.6, y + 0.2, C.FRONT + 0.25), (20.6, y + 0.2, C.FRONT + 0.25), (19.6, y + 2.3, -0.8), (0.4, y + 2.3, -0.8)], [(0, 1, 2, 3)], roof, closed=False)
-    pipe([(0.35, y + 2.32, -0.8), (19.65, y + 2.32, -0.8)], 0.11, paint("#6b3a2a"), 12)
+    mesh([(cut, y + 0.2, C.FRONT + 0.25), (20.6, y + 0.2, C.FRONT + 0.25), (19.6, y + 2.3, -0.8), (cut, y + 2.3, -0.8)], [(0, 1, 2, 3)], roof, closed=False)
+    rise = math.atan2(2.1, C.FRONT + 1.05)
+    box((0.09, 0.12, math.hypot(2.1, C.FRONT + 1.05)), (cut, y + 1.22, (C.FRONT + 0.25 - 0.8) / 2), trim, 0.012, (rise, 0, 0))
+    # Brick gable at the attic end, with its trim
+    gable = [(C.FRONT, 0), (C.FRONT, 0.2), (-0.8, 2.36), (C.BACK - 0.1, 0.85), (C.BACK - 0.1, 0)]
+    k = len(gable)
+    mesh([(x, y + 0.02 + h, z) for x in (-0.32, -0.02) for z, h in gable], [tuple(range(k)), tuple(range(k, 2 * k))] + [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)], brick)
+    low, high = gable[1], gable[2]
+    box((0.4, 0.08, math.hypot(high[0] - low[0], high[1] - low[1]) + 0.1), (-0.17, y + 0.06 + (low[1] + high[1]) / 2, (low[0] + high[0]) / 2), trim, 0.012, (math.atan2(high[1] - low[1], low[0] - high[0]), 0, 0))
+    pipe([(-0.35, y + 2.32, -0.8), (19.65, y + 2.32, -0.8)], 0.11, paint("#6b3a2a"), 12)
     box((0.9, 1.7, 0.7), (14.4, y + 2.1, -0.4), brick, 0)
     box((1.05, 0.12, 0.85), (14.4, y + 2.95, -0.4), trim, 0.02)
     for dx in (-0.22, 0.22):
         lathe([(0.13, 0), (0.11, 0.35), (0.13, 0.4)], (14.4 + dx, y + 3.0, -0.4), paint("#a2512f"), 18)
 
-    # Fire ladder joining kitchen and bathroom
+    # Fire ladder joining kitchen, bathroom and hideout
     red = paint("#8a2f22", 0.4, 0.5)
     for z in (-1.55, -1.05):
-        rod((0.32, 0, z), (0.32, C.H + 1.0, z), 0.026, red, 12)
-    for i in range(14):
+        rod((0.32, 0, z), (0.32, 2 * C.H + 0.85, z), 0.026, red, 12)
+    for i in range(24):
         rod((0.32, 0.2 + i * 0.29, -1.55), (0.32, 0.2 + i * 0.29, -1.05), 0.018, red, 8)
 
     # Garden

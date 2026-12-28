@@ -6,7 +6,7 @@ extends Node3D
 const H := LevelData.FLOOR_HEIGHT
 const LINK_Z := -1.3
 const ART := "res://assets/house/"
-const ROOMS := ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "shell"]
+const ROOMS := ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"]
 
 var level: LevelData
 var spot_nodes: Dictionary = {}

@@ -21,7 +21,7 @@ func _run() -> void:
 		return
 	main.set_physics_process(false) # the bot supplies the input instead
 	var bot := Bot.new(main.sim, [
-		["desk", "search"], ["cabinet", "search"], ["shower", "rig"], ["bath_door", "rig"],
+		["desk", "search"], ["cabinet", "search"], ["shower", "rig"], ["trunk", "search"], ["bath_door", "rig"],
 		["cupboard", "search"], ["sink", "rig"], ["shelf", "search"], ["couch", "rig"],
 		["basket", "rig"], ["stair_top", "rig"], ["toybox", "search"], ["craft"], ["bed", "rig"],
 		["laptop", "distract"],

@@ -24,7 +24,7 @@ const NOTICE_TIME := 0.7
 const LOOK_AROUND_TIME := 2.5
 const FUME_TIME := 18.0
 const MAX_MULTIPLIER := 3.0
-const POCKETS := 5
+const POCKETS := 6
 const UNRIG_TIME := 0.9
 const STARTLE_TIME := 0.35
 const CHAT_RANGE := 1.3
@@ -32,6 +32,8 @@ const CHAT_TIME := 4.0
 const WITNESS_RANGE := 4.5
 const WEDGE_TIME := 0.5
 const CREAK := 5.0 # how far away he hears a door you open at a walk
+const OVERHEAD := 2.5 # footsteps in the attic, heard from the room below
+const OVERHEAD_AGAIN := 12.0
 const SLEEP_CREAK := 2.5
 const WARNING := 12.0 # seconds of notice before a visitor arrives
 
@@ -47,6 +49,7 @@ var result: Dictionary = {}
 # Player
 var pockets: Dictionary = {} # item id -> uses left
 var hidden_in := ""
+var spying := false # watching Baz through the periscope
 var sneaking := false
 var action: Dictionary = {} # {kind, spot, left, total}
 var safe_time := 0.0
@@ -59,6 +62,7 @@ var pending: Array = [] # distractions about to go off
 
 # Doors
 var doors: Array[Door] = []
+var squirrels := 0.0 # seconds until footsteps overhead bother him again
 var creak_x := INF # where you made a door creak this tick
 
 # Bystanders
@@ -145,6 +149,11 @@ func _step_player(dt: float, input: Dictionary) -> void:
 			hide_blown = false
 			event.emit("unhide", {})
 		return
+	if spying:
+		if input.get("interact", false) or move != 0.0 or climb != 0:
+			spying = false
+			event.emit("unspy", {})
+		return
 	if not action.is_empty():
 		if move != 0.0 or climb != 0:
 			action = {}
@@ -191,6 +200,7 @@ func shut_door_between(on_floor: int, x1: float, x2: float) -> bool:
 
 func _step_doors(dt: float) -> void:
 	creak_x = INF
+	squirrels = maxf(0.0, squirrels - dt)
 	for one in doors:
 		one.cooldown = maxf(0.0, one.cooldown - dt)
 		if one.open_left > 0.0:
@@ -273,6 +283,8 @@ func link_here(climb: int) -> Dictionary:
 func available_action() -> Dictionary:
 	if hidden_in != "":
 		return {"kind": "unhide", "spot": hidden_in, "text": "Come out"}
+	if spying:
+		return {"kind": "unspy", "spot": "", "text": "Stop watching"}
 	if not player.link.is_empty() or not action.is_empty():
 		return {}
 	var best: Dictionary = {}
@@ -319,10 +331,9 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		return {"kind": "unrig", "spot": id, "text": "Take back: " + level.raw.items[item].name}
 	if rigged.has(id):
 		return {"kind": "hint", "spot": id, "text": "Rigged: " + rigged[id].name}
-	for item: String in pockets:
-		if not level.find_prank(item, id).is_empty():
-			return {"kind": "rig", "spot": id, "item": item,
-				"text": "%s + %s" % [level.raw.items[item].name, spot.name]}
+	var pick := _best_item_for(id)
+	if pick != "":
+		return {"kind": "rig", "spot": id, "item": pick, "text": "%s + %s" % [level.raw.items[pick].name, spot.name]}
 	if way:
 		if way.wedged:
 			return {"kind": "hint", "spot": id, "text": "Wedged shut"}
@@ -333,6 +344,8 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		if cooldowns.get(id, 0.0) > 0.0:
 			return {"kind": "hint", "spot": id, "text": "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
 		return {"kind": "distract", "spot": id, "text": spot.distraction.verb}
+	if spot.get("spy", false):
+		return {"kind": "spy", "spot": id, "text": "Spy on Baz"}
 	if spot.get("hide", false):
 		return {"kind": "hide", "spot": id, "text": "Hide: " + spot.name}
 	if spot.get("exit", false):
@@ -342,6 +355,20 @@ func _option_for(spot: Dictionary) -> Dictionary:
 	if spot.has("hint"):
 		return {"kind": "hint", "spot": id, "text": spot.hint}
 	return {}
+
+
+## The first pocket item that works here, but rather one he is not wary of.
+func _best_item_for(id: String) -> String:
+	var fallback := ""
+	for item: String in pockets:
+		var prank := level.find_prank(item, id)
+		if prank.is_empty():
+			continue
+		if not wary.has(prank.category):
+			return item
+		if fallback == "":
+			fallback = item
+	return fallback
 
 
 func _interact() -> void:
@@ -363,6 +390,9 @@ func _interact() -> void:
 			hide_blown = state in [Baz.NOTICE, Baz.CHASE] and can_see_player()
 			hidden_in = option.spot
 			event.emit("hide", {"spot": option.spot})
+		"spy":
+			spying = true
+			event.emit("spy", {})
 		"exit":
 			_finish("left")
 
@@ -473,7 +503,9 @@ func _step_baz(dt: float) -> void:
 		if state in [Baz.WALK, Baz.USE] and _hears_player():
 			noise_x = player.x if creak_x == INF else creak_x
 			_set_state(Baz.SUSPICIOUS, 1.9)
-			event.emit("suspicious", {})
+			if player.floor_index > baz.floor_index:
+				squirrels = OVERHEAD_AGAIN
+			event.emit("suspicious", {"overhead": player.floor_index > baz.floor_index})
 			return
 	match state:
 		Baz.WALK:
@@ -559,6 +591,13 @@ func _next_task() -> void:
 func next_label() -> String:
 	var routine: Array = level.raw.routine
 	return routine[routine_index if not detour.is_empty() else (routine_index + 1) % routine.size()].label
+
+
+## What he plans to do after this, soonest first.
+func next_labels(count: int) -> Array:
+	var routine: Array = level.raw.routine
+	var first := routine_index if not detour.is_empty() else routine_index + 1
+	return range(count).map(func(i: int) -> String: return routine[(first + i) % routine.size()].label)
 
 
 func _arrive() -> void:
@@ -693,6 +732,8 @@ func _hears_player() -> bool:
 		return true
 	if not player.link.is_empty() or not baz.link.is_empty():
 		return false
+	if player.floor_index == 2 and baz.floor_index == 1:
+		return squirrels == 0.0 and not _task_flag("blind") and absf(player.x - baz.x) < OVERHEAD
 	var radius := SLEEP_HEARING if _task_flag("blind") else HEARING
 	return player.floor_index == baz.floor_index and player.room_id() == baz.room_id() \
 		and absf(player.x - baz.x) < radius
@@ -744,6 +785,7 @@ func _catch() -> void:
 	times_caught += 1
 	lives -= 1
 	hidden_in = ""
+	spying = false
 	hide_blown = false
 	action = {}
 	event.emit("caught", {"lives": lives})

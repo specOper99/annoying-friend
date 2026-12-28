@@ -353,6 +353,62 @@ func test_door_pranks() -> void:
 		check(run_until(sim, func() -> bool: return sim.score == 20, 60.0), pair[1])
 
 
+func test_hideout_is_out_of_reach() -> void:
+	var sim := new_sim()
+	sim.baz.place(1, 3.0)
+	sim.baz.facing = -1
+	sim.player.place(1, 0.6)
+	run_for(sim, 4.0, {"climb": 1})
+	check(sim.player.floor_index == 2, "the ladder leads up there")
+	check(sim.times_spotted >= 1 and sim.times_caught == 0, "he saw you go but cannot follow")
+	run_for(sim, 10.0, {"move": 1.0})
+	check(sim.player.x == 5.6 and sim.player.room_id() == "attic", "it has walls")
+	run_for(sim, 3.0)
+	check(sim.lives == 3 and sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE], "he gets on with his day")
+
+
+func test_periscope_pipe_and_trunk() -> void:
+	var sim := new_sim()
+	sim.player.place(2, 1.95)
+	sim.step(DT, {"interact": true})
+	run_for(sim, 1.0)
+	check(sim.pockets == {"itch": 2}, "itching powder in the trunk")
+	sim.player.place(2, 4.0)
+	sim.step(DT, {"interact": true})
+	check(sim.spying, "watching")
+	check(sim.next_labels(2) == ["your leftovers", "calling Mum"], str(sim.next_labels(2)))
+	sim.step(DT, {"move": 1.0})
+	check(not sim.spying, "walking off stops it")
+	sim.player.place(2, 2.98)
+	sim.step(DT, {"interact": true})
+	check(run_until(sim, func() -> bool: return sim.detour.get("spot", "") == "sink", 12.0), "the moaning lures him")
+
+
+func test_attic_footsteps_are_heard_below() -> void:
+	for sneak: bool in [true, false]:
+		var sim := new_sim()
+		sim.baz.place(1, 3.5)
+		sim._set_state(GameSim.Baz.USE)
+		sim.use_left = 9.0
+		sim.player.place(2, 3.0)
+		run_for(sim, 0.2, {"move": 1.0, "sneak": sneak})
+		check((sim.state == GameSim.Baz.SUSPICIOUS) != sneak, "sneak=%s" % sneak)
+		check(sim.times_spotted == 0, "but not seen")
+
+
+func test_itching_powder() -> void:
+	for spot: String in ["couch", "bed"]:
+		var sim := new_sim()
+		tuck_away(sim)
+		rig(sim, "itch", spot)
+		check(run_until(sim, func() -> bool: return sim.score == 25, 90.0), spot)
+	var sim := new_sim()
+	sim.pockets = {"glue": 1, "itch": 1}
+	check(sim._best_item_for("couch") == "glue", "first item by default")
+	sim.wary["sticky"] = true
+	check(sim._best_item_for("couch") == "itch", "but not a trick he knows")
+
+
 func test_time_runs_out() -> void:
 	var sim := new_sim()
 	tuck_away(sim)

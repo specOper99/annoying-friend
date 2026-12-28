@@ -5,7 +5,7 @@ from kit import *
 
 BACK, FRONT, LANE, H, SLAB = -2.5, 1.5, -0.7, 3.2, 0.2
 W = ("#8a5430", "#4c2a15")
-HOLES = [(1, 0.1, 1.1), (1, 15.2, 18.4)]  # floor index, x from, x to
+HOLES = [(1, 0.1, 1.1), (1, 15.2, 18.4), (2, 0.1, 1.1)]  # floor index, x from, x to
 
 
 def shell(name, x0, x1, level, wallpaper, dado, floor_mat, floor_print=None, dado_h=0.95, dado_print=None):

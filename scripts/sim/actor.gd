@@ -12,13 +12,12 @@ var link: Dictionary = {}
 var t := 0.0
 var moving := false
 var held := false # pushing against a wedged door
-var bounds: Array
+var bounds: Array = [] # overrides the walkable stretch of each floor
 
 
 func _init(level_data: LevelData, player: bool, start: Array) -> void:
 	level = level_data
 	is_player = player
-	bounds = level.raw.bounds
 	place(int(start[0]), start[1])
 
 
@@ -52,8 +51,10 @@ func move_x(amount: float) -> void:
 	if amount == 0.0:
 		return
 	facing = 1 if amount > 0 else -1
-	x = clampf(x + amount, bounds[0], bounds[1])
-	moving = true
+	var limits := bounds if not bounds.is_empty() else level.bounds_on(floor_index)
+	var before := x
+	x = clampf(x + amount, limits[0], limits[1])
+	moving = x != before # leaning on a wall makes no footsteps
 
 
 ## dir +1 heads to end B, -1 to end A. Steps off the link on reaching an end.

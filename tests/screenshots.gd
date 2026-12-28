@@ -105,6 +105,19 @@ func _run() -> void:
 	main.sim.bystander("cat").mood = Bystander.Mood.WALK
 	await _snap("12_doors", 0.42)
 	main._begin()
+	main.sim.player.place(2, 3.2)
+	main.sim.player.facing = 1
+	await _snap("13_hideout", 1.5)
+	main.sim.player.place(2, 4.0)
+	main.sim.spying = true
+	await _snap("14_periscope", 1.0)
+	_prank("itch", "couch", 0, 0)
+	await _snap("15_itch", 0.8)
+	main._begin()
+	main.sim.player.place(1, 0.6)
+	main.sim.safe_time = 0.0
+	await _snap("16_ladder", 1.2)
+	main._begin()
 	main.sim.score = 200
 	main.sim._finish("left")
 	await _snap("8_result")

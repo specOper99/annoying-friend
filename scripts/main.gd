@@ -209,6 +209,8 @@ func _animate(delta: float) -> void:
 	speech.position = baz_view.position + Vector3(0, 2.3, 0.4)
 	if not wide_shot:
 		speech.position.x = clampf(speech.position.x, camera.position.x - 5.2, camera.position.x + 5.2)
+	if sim.spying and pip_left <= 0.0:
+		_show_periscope()
 	if pip_left > 0.0:
 		pip_left -= delta
 		var focus := baz_view.position + Vector3(0, 0.95, 0)
@@ -216,6 +218,15 @@ func _animate(delta: float) -> void:
 		close_up.look_at(focus)
 		if pip_left <= 0.0:
 			hud.hide_pip()
+
+
+## The close-up, for as long as you look through the periscope.
+func _show_periscope() -> void:
+	var focus := baz_view.position + Vector3(0, 0.95, 0)
+	close_up.position = focus + Vector3(0, 0.4, 5.0)
+	close_up.look_at(focus)
+	hud.show_pip("Baz: " + hud._baz_status(sim), "")
+	hud.pip_plan.text = "Then: " + "\n".join(sim.next_labels(3))
 
 
 func _show_player(delta: float) -> void:
@@ -226,9 +237,16 @@ func _show_player(delta: float) -> void:
 	if not p.link.is_empty():
 		depth = HouseView.LINK_Z
 		pose = "climb" if p.link.kind == "ladder" else ("walk" if p.moving else "idle")
+	elif sim.spying:
+		pose = "look"
+		depth = -0.75
+	elif p.floor_index == 2 and sim.action.is_empty():
+		# Under the slope there is less headroom towards the front.
+		depth = -0.45
+		pose = ("sneak" if sim.sneaking else "walk") if p.moving else pose
 	elif not sim.action.is_empty():
 		pose = "work"
-		depth = clampf(level.spots[sim.action.spot].z + 1.0, -0.9, 0.0)
+		depth = clampf(level.spots.get(sim.action.spot, {"z": -1.0}).z + 1.0, -0.9, 0.0)
 	elif p.moving:
 		pose = "sneak" if sim.sneaking else "walk"
 	if mode == Mode.RESULT and sim.result.won:
@@ -281,6 +299,8 @@ func _show_baz(delta: float) -> void:
 				depth = -0.5
 			if sim.reaction.spot == "bed":
 				depth = 0.0 # he leaps out of it
+			if pose == "itch":
+				depth = 0.0
 			if pose == "stuck" and sim.reaction.spot == "couch":
 				pose = "stuck_sit"
 			elif pose == "stuck" and sim.reaction.spot == "phone":
@@ -379,6 +399,9 @@ func _move_camera(delta: float) -> void:
 		goal = Vector3(5.5, 4.3, 20)
 	elif not wide_shot:
 		goal = Vector3(clampf(sim.player.pos().x, 5.0, 15.0), 3.7, 13.0)
+		# Rise with you to the hideout, keeping some of the house in view.
+		var climbed := clampf(sim.player.pos().y / H - 1.0, 0.0, 1.0)
+		goal += Vector3(0, 3.2, 3.0) * climbed
 	camera.position = camera.position.lerp(goal, minf(1.0, delta * 4.0))
 	camera.rotation.x = -0.055
 
@@ -404,7 +427,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			sfx.play("craft")
 		"distract":
 			hud.say("Set. He'll hear it soon.")
-			sfx.play("pop")
+			sfx.play("moan" if data.spot == "pipe" else "pop")
 			house.bump(data.spot)
 		"lured":
 			_speak(data.line)
@@ -428,13 +451,18 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 						_bystander_says(who, "This door needs fixing!")
 		"door_forced":
 			sfx.play("thud", 0.8)
+		"spy":
+			sfx.play("pop")
+		"unspy":
+			if pip_left <= 0.0:
+				hud.hide_pip()
 		"hide", "unhide":
 			sfx.play("hide")
 		"use":
 			if data.task.has("line"):
 				_speak(data.task.line)
 		"suspicious":
-			_speak("Hm? Who's there?", 1.8)
+			_speak("Squirrels in the roof. AGAIN." if data.overhead else "Hm? Who's there?", 1.8)
 			sfx.play("huh")
 		"checking":
 			_speak("Wait... I know this one.", 1.8)
@@ -528,6 +556,8 @@ func _play_prank(data: Dictionary) -> void:
 		"puff":
 			baz_view.stain(Color("fffdf7"), 15.0, true)
 			Mk.puff(self, _at_baz(1.0), Color("fffdf7"), 90)
+		"itch":
+			Mk.puff(self, _at_baz(1.0), Color("a7c957"), 30)
 		"splat":
 			Mk.puff(self, _at_baz(1.3), Color("cfe8f3"), 14)
 		"slip":

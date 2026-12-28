@@ -480,6 +480,23 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			snap = 40.0
 			face = "scream"
 			brow = 1.0
+		"itch":
+			# Hopping about, scratching everywhere at once
+			var s := sin(clock * 22.0) * 0.25
+			var swap := sin(clock * 3.0) > 0.0
+			ar = Vector2(-0.5 + s, 0.25) if swap else Vector2(-1.5, 0.7)
+			er = 1.7 - s if swap else 2.2 + s
+			al = Vector2(-1.5, 0.7) if swap else Vector2(-0.5 - s, 0.25)
+			el = 2.2 + s if swap else 1.7 + s
+			inward = 0.7
+			sway = sin(clock * 9.0) * 0.14
+			bend = 0.12 + sin(clock * 6.0) * 0.12
+			lift = absf(sin(clock * 9.0)) * 0.09
+			turn = 0.35 + sin(clock * 3.0) * 0.4
+			look = s
+			face = "scream"
+			brow = 1.0
+			snap = 25.0
 		"shove":
 			var heave := maxf(0.0, sin(clock * 9.0))
 			bend = 0.3 + heave * 0.12

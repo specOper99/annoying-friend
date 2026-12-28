@@ -69,6 +69,10 @@ func _obtainable(item: String) -> bool:
 	return false
 
 
+func bounds_on(floor_index: int) -> Array:
+	return raw.get("floor_bounds", {}).get(str(floor_index), raw.bounds)
+
+
 func room_at(floor_index: int, x: float) -> Dictionary:
 	for room: Dictionary in raw.rooms:
 		if int(room.floor) == floor_index and x >= room.x[0] and x <= room.x[1]:

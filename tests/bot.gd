@@ -17,7 +17,7 @@ func input() -> Dictionary:
 		# Everything is set: sit tight until he has walked into enough of it.
 		if sim.medal() == "gold" or sim.rigged.is_empty():
 			return _go("front_door", true)
-		return {} if sim.hidden_in != "" else _dodge()
+		return {} if sim.hidden_in != "" or sim.player.floor_index == 2 else _dodge()
 	var errand: Array = errands[index]
 	if errand[0] == "craft":
 		index += 1
@@ -53,6 +53,8 @@ func _danger(floor_index: int, x: float) -> bool:
 		return false
 	if sim._task_flag("blind") and sim.use_left > 2.5:
 		return false
+	if floor_index == 2:
+		return false # he cannot get up there
 	if not sim.baz.link.is_empty():
 		return absf(sim.baz.pos().x - x) < 6.0
 	return sim.baz.floor_index == floor_index and absf(sim.baz.x - x) < 5.5
@@ -97,7 +99,7 @@ func _dodge() -> Dictionary:
 func _steer(floor_index: int, x: float) -> Dictionary:
 	var p := sim.player
 	if not p.link.is_empty():
-		return {"climb": 1 if floor_index == 1 else -1}
+		return {"climb": 1 if floor_index >= int(p.link.b[0]) else -1}
 	if p.floor_index != floor_index:
 		var hop := sim.level.best_link(p.floor_index, p.x, floor_index, x, true)
 		var near: Array = hop.link.a if hop.from_a else hop.link.b
