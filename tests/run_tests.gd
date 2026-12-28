@@ -936,3 +936,17 @@ func test_tutorial_survives_mistakes() -> void:
 		lesson.follow()
 	check(lesson.sim.times_caught >= 1 and not lesson.sim.finished, "being caught does not end it")
 	check(_obey(lesson, 120.0)[-1] == "leave" and lesson.sim.finished, "it can still be finished")
+
+
+func test_every_level_has_its_pictures() -> void:
+	var icons: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/icons.json"))
+	var moods: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/moods.json"))
+	for path: String in [LEVEL, SEASIDE, CAMP, GYM, Lesson.FILE]:
+		var level := LevelData.load_file(path)
+		for item: String in level.raw.items:
+			check(icons.swaps.get(level.raw.id + "/" + item, item) in icons.order, "%s has an icon" % item)
+		var mood: Dictionary = moods.get(level.raw.get("place", "house"), {})
+		check(mood.has_all(["key", "energy", "rim", "ambient", "shadow", "pendants", "glows", "live", "weather", "vignette"]), "%s has a mood" % path)
+		check(str(level.raw.get("cast", {}).get("baz", "baz")) in Hud.LOOKS, "Baz has portraits in %s" % path)
+		if path != Lesson.FILE:
+			check(FileAccess.file_exists("res://assets/cards/%s.webp" % level.raw.id), "%s has a postcard" % path)

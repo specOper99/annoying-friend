@@ -394,7 +394,9 @@ func refresh(sim: GameSim, delta: float) -> void:
 	toast_box.modulate.a = minf(1.0, toast_left * 3.0)
 	toast_box.reset_size()
 	var middle := (play.size.x - toast_box.size.x) / 2.0
-	toast_box.position = Vector2(middle, pocket_panel.position.y - toast_box.size.y - 10.0) if touch_layout else Vector2(maxf(middle, pocket_panel.position.x + pocket_panel.size.x + 16.0), play.size.y - 26.0 - toast_box.size.y)
+	# On a phone it goes to whichever end the prompt is not at.
+	var high := 112.0 if prompt.position.y > 190.0 or not prompt.visible else pocket_panel.position.y - toast_box.size.y - 10.0
+	toast_box.position = Vector2(middle, high) if touch_layout else Vector2(maxf(middle, pocket_panel.position.x + pocket_panel.size.x + 16.0), play.size.y - 26.0 - toast_box.size.y)
 	time_label.text = "%d:%02d" % [int(sim.time_left) / 60, int(sim.time_left) % 60]
 	time_label.add_theme_color_override("font_color", PINK if sim.time_left < 30.0 else CREAM)
 	dial.show_value(sim.time_left / float(level.raw.time_limit), PINK if sim.time_left < 30.0 else GOLD)

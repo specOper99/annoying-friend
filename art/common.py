@@ -21,7 +21,7 @@ SETS = {
         "rooms": ["galley", "den", "washroom", "bunkroom", "deck", "terrace", "beach"], "outside": "seaside", "exposure": 1.0,
         "holes": [(1, 9.0, 12.2), (1, 13.1, 14.1)],
         # The sun sits low over the water and rakes in from the right
-        "view": "sea", "key": (4700, "#ffbf8a"), "key_at": ((29, 8.5, 12), (9, 1.6, -1.5), (3, 3)), "fill": (230, "#b3bdf6"),
+        "view": "sea", "key": (6400, "#ffae74"), "key_at": ((30, 8, 11), (9, 1.6, -1.5), (1.5, 1.5)), "fill": (165, "#a9aef4"),
         "pane": (60, "#ffb988"), "pendant": (190, "#ffc383"), "pendants": {"den": (150, "#ffb470")},
     },
     "camp": {
@@ -53,12 +53,12 @@ def choose(name):
 def sky_colors():
     """What a window shows: the top and the bottom of the sky."""
     return {"night": ((20, 32, 72), (92, 128, 158)), "rain": ((22, 36, 78), (84, 116, 158)), "city": ((30, 36, 98), (236, 128, 112)),
-            "sea": ((92, 104, 150), (255, 176, 104))}[place["view"]]
+            "sea": ((72, 66, 126), (255, 160, 100))}[place["view"]]
 
 
 def sky_glow():
     """The light that comes from everywhere at once: colour and strength."""
-    return {"rain": ("#24356e", 0.4), "city": ("#6a4a9a", 0.4), "sea": ("#b09ab0", 0.42)}.get(place["view"], ("#8fa3c4", 0.35))
+    return {"rain": ("#24356e", 0.4), "city": ("#6a4a9a", 0.4), "sea": ("#8f6ea6", 0.42)}.get(place["view"], ("#8fa3c4", 0.35))
 
 
 def pane(x, y, w, h):

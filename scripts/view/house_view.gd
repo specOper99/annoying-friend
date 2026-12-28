@@ -21,8 +21,9 @@ var live: Array[Dictionary] = [] # lamps that flicker, and the rooms they light
 var chosen := "" # the prop you are about to use
 var chosen_mix := 0.0
 var edge: MeshInstance3D # the outline round it
+var ring: MeshInstance3D # marks a bare patch of floor instead
 var mask: MeshInstance3D # keeps the outline off the prop itself
-var edges: Dictionary = {} # prop -> its grown shape, made when first needed
+var edges: Dictionary = {} # mesh -> its grown shape, made when first needed
 var art: String # folder of this place
 var front: String # the part that is outside every room
 var spot_nodes: Dictionary = {}
@@ -218,6 +219,13 @@ func _build_light() -> void:
 	mask.material_override.render_priority = 1
 	mask.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mask)
+	ring = MeshInstance3D.new()
+	ring.mesh = PlaneMesh.new()
+	ring.mesh.size = Vector2(1.3, 1.5)
+	ring.material_override = ShaderMaterial.new()
+	ring.material_override.shader = preload("res://shaders/ring.gdshader")
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
 	add_child(edge)
 
 
@@ -245,6 +253,11 @@ func _build_air() -> void:
 		dust.initial_velocity_max = 0.07
 	for one: Array in mood.glows:
 		_beam(Vector3(one[0], one[1], one[2] + 0.1), Vector2.ONE * one[3], str(one[4]), 0.4, 1)
+	if mood.weather == "sun":
+		# The last light catching the ripples
+		var glints := _specks(Color(1.0, 0.8, 0.55), 40, 0.022, 0.9)
+		glints.position = Vector3(10, -0.32, 6.6)
+		glints.emission_box_extents = Vector3(15, 0.0, 1.5)
 	if mood.weather == "rain":
 		for sheet: Array in [[-6.0, 0.2, 3.4], [-3.4, 0.28, 2.2], [3.4, 0.34, 1.3]]:
 			var quad := QuadMesh.new()
@@ -429,40 +442,58 @@ func _show_choice(sim: GameSim, delta: float, filming: bool) -> void:
 	if not sim.action.is_empty() and not filming:
 		option = {"spot": sim.action.get("spot", "")}
 	var id: String = option.get("spot", "")
-	if option.get("kind", "") in ["hint", "unspy"] or not spot_nodes.has(id):
+	if option.get("kind", "") in ["hint", "unspy"] or not level.spots.has(id):
 		id = ""
 	if id != chosen:
-		if spot_nodes.has(chosen):
-			spot_nodes[chosen].set_instance_shader_parameter("lit", 0.0)
+		var before := _prop(chosen)
+		if before:
+			before.set_instance_shader_parameter("lit", 0.0)
 		chosen = id
 		chosen_mix = 0.0
-		if id != "":
-			edge.mesh = _grown(id)
-			mask.mesh = spot_nodes[id].mesh
-	edge.visible = chosen != ""
+		var now := _prop(id)
+		if now:
+			edge.mesh = _grown(now.mesh)
+			mask.mesh = now.mesh
+	var node := _prop(chosen)
+	edge.visible = node != null
 	mask.visible = edge.visible
-	if chosen == "":
-		return
+	ring.visible = chosen != "" and node == null
 	chosen_mix = minf(1.0, chosen_mix + delta * 7.0)
-	var node: MeshInstance3D = spot_nodes[chosen]
+	var pulse := 0.5 + 0.5 * sin(clock * 5.0)
+	if ring.visible:
+		var spot: Dictionary = level.spots[chosen]
+		ring.position = Vector3(spot.x, spot.floor * H + 0.03, 0.2)
+		ring.material_override.set_shader_parameter("tone", Color(1.0, 0.86, 0.5, chosen_mix * (0.65 + 0.3 * pulse)))
+	if node == null:
+		return
 	edge.global_transform = node.global_transform
 	mask.global_transform = node.global_transform
-	var pulse := 0.5 + 0.5 * sin(clock * 5.0)
 	edge.material_override.set_shader_parameter("width", (2.6 + 0.7 * pulse) * chosen_mix)
 	node.set_instance_shader_parameter("lit", (0.55 + 0.35 * pulse) * chosen_mix)
 
 
+## The model of a spot, or null for a bare patch of floor.
+func _prop(id: String) -> MeshInstance3D:
+	if spot_nodes.has(id):
+		return spot_nodes[id]
+	for view in doors:
+		if view.door_id == id:
+			for part: MeshInstance3D in view.leaf.find_children("*", "MeshInstance3D", true, false):
+				if part.name != "flap":
+					return part
+	return null
+
+
 ## The shape of a prop with every corner pointing outwards, so that growing it
 ## leaves no gaps. Props are exported without normals to keep them small.
-func _grown(id: String) -> Mesh:
-	if edges.has(id):
-		return edges[id]
-	var node: MeshInstance3D = spot_nodes[id]
+func _grown(shape: Mesh) -> Mesh:
+	if edges.has(shape):
+		return edges[shape]
 	var points := PackedVector3Array()
 	var order := PackedInt32Array()
 	var known: Dictionary = {}
-	for surface in node.mesh.get_surface_count():
-		var arrays := node.mesh.surface_get_arrays(surface)
+	for surface in shape.get_surface_count():
+		var arrays := shape.surface_get_arrays(surface)
 		var from: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for i: int in arrays[Mesh.ARRAY_INDEX]:
 			var key := Vector3i((from[i] * 400.0).round())
@@ -486,7 +517,7 @@ func _grown(id: String) -> Mesh:
 	made[Mesh.ARRAY_INDEX] = order
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
-	edges[id] = mesh
+	edges[shape] = mesh
 	return mesh
 
 

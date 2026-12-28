@@ -16,6 +16,14 @@ var wanted := "" # the level to open once its art has arrived
 var level: LevelData
 var stage: Node3D # everything that belongs to the open level
 var sim: GameSim
+## What to give up, step by step, on a device that can't keep up: smooth edges
+## first, then sharpness.
+const EASIER := [[Viewport.MSAA_4X, 1.0], [Viewport.MSAA_2X, 1.0], [Viewport.MSAA_DISABLED, 0.85], [Viewport.MSAA_DISABLED, 0.7]]
+const SMOOTH := 40.0 # frames a second
+
+var easier := 0
+var frames := 0
+var timed := 0.0
 var house: HouseView
 var debris: Debris
 var shake := 0.0 # a jolt that dies away
@@ -416,7 +424,26 @@ func _film_camera(delta: float) -> void:
 	camera.look_at(film_focus)
 
 
+## Counts frames while you play, and lowers the quality a step if it stutters.
+func _keep_smooth(delta: float) -> void:
+	if mode != Mode.PLAY or delta > 0.5: # a hidden tab, or something loading
+		frames = 0
+		timed = 0.0
+		return
+	frames += 1
+	timed += delta
+	if timed < 3.0:
+		return
+	if frames / timed < SMOOTH and easier < EASIER.size() - 1:
+		easier += 1
+		get_viewport().msaa_3d = EASIER[easier][0]
+		get_viewport().scaling_3d_scale = EASIER[easier][1]
+	frames = 0
+	timed = 0.0
+
+
 func _process(delta: float) -> void:
+	_keep_smooth(delta)
 	_follow_downloads()
 	look_in -= delta
 	if look_in <= 0.0:

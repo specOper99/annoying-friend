@@ -3,6 +3,7 @@ walls, roof, sand, and the sea behind."""
 import math
 from kit import *
 import common as C
+import kit
 from cabin import W, boards, bunting, life_ring, planks, _word
 
 X0, X1 = 13.0, 20.0
@@ -280,14 +281,17 @@ def beach():
         a = 20.5 + 1.9 * i
         pipe([(a + 1.9 * t / 12, 0.6 - 0.2 * math.sin(math.pi * t / 12), -0.75) for t in range(13)], 0.02, rope, 8)
     # The last of the sun on the beach behind
-    area((8, 5.5, -4.2), (9, -0.3, -9.5), 1500, (44, 3), "#ffdfb4")
+    area((8, 5.5, -4.2), (9, -0.3, -9.5), 1300, (44, 3), "#ffb888")
     # Sand with ripples, dune grass, stones and shells
     n = Nodes("sand")
     fine = n.noise(70, 4, shift=False)
     c = n.mix(n.ramp(n.noise(0.7, 5, shift=False), [(0.3, lin("#c39d68")), (0.7, lin("#ddbd88"))]), n.ramp(fine, [(0.3, (0.72, 0.7, 0.66, 1)), (0.65, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
     n.bump(fine, 0.4, 0.015)
     sand = n.done(c, 0.95)
-    sheet(lambda u, v: (-14 + 48 * u, -0.27 + 0.05 * math.sin(u * 40 + 3 * math.sin(v * 9)) * math.sin(v * 21), 13 - 23 * v), 80, 50, sand)
+    dip = lambda z: 0.09 * max(0, z - 3.2)
+    sheet(lambda u, v: (-14 + 48 * u, -0.27 - dip(13 - 23 * v) + 0.05 * math.sin(u * 40 + 3 * math.sin(v * 9)) * math.sin(v * 21), 13 - 23 * v), 80, 50, sand)
+    _tide(r)
+    _dinghy()
     tuft = leaf("#a3a05c", "#6d7a42")
     for x, z, s in ((-1.2, -0.9, 1.1), (-2.5, -1.6, 1.4), (-4.3, -0.8, 1.0), (-6.0, -2.0, 1.5), (21.3, -1.9, 1.0), (23.4, -2.4, 1.3), (25.6, -1.7, 1.1), (1.5, 2.6, 0.5), (12.2, 2.8, 0.55)):
         pillow((1.5 * s, 0.5 * s, 1.0 * s), (x, -0.24, z), sand, square=1, n=14, lump=0.2)
@@ -303,6 +307,58 @@ def beach():
         lathe([(0.2 * k, 0), (0.16 * k, 0.34 * k), (0.19 * k, 0.35 * k), (0.19 * k, 0.42 * k), (0.12 * k, 0.42 * k)], (x, -0.26, z), sand, 14)
     rod((22.85, 0.25, 2.35), (22.85, 0.62, 2.35), 0.01, wood(*W, "y"), 6)
     prism([(0, 0), (0.2, 0.06), (0, 0.13)], 0.008, (22.86, 0.47, 2.35), paint("#c8452f"), 0)
+
+
+def _tide(r):
+    """The sea comes up to the front of the picture and holds the evening sky."""
+    edge = lambda x: 4.7 + 0.42 * math.sin(x * 0.37 + 0.6) + 0.2 * math.sin(x * 0.93) + 0.07 * math.sin(x * 2.7)
+    n = Nodes("wetsand")
+    n.bump(n.noise(60, 3, shift=False), 0.15, 0.004)
+    wet = n.done(n.ramp(n.noise(1.1, 4, shift=False), [(0.3, lin("#5f4636")), (0.7, lin("#7d5e46"))]), 0.16, 0.0, 0.7)
+    n = Nodes("tide")
+    ripple = n.noise(3.2, 5, (0.45, 1, 1.5), shift=False)
+    n.bump(ripple, 0.35, 0.03)
+    sea = n.done(n.ramp(ripple, [(0.3, lin("#27405c")), (0.7, lin("#4a6480"))]), 0.07, 0.0, 0.9)
+    foam = paint("#fff1e4", 0.85, 0.1)
+    span = lambda u: -14 + 48 * u
+    sheet(lambda u, v: (span(u), -0.262 - 0.09 * max(0, edge(span(u)) - 0.75 + 1.5 * (1 - v) - 3.2) + 0.04, edge(span(u)) - 0.75 + 1.5 * (1 - v)), 160, 6, wet)
+    level = lambda x: -0.262 - 0.09 * (edge(x) - 3.2) + 0.03
+    sheet(lambda u, v: (span(u), level(span(u)) + 0.02 * math.sin(v * 40), 13 - (13 - edge(span(u))) * v), 160, 40, sea)
+    # Lace along the edge, and two older lines further out
+    for back, wide, gap in ((0.0, 0.13, 0.0), (0.75, 0.06, 0.45), (1.7, 0.05, 0.55)):
+        lace = lambda x, k: edge(x) + back + 0.12 * math.sin(x * 1.9 + back * 5) + wide * (0.7 + 0.5 * math.sin(x * 5.3 + back)) * k
+        for i in range(150):
+            a, b = -14 + 48 * i / 150, -14 + 48 * (i + 1) / 150
+            if r.random() < gap:
+                continue
+            sheet(lambda u, v: (a + (b - a) * u, level(a + (b - a) * u) + 0.035, lace(a + (b - a) * u, 1 - v)), 5, 2, foam)
+    for x, z, c in ((8.4, 3.6, "#e0673f"), (17.6, 3.9, "#d98a4a"), (25.4, 3.3, "#e0673f")):
+        pts = []
+        for i in range(10):
+            a, k = i * math.tau / 10 + x, 0.19 if i % 2 == 0 else 0.075
+            pts.append((k * math.cos(a), k * math.sin(a)))
+        prism(pts, 0.05, (x, -0.22 - 0.09 * max(0, z - 3.2), z), paint(c, 0.8), 0.015, (-math.pi / 2, 0, 0))
+
+
+def _dinghy():
+    """A little rowing boat pulled up out of the water."""
+    begin("beach", at=(3.2, -0.28, 4.1))
+    long, half = 1.45, 0.5
+    def side(u, v):
+        x = (u - 0.5) * 2
+        w = half * (1 - abs(x) ** 2.6) ** 0.7 * (0.45 + 0.55 * v)
+        return x * long * (0.88 + 0.12 * v), 0.06 + 0.42 * v + 0.16 * x * x * v, w
+    hull, inside = gloss("#e9dcc2", 0.35, 0.35), wood("#a8794a", "#6d4728")
+    sheet(side, 30, 8, hull, thick=0.035, rot=(0.12, 0.28, 0.04))
+    sheet(lambda u, v: (lambda p: (p[0], p[1], -p[2]))(side(1 - u, v)), 30, 8, hull, thick=0.035, rot=(0.12, 0.28, 0.04))
+    for s in (-1, 1):
+        rim = [(lambda p: (p[0], p[1], s * p[2]))(side(i / 24, 1.0)) for i in range(25)]
+        pipe([tuple(p) for p in kit._rot(rim, (0.12, 0.28, 0.04))], 0.032, gloss("#3f7a84", 0.3), 8)
+    for x, wide in ((-0.6, 0.56), (0.15, 0.68), (0.8, 0.46)):
+        box((0.2, 0.03, wide), (x, 0.36, 0), inside, 0.008, (0.12, 0.28, 0.04))
+    for z in (0.12, -0.16):
+        rod((-0.9, 0.5, z), (1.15, 0.56, z * 0.4 + 0.1), 0.022, wood(*W), 8)
+    begin("beach")
 
 
 def _weatherboard():
@@ -322,8 +378,8 @@ def backdrop(path):
     w, h, sea = 4096, 1536, 1065
     ys = np.arange(h)
     img = np.zeros((h, w, 3))
-    stops = [(0, (62, 92, 134)), (420, (126, 140, 164)), (760, (232, 168, 132)), (960, (250, 204, 142)), (sea, (252, 218, 164))]
-    water = [(sea, (214, 160, 128)), (sea + 40, (150, 146, 146)), (1190, (86, 132, 142)), (1245, (128, 168, 162)), (1262, (240, 228, 204)), (1275, (196, 158, 112)), (1536, (208, 172, 122))]
+    stops = [(0, (40, 46, 104)), (400, (98, 78, 140)), (700, (206, 110, 118)), (930, (255, 164, 96)), (sea, (255, 204, 130))]
+    water = [(sea, (232, 142, 108)), (sea + 40, (134, 98, 132)), (1190, (52, 74, 116)), (1245, (84, 96, 128)), (1262, (240, 196, 176)), (1275, (150, 98, 88)), (1536, (132, 88, 78))]
     for c in range(3):
         up = np.interp(ys, [s[0] for s in stops], [s[1][c] for s in stops])
         low = np.interp(ys, [s[0] for s in water], [s[1][c] for s in water])
@@ -331,7 +387,7 @@ def backdrop(path):
     g = np.random.default_rng(11)
     cloud = sum(zoom(g.normal(size=(6 * 2 ** k, 6 * 2 ** k)), (h / (6 * 2 ** k), w / (6 * 2 ** k)), order=3) / 1.7 ** k for k in range(5))
     a = np.clip((gaussian_filter(cloud, 5) - 0.3) * 0.6, 0, 0.6)[..., None] * (np.clip((sea - 60 - ys) / 260, 0, 1) * np.clip(ys / 300 + 0.4, 0, 1))[:, None, None]
-    img = img * (1 - a) + np.array((255, 206, 176)) * a
+    img = img * (1 - a) + np.array((255, 150, 120)) * a
     # Sun, its glow and the glitter below it
     sx, sy = 2520, 960
     X, Y = np.meshgrid(np.arange(w), ys)
@@ -349,7 +405,7 @@ def backdrop(path):
     d = ImageDraw.Draw(im)
     # Headland with a lighthouse, small sails, gulls
     r = random.Random(8)
-    for base, col, x0, x1, high in ((sea + 4, "#8f8590", 2900, 4096, 95), (sea + 10, "#6f7478", 0, 1240, 150)):
+    for base, col, x0, x1, high in ((sea + 4, "#6a5678", 2900, 4096, 95), (sea + 10, "#4a4468", 0, 1240, 150)):
         pts = [(x0, base)]
         for x in range(x0, x1 + 1, 16):
             t = (x - x0) / (x1 - x0)
@@ -357,7 +413,7 @@ def backdrop(path):
             pts.append((x, base - high * t ** 0.6 * (0.85 + 0.15 * math.sin(x * 0.012)) - 5 * math.sin(x * 0.05)))
         d.polygon(pts + [(x1, base)], fill=col)
     lx, ly = 800, sea - 92
-    d.polygon([(lx - 20, ly), (lx + 20, ly), (lx + 13, ly - 150), (lx - 13, ly - 150)], fill="#e8dcc6")
+    d.polygon([(lx - 20, ly), (lx + 20, ly), (lx + 13, ly - 150), (lx - 13, ly - 150)], fill="#c9b0b4")
     for k in (30, 90):
         d.polygon([(lx - 18, ly - k), (lx + 18, ly - k), (lx + 16, ly - k - 28), (lx - 16, ly - k - 28)], fill="#b5533e")
     d.rectangle((lx - 11, ly - 174, lx + 11, ly - 150), fill="#ffe2a0")
