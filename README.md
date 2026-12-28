@@ -46,6 +46,18 @@ lifelike in shape and face as well turn out creepy, so:
 After changing a figure run `python art/people.py <name>`, then look at it with
 `tests/poses.gd`, whose `faces` option draws close-ups.
 
+## Movement
+
+- `scripts/view/footwork.gd` keeps feet on the floor. A foot that carries weight
+  stays where it was put while the body passes over it, so nobody skates, on the
+  flat or on the stairs. Knees and ankles follow from the feet and the hips.
+- Everybody walks in their own way: see `WALKS` in `character_view.gd`. A step
+  is heard when the foot lands.
+- Sitting and lying down (`SEATS`) happens in stages: a crouch, a hop, a plop.
+- `tools/strip.gd` draws movements as film strips and measures how far planted
+  feet slide:
+  `godot --path . --script res://tools/strip.gd -- out.png baz:walk*2@1.7,sit*1.5`
+
 ## Light, air and loose things
 
 The rooms are pictures: `art/bake.py` traces their light once, in Blender, and

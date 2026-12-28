@@ -109,10 +109,13 @@ static func puff(parent: Node3D, at: Vector3, color: Color, count := 40) -> void
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		# Without this a speck that is not born yet, of no size and no colour,
+		# is drawn full size as a black dot.
+		m.billboard_keep_scale = true
 		_materials[key] = m
 	var p := CPUParticles3D.new()
 	p.mesh = QuadMesh.new()
-	p.mesh.size = Vector2(0.3, 0.3)
+	p.mesh.size = Vector2(0.4, 0.4)
 	p.material_override = _materials[key]
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.position = at

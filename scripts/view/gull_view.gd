@@ -11,6 +11,11 @@ var angles: Dictionary = {}
 var clock := 0.0
 var blink := 2.0
 var talking := 0.0
+## The length of a leg, how far the feet have come, and where it was.
+const LEG := 0.19
+var stride := 0.0
+var was := Vector3.INF
+var folds := Vector2.ONE
 
 
 func setup(who: String) -> void:
@@ -38,6 +43,10 @@ func show_pose(pose: String, facing: int, delta: float) -> void:
 	var legs := Vector2.ZERO
 	var wing := Vector2(0.0, 0.0) # spread and sweep
 	var pitch := 0.0
+	var waddle := 0.0
+	var raised := Vector2.ONE
+	var gone := Vector2(position.x - was.x, position.y - was.y).length() if was != Vector3.INF else 0.0
+	was = position
 	var lift := 0.0
 	var turn := 1.2
 	var speed := 12.0
@@ -45,10 +54,19 @@ func show_pose(pose: String, facing: int, delta: float) -> void:
 	var yell := false
 	match pose:
 		"walk":
-			var w := sin(clock * 11.0)
-			legs = Vector2(w, -w) * 0.55
-			head = Vector3(absf(cos(clock * 11.0)) * 0.22 - 0.1, 0, 0)
-			lift = absf(cos(clock * 11.0)) * 0.008
+			# Feet stay where they are put; the head stays put as well, then
+			# catches up with a jerk. That is how they do it.
+			stride += (gone if gone > 0.0 and gone < 0.5 else 0.9 * delta) / 0.36
+			for i in 2:
+				var at := Footwork.paw(stride + i * 0.5, 0.55)
+				legs[i] = -asin(clampf(at.x * 0.1 / (LEG * SIZE), -0.9, 0.9))
+				raised[i] = 1.0 - 0.3 * at.y if at.y > 0.0 else 1.0 / cos(legs[i])
+			var w := stride * TAU
+			var jerk := fposmod(stride * 2.0, 1.0)
+			head = Vector3(lerpf(-0.18, 0.2, jerk) if jerk < 0.7 else lerpf(0.2, -0.18, (jerk - 0.7) / 0.3), 0, 0)
+			waddle = 0.13 * cos(w - 0.9)
+			lift = 0.006 * cos(w * 2.0)
+			speed = 40.0
 		"flee":
 			# Up and away, all wings and noise
 			wing = Vector2(1.45 + sin(clock * 26.0) * 0.85, 0.2)
@@ -87,6 +105,11 @@ func show_pose(pose: String, facing: int, delta: float) -> void:
 	var k := minf(1.0, delta * speed)
 	_ease("leg.L", Vector3(legs.x, 0, 0), k)
 	_ease("leg.R", Vector3(legs.y, 0, 0), k)
+	folds = folds.lerp(raised, k)
+	skeleton.set_bone_pose_scale(skeleton.find_bone("leg.L"), Vector3(1, folds.x, 1))
+	skeleton.set_bone_pose_scale(skeleton.find_bone("leg.R"), Vector3(1, folds.y, 1))
+	_ease("hips", Vector3(0, 0, waddle), k)
+	head.y += clampf(angle_difference(rotation.y, turn * facing), -1.0, 1.0) * 0.5
 	_ease("wing.L", Vector3(0, wing.y, wing.x), k)
 	_ease("wing.R", Vector3(0, -wing.y, -wing.x), k)
 	_ease("chest", chest, k)

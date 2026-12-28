@@ -47,7 +47,6 @@ var extra_left: Dictionary = {} # bystander id -> seconds of speech left
 var pip_left := 0.0
 var wide_shot := false
 var pressed: Dictionary = {}
-var step_timer := 0.0
 var progress := Progress.new()
 var rumble_in := 0.0 # seconds until a machine at full power is heard again
 var save_in := Progress.EVERY # seconds until the day is saved again
@@ -534,7 +533,7 @@ func _show_player(delta: float) -> void:
 	var pose := "crouch" if sim.sneaking else "idle"
 	if not p.link.is_empty():
 		depth = HouseView.LINK_Z
-		pose = "climb" if p.link.kind == "ladder" else ("walk" if p.moving else "idle")
+		pose = "climb" if p.link.kind == "ladder" else "slide" if p.link.kind == "pole" else "walk" if p.moving else "idle"
 	elif sim.spying:
 		pose = "look"
 		depth = -0.75
@@ -554,17 +553,21 @@ func _show_player(delta: float) -> void:
 	# Blink while Baz cannot catch you.
 	if sim.safe_time > 0.0 and mode == Mode.PLAY and not sliding:
 		player_view.visible = fmod(sim.safe_time, 0.24) > 0.08
-	_place(player_view, at, depth, delta)
+	_place(player_view, p, at, depth, delta)
 	player_view.show_pose(pose, p.facing, delta)
-	step_timer -= delta
-	if p.moving and not sim.sneaking and step_timer <= 0.0 and mode == Mode.PLAY:
-		step_timer = 0.33
+	# A footstep is heard when a foot comes down.
+	if player_view.feet.landed and p.moving and not sim.sneaking and pose == "walk" and mode == Mode.PLAY:
 		sfx.play("step")
+	player_view.feet.landed = false
 
 
-func _place(view: Node3D, at: Vector2, depth: float, delta: float) -> void:
+func _place(view: Node3D, who: Actor, at: Vector2, depth: float, delta: float) -> void:
 	var z := lerpf(view.position.z, depth, minf(1.0, delta * 9.0))
 	view.position = Vector3(at.x, at.y, z)
+	if view is CharacterView:
+		# On the stairs no foot goes below the bottom step or above the top one.
+		var link := who.link
+		view.feet.ground = Vector2(-INF, INF) if link.is_empty() else Vector2(minf(link.a[0], link.b[0]), maxf(link.a[0], link.b[0])) * H
 	HouseView.light_up(view, clampi(int((at.y + 0.6) / H), 0, house.suns.size() - 1))
 
 
@@ -618,7 +621,7 @@ func _show_baz(delta: float) -> void:
 	if sim.state == GameSim.Baz.REACT and level.spots.values().any(func(spot: Dictionary) -> bool: return spot.get("wet", false) and int(spot.floor) == sim.baz.floor_index and absf(spot.x - sim.baz.x) < 0.1):
 		lift = -0.7 + baz_view.drop * CharacterView.SIZE # up to his waist
 	baz_lift = lerpf(baz_lift, lift, minf(1.0, delta * 9.0))
-	_place(baz_view, sim.baz_pos() + Vector2(0, baz_lift), depth, delta)
+	_place(baz_view, sim.baz, sim.baz_pos() + Vector2(0, baz_lift), depth, delta)
 	baz_view.temper = sim.fuming / GameSim.FUME_TIME
 	baz_view.show_pose(pose, sim.baz.facing, delta)
 	_show_sight()
@@ -644,7 +647,7 @@ func _show_bystanders(delta: float) -> void:
 			depth = HouseView.LINK_Z
 		elif who.actor.x > 18.8:
 			depth = -0.1 # in line with the front door
-		_place(view, who.actor.pos(), depth, delta)
+		_place(view, who.actor, who.actor.pos(), depth, delta)
 		var pose := "idle"
 		match who.mood:
 			Bystander.Mood.WALK:

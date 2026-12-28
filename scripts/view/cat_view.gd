@@ -8,10 +8,16 @@ var body: Node3D
 var skeleton: Skeleton3D
 var parts: Dictionary = {}
 var angles: Dictionary = {}
-var fold := Vector2.ONE # how long the front and back legs are drawn
 var clock := 0.0
 var blink := 2.0
 var talking := 0.0
+## The length of a leg, how far the paws have come, and where he was.
+const LEG := 0.19
+var stride := 0.0
+var was := Vector3.INF
+var trail := 0.0 # the tail swings out in the turns
+var trail_speed := 0.0
+var folds: Array[float] = [1.0, 1.0, 1.0, 1.0]
 
 
 func setup(who: String) -> void:
@@ -41,24 +47,47 @@ func show_pose(pose: String, facing: int, delta: float) -> void:
 	var chest := Vector3.ZERO
 	var legs := [0.0, 0.0, 0.0, 0.0] # front left, front right, back left, back right
 	var folded := Vector2.ONE
+	var paws: Array[float] = []
+	var gone := Vector2(position.x - was.x, position.y - was.y).length() if was != Vector3.INF else 0.0
+	was = position
 	var pitch := 0.0
 	var roll := 0.0
+	var roll_hips := 0.0
 	var lift := 0.0
 	var turn := 1.2
 	var eyes := "calm"
 	var yell := false
 	match pose:
 		"walk":
-			var w := sin(clock * 9.0)
-			legs = [w * 0.5, -w * 0.5, -w * 0.5, w * 0.5]
-			lift = absf(cos(clock * 9.0)) * 0.008
-			chest.z = w * 0.05
+			# Paws in diagonal pairs, the back ones a moment later; each stays
+			# where it is put until the body has passed over it.
+			stride += (gone if gone > 0.0 and gone < 0.5 else 0.9 * delta) / 0.46
+			for i in 4:
+				var at := Footwork.paw(stride + [0.0, 0.5, 0.56, 0.06][i], 0.5)
+				var angle := asin(clampf(at.x * 0.115 / (LEG * SIZE), -0.9, 0.9))
+				legs[i] = -angle
+				paws.append((1.0 - 0.3 * at.y) / cos(angle))
+			var w := stride * TAU
+			lift = 0.006 * cos(w * 2.0)
+			chest = Vector3(0, 0.09 * sin(w), 0.05 * sin(w))
+			roll_hips = 0.09 * sin(w + 0.4)
+			head = Vector3(0.04 * cos(w * 2.0 - 0.8), -0.09 * sin(w), 0)
+			tail = Vector3(-0.35, 0.12 * sin(w), 0)
+			tip = Vector3(0.25 + 0.1 * cos(w), 0, 0.25 * sin(w - 0.9))
 		"flee":
-			var w := clock * 20.0
-			legs = [sin(w) * 1.0, sin(w + 0.5) * 1.0, -sin(w) * 1.0, -sin(w + 0.5) * 1.0]
-			lift = absf(sin(w * 0.5)) * 0.09
-			pitch = sin(w) * 0.14
-			tail = Vector3(-0.7, 0, 0)
+			# Gather, stretch, gather, stretch
+			stride += (gone if gone > 0.0 and gone < 0.5 else 3.2 * delta) / 1.05
+			for i in 4:
+				var at := Footwork.paw(stride + [0.0, 0.08, 0.5, 0.56][i], 0.32)
+				legs[i] = -at.x * 0.85
+				paws.append(1.0 - 0.35 * at.y)
+			var w := stride * TAU
+			lift = 0.05 + 0.05 * cos(w * 2.0 - 1.0)
+			pitch = 0.2 * sin(w + 0.3)
+			chest.x = 0.22 * cos(w)
+			head.x = -0.2 * cos(w) - pitch
+			tail = Vector3(-0.7 + 0.3 * sin(w - 0.8), 0, 0)
+			tip = Vector3(0.4 * sin(w - 1.6), 0, 0)
 			eyes = "wide"
 			yell = true
 		"loaf":
@@ -85,18 +114,28 @@ func show_pose(pose: String, facing: int, delta: float) -> void:
 			eyes = "wide"
 			yell = true
 	var k := minf(1.0, delta * 12.0)
-	_ease("front.L", Vector3(legs[0], 0, 0), k)
-	_ease("front.R", Vector3(legs[1], 0, 0), k)
-	_ease("back.L", Vector3(legs[2], 0, 0), k)
-	_ease("back.R", Vector3(legs[3], 0, 0), k)
+	var quick := 1.0 - exp(-delta * 45.0) if not paws.is_empty() else k
+	if paws.is_empty():
+		paws = [folded.x, folded.x, folded.y, folded.y]
+	# Head first into a turn, and the tail swings out behind.
+	var heading := angle_difference(rotation.y, turn * facing)
+	head.y += clampf(heading, -1.0, 1.0) * 0.5
+	trail_speed += ((heading * -0.5 - trail) * 90.0 - trail_speed * 7.0) * minf(delta, 0.03)
+	trail += trail_speed * minf(delta, 0.03)
+	tail.y += trail
+	tip.y += trail * 1.4
+	_ease("front.L", Vector3(legs[0], 0, 0), quick)
+	_ease("front.R", Vector3(legs[1], 0, 0), quick)
+	_ease("back.L", Vector3(legs[2], 0, 0), quick)
+	_ease("back.R", Vector3(legs[3], 0, 0), quick)
 	_ease("tail", tail, k)
 	_ease("tip", tip, k)
 	_ease("head", head, k)
 	_ease("chest", chest, k)
-	fold = fold.lerp(folded, k)
-	for side: String in [".L", ".R"]:
-		skeleton.set_bone_pose_scale(skeleton.find_bone("front" + side), Vector3(1, fold.x, 1))
-		skeleton.set_bone_pose_scale(skeleton.find_bone("back" + side), Vector3(1, fold.y, 1))
+	_ease("hips", Vector3(0, 0, roll_hips), k)
+	for i in 4:
+		folds[i] = lerpf(folds[i], paws[i], quick)
+		skeleton.set_bone_pose_scale(skeleton.find_bone(["front.L", "front.R", "back.L", "back.R"][i]), Vector3(1, folds[i], 1))
 	body.rotation.x = lerp_angle(body.rotation.x, pitch, k)
 	if pose == "slip":
 		# Spins like a dropped pancake.
