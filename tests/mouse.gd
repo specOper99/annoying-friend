@@ -260,6 +260,8 @@ func _everything(id: String) -> void:
 	main._to_title()
 	main._open_level(id)
 	main._begin()
+	await _frames(2)
+	_check(main.hud.hearts.size() == main.sim.lives and main.hud.lost.max() == 0.0, "%s: as many hearts as lives" % id)
 	main.set_physics_process(false)
 	for wide: bool in [false, true]:
 		main.wide_shot = wide

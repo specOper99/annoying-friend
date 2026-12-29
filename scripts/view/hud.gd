@@ -13,6 +13,7 @@ var meter: Meter
 var time_label: Label
 var hearts: Array[TextureRect] = []
 var lost: Array[float] = [] # for each heart, 0 to 1
+var heart_row: HBoxContainer
 var dial: AlarmClock
 var portrait: AtlasTexture
 var portrait_back: Panel
@@ -99,6 +100,7 @@ func use_level(level_data: LevelData) -> void:
 	level = level_data
 	meter.marks = level.raw.medals
 	meter.top = _scale_max()
+	_count_hearts()
 
 
 func _full() -> Control:
@@ -141,18 +143,25 @@ func _build_clock() -> void:
 	_gap(line, 26.0) # the clock lies on this end
 	time_label = Stationery.text(line, "0:00", 26, INK, "loud")
 	time_label.custom_minimum_size.x = 78
-	var lives := HBoxContainer.new()
-	lives.add_theme_constant_override("separation", 4)
-	box.add_child(lives)
-	_gap(lives, 22.0)
-	for i in int(level.raw.lives):
-		var heart := Stationery.picture(lives, "heart")
+	heart_row = HBoxContainer.new()
+	heart_row.add_theme_constant_override("separation", 4)
+	box.add_child(heart_row)
+	_gap(heart_row, 22.0)
+	_count_hearts()
+	dial = AlarmClock.new()
+	clock_panel.add_child(dial)
+
+
+## As many as the level gives, which is not the same everywhere.
+func _count_hearts() -> void:
+	while hearts.size() > int(level.raw.lives):
+		hearts.pop_back().free()
+	while hearts.size() < int(level.raw.lives):
+		var heart := Stationery.picture(heart_row, "heart")
 		heart.custom_minimum_size = Vector2(22, 22)
 		heart.pivot_offset = Vector2(11, 11)
 		hearts.append(heart)
-		lost.append(0.0)
-	dial = AlarmClock.new()
-	clock_panel.add_child(dial)
+	lost.resize(hearts.size())
 
 
 func _gap(parent: Control, wide: float) -> void:

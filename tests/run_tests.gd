@@ -1144,20 +1144,30 @@ func test_older_days_go_on() -> void:
 		sim.player.place(0, sim.level.raw.player_start[1])
 		run_for(sim, 20.0)
 		check(sim.time_left < 212.0 and Snapshot.restore(level, Snapshot.take(sim)) != null, "%s goes on" % id)
+		for rules: int in level.raw.was: # every version since counts, not just the first
+			var day := Snapshot.take(sim)
+			day.rules = rules
+			check(Snapshot.restore(level, day) != null, "%s from %d" % [id, rules])
 	var other := LevelData.load_file(LEVEL)
 	check(Snapshot.restore(other, Snapshot.unpack(days.camp.day)) == null, "but not in another house")
 
 
-## See tools/balance.gd for how hard the levels really are.
+## See tools/balance.gd for how hard the levels really are. On the
+## safari Baz gives people a little more time than on the train, but not as much
+## as in the gym: with the same nerves he caught nearly everyone he saw.
 func test_every_level_asks_more_than_the_last() -> void:
 	var before: Dictionary = {}
+	var gym_nerves: Dictionary = {}
 	for path: String in [LEVEL, SEASIDE, CAMP, GYM, TRAIN, SAFARI]:
 		var sim := GameSim.new(LevelData.load_file(path))
 		var now := {"lives": -sim.lives, "bronze": sim.level.raw.medals.bronze}
 		for what: String in GameSim.NERVES:
 			now[what] = sim.nerve(what) * (-1.0 if what in ["notice", "fume"] else 1.0)
 		for what: String in before:
-			check(now[what] >= before[what], "%s: %s" % [path.get_file(), what])
+			var least: Dictionary = gym_nerves if path == SAFARI and what in ["chase", "notice"] else before
+			check(now[what] >= least[what], "%s: %s" % [path.get_file(), what])
+		if path == GYM:
+			gym_nerves = now
 		before = now
 
 

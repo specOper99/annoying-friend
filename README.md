@@ -173,7 +173,10 @@ Under `nerves` a level says how alert Baz is: how fast he walks and runs, how
 long he gasps before he comes after you, how far away he hears you, how long he
 looks for you, and how long he stays furious. What it leaves out is in `NERVES`
 in `scripts/sim/game_sim.gd`. `lives`, `medals` and what an accident costs
-(`penalty`) do the rest. No level may be milder than the one before it.
+(`penalty`) do the rest. No level may be milder than the one
+before it, except that Baz runs a little slower and gasps a little longer on the
+safari than on the train. With the same numbers only one beginner in six got
+through, since nearly everyone he saw there he also caught.
 
 `tools/balance.gd` measures the outcome. It lets a crowd of beginners, regulars
 and experts play a level without a plan (`tests/person.gd`), each noticing
@@ -185,9 +188,9 @@ This is how many of 60 to 150 finished with a medal when it was last tuned:
 
 | | House | Seaside | Camp | Gym | Train | Safari |
 |---|---|---|---|---|---|---|
-| Beginners | 84% | 70% | 45% | 44% | 35% | 16% |
-| Regulars | 99% | 92% | 94% | 74% | 74% | 56% |
-| Experts | 100% | 99% | 95% | 77% | 92% | 78% |
+| Beginners | 84% | 70% | 45% | 44% | 34% | 32% |
+| Regulars | 99% | 92% | 94% | 74% | 78% | 68% |
+| Experts | 100% | 99% | 95% | 77% | 92% | 92% |
 
 Changing a level file ends the days people have in progress there. If only
 numbers changed, add the old fingerprint (`rules` in `Snapshot.take`) to the
