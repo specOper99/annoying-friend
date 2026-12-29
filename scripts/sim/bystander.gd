@@ -27,8 +27,15 @@ func _init(level: LevelData, info: Dictionary) -> void:
 	if info.get("resident", false):
 		mood = Mood.STAY
 		left = info.route[0].stay
+		if info.has("bounds"):
+			actor.bounds = info.bounds
 	else:
 		actor.bounds = [level.raw.bounds[0], OUTSIDE]
+
+
+## Too big to come in: she walks past behind the house, doors or no doors.
+func outdoors() -> bool:
+	return data.get("outdoors", false)
 
 
 func present() -> bool:

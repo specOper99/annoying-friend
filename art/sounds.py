@@ -233,6 +233,20 @@ def strokes(long, each, bottom, top, seed=1, loose=0.12):
 
 # --- The sounds -----------------------------------------------------------
 
+def trumpet(long, tune, seed):
+    """An elephant: a very long nose with a lot of air in it."""
+    r = np.random.default_rng(seed)
+    n = int(long * RATE)
+    f = curve(long, *tune)[:n] + low(r.normal(0, 1, n), 35) * 300
+    turn = 2 * np.pi * np.cumsum(f) / RATE
+    # Every other push of air is weaker, which makes it hoarse
+    brass = np.tanh(sum(np.sin(k * turn + 0.4 * k * k) / k ** 0.8 for k in range(1, 10)) + 0.6 * np.sin(turn * 0.5))
+    def fit(a):
+        return np.pad(a, (0, max(0, n - len(a))))[:n]
+    a = level(brass) * 0.45 + fit(rec("horse-1", pitch=0.95)) * 0.8 + fit(rec("cow-1", pitch=1.25)) * 0.8 + level(high(low(r.normal(0, 1, n), 5000), 800)) * 0.2
+    return room(fades(a, (0, 0), (0.06, 1), (long * 0.7, 0.95), (long, 0)), 0.3, 0.8, 2600)
+
+
 def shells():
     s = {}
     # The menus: paper, wood and enamel
@@ -450,6 +464,35 @@ def places():
     return s
 
 
+def safari():
+    s = {}
+    # The safari lodge: cicadas in the grass, birds in the trees, a warm wind
+    bush = roll(high(rec("crickets-4", 0.5), 2500), 13.0, 0.8) * 0.2 + roll(rec("forest-2", 0.5), 13.0, 1.2) * 0.55 + roll(low(rec("wind-4", 1.0), 700), 13.0, 1.0) * 0.4
+    bush = wide(bush, 6)
+    for name, at, side, p in (("cow-1", 9.2, 0.8, 0.55), ("crow-1", 3.6, 0.2, 0.8)):
+        far = room(low(rec(name, pitch=p), 1400), 0.7, 1.2, 1200) * 0.14
+        i = int(at * RATE)
+        far = far[:len(bush) - i]
+        bush[i:i + len(far)] += np.stack([far * np.sqrt(1 - side), far * np.sqrt(side)], 1)
+    s["assets/safari/air"] = [("wide", bush)]
+    s["assets/safari/trumpet"] = [trumpet(1.35, ((0, 300), (0.18, 520), (0.7, 610), (1.0, 500), (1.35, 290)), 3), trumpet(1.0, ((0, 330), (0.25, 640), (0.5, 560), (0.62, 680), (1.0, 340)), 8)]
+    s["assets/safari/peanuts"] = [mix((many(["leaves-1", "dice-grab-1", "dice-grab-2"], 0.8, 12, 3), 0, 1.0), (many(["dice-grab-2", "leaves-1", "dice-grab-1"], 0.7, 9, 8), 0.6, 0.9))]
+    flow = fades(mix((high(rec("spray-2", 0.0, 1.5), 300), 0, 1.0), (rec("water_flow-2", 1.0, 1.5), 0, 0.9), (rec("rain-3", 0.5, 1.5), 0, 0.8)), (0, 0), (0.05, 1), (1.0, 0.9), (1.45, 0))
+    s["assets/safari/hose"] = [mix((flow, 0.05, 1.0), (rec("splash-1"), 0.12, 0.7), (rec("splash-4"), 0.7, 0.5))]
+    s["assets/safari/mud"] = [mix((rec("splash-2", pitch=0.62), 0, 0.8), (rec("squish-1", pitch=0.6), 0.03, 1.0), (low(rec("ground_slam-1", pitch=1.1), 400), 0, 0.5), (rec("squish-1", pitch=0.8), 0.45, 0.5), (rec("squish-1", pitch=0.95), 0.72, 0.35))]
+    s["assets/safari/straw"] = [mix((rec("leaves-2", pitch=1.2), 0, 1.0), (rec("leaves-4", pitch=0.9), 0.05, 0.8), (rec("impactSoft_heavy_001", pitch=0.7), 0, 1.0))]
+    s["assets/safari/quack"] = [mix((rec("duck-1", pitch=0.9), 0, 1.0), (rec("duck-1", pitch=0.95), 0.34, 0.9), (rec("duck-1", pitch=0.84), 0.72, 1.0))]
+    # A radio between two stations: somebody far away reads out the weather
+    talk = throat(BAZ, "dh ax w eh dh er ih z d r ay ae n d d r ay er", [(0, 1), (0.4, 1.2), (1, 0.8)], 0.95)
+    hiss = high(noise(2.4), 900) * curve(2.4, (0, 0.9), (0.3, 0.25), (1.6, 0.25), (1.75, 1.0), (2.2, 0.5), (2.4, 0))
+    s["assets/safari/static"] = [mix((level(high(low(talk, 2600), 700)), 0.35, 1.0), (hiss, 0, 0.35))]
+    s["assets/safari/bark"] = [mix(*[(high(rec(name, 0.0, 0.27, p, fade=0.03), 500), at, g) for name, at, p, g in part]) for part in ((("dog-3", 0, 1.75, 1), ("dog-3", 0.24, 1.9, 1), ("dog-1", 0.5, 1.8, 0.9)), (("dog-1", 0, 1.9, 1), ("dog-3", 0.2, 1.7, 1), ("dog-3", 0.42, 2.0, 1), ("dog-1", 0.7, 1.75, 0.8)))]
+    # Baz at the wheel of something that is going nowhere
+    motor = bend(rec("generator-2", 1.0, 4.0), (0, 0.6), (0.3, 1.0), (0.35, 0.7), (0.65, 1.3), (0.7, 0.8), (1, 1.0))
+    s["assets/safari/drive"] = [("loop", roll(mix((low(motor, 2200), 0, 1.0), (rec("creak1", pitch=1.3), 0.7, 0.35), (rec("creak2", pitch=1.4), 2.1, 0.35)), 3.6, 0.3))]
+    return s
+
+
 def save(name, take, a):
     kind = "one"
     if isinstance(a, tuple):
@@ -478,10 +521,10 @@ def save(name, take, a):
 
 if __name__ == "__main__":
     wanted = sys.argv[1:]
-    for part in (shells, voices, habits, places):
+    for part in (shells, voices, habits, places, safari):
         if wanted and part.__name__ in wanted:
             names = None
-        elif wanted and any(w in ("shells", "voices", "habits", "places") for w in wanted):
+        elif wanted and any(w in ("shells", "voices", "habits", "places", "safari") for w in wanted):
             continue
         else:
             names = wanted or None

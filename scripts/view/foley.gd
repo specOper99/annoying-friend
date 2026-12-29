@@ -12,6 +12,7 @@ const FLOORS := {
 	"camp": {"van": "carpet", "clearing": "grass"},
 	"gym": {"lockers": "tile", "gymfloor": "carpet", "bar": "tile", "spa": "tile"},
 	"train": {"galley": "tile", "diner": "carpet", "sleeper": "carpet", "washroom": "tile", "lounge": "carpet", "roof": "snow"},
+	"safari": {"shed": "grass", "cookhouse": "tile", "tent": "carpet"},
 }
 ## A trap going off: the thing itself, what Baz has to say, and when.
 const REACT := {
@@ -21,7 +22,7 @@ const REACT := {
 	"freeze": ["freeze", "baz_brr", 0.4], "feathers": ["feathers", "baz_cough", 0.6], "kelp": ["slime", "baz_yell", 0.5],
 	"soot": ["puff", "baz_cough", 0.5], "glow": ["glow", "baz_yell", 0.5], "smoothie": ["blend", "baz_yell", 0.8],
 	"wobble": ["wobble", "baz_whoa", 0.15], "float": ["inflate", "baz_whoa", 0.6], "soup": ["soup", "baz_yell", 0.5],
-	"cake": ["cake", "baz_strain", 0.6],
+	"cake": ["cake", "baz_strain", 0.6], "hosed": ["hose", "baz_brr", 0.5], "mud": ["mud", "baz_yell", 0.5],
 }
 const RIG := {
 	"sticky": "rig_goo", "slimy": "rig_goo", "messy": "rig_powder", "powdery": "rig_powder", "foamy": "rig_powder", "itchy": "rig_powder",
@@ -31,18 +32,21 @@ const RIG := {
 const LURES := {
 	"tv": "blare", "laptop": "order", "pipe": "moan", "kettle": "kettle", "icebell": "handbell", "howl": "howl",
 	"bitebell": "shopbell", "recordbell": "shopbell", "dinnerbell": "handbell", "airvent": "gargle",
+	"duckcall": "quack", "radio": "static",
 }
 ## What goes on for as long as Baz is at it.
 const HABITS := {
 	"eat": "eat", "brush": "brush", "shower": "shower", "sleep": "sleep", "rub": "rub", "fish": "fish", "jog": "jog", "curl": "curl",
 	"steam": "steam", "belt": "belt", "drink": "drink", "slurp": "slurp", "rummage": "rummage_on", "soak": "soak", "phone": "phone",
+	"drive": "drive",
 }
 ## Who talks how: whose recordings, and how high.
 const PEOPLE := {
 	"landlady": ["woman", 0.93], "driver": ["man", 1.14], "lifeguard": ["man", 1.02], "ranger": ["woman", 1.06], "tiny": ["man", 0.74],
 	"pearl": ["woman", 0.84], "coach": ["woman", 1.0], "chef": ["woman", 0.95], "duchess": ["woman", 0.88], "conductor": ["man", 0.92],
+	"manager": ["man", 0.86], "birder": ["man", 1.08],
 }
-const ANIMALS := {"cat": "yowl", "gull": "squawk", "raccoon": "chitter"}
+const ANIMALS := {"cat": "yowl", "gull": "squawk", "raccoon": "chitter", "meerkat": "bark", "elephant": "trumpet"}
 const BELLS := {"house": "doorbell", "train": "knock", "gym": "shopbell"}
 
 var main: Node3D
@@ -151,6 +155,14 @@ func hear(kind: String, data: Dictionary) -> void:
 			sfx.play("jammed", 1.0, _door(data.door))
 		"door_forced":
 			sfx.play("burst", 1.0, _door(data.door))
+		"called":
+			sfx.play("peanuts", 1.0, _spot(data.spot))
+			sfx.later(0.9, "trumpet", 1.0, _carried(_of(data.who.actor)), -5.0)
+		"sprayed":
+			if data.prank.react == "splat": # nothing in it: she does it by hand
+				sfx.play("trumpet", 1.0, _carried(_spot(data.spot)))
+			elif data.missed or data.target != main.sim.baz:
+				sfx.play("hose", 1.0, _carried(_spot(data.spot)))
 		"braked":
 			sfx.play("screech", 1.0, Vector3.INF, 0.0, 0.0)
 		"tunnel_soon":
@@ -232,6 +244,8 @@ func _landing(spot: Dictionary) -> void:
 	var at := _carried(_spot(spot.id))
 	if spot.get("cake", false):
 		sfx.play("cake", 1.0, at)
+	elif spot.get("soft", false) and _place() == "safari":
+		sfx.play("straw", 1.0, at)
 	elif spot.get("soft", false):
 		sfx.play("boing", 0.9, at)
 		sfx.play("balls", 1.0, at)

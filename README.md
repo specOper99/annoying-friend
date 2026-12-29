@@ -151,6 +151,11 @@ A level is a file in `data/levels` plus a set of baked rooms in
    gets dark and loud for a while; anyone on the roof has to lie flat until
    daylight. A link of the kind `lift` with `closed` hides whoever is in it.
    `scripts/view/scenery.gd` moves the country past a level with tunnels.
+   A spot with `trunk` is a bucket that a bystander outside reaches into when you
+   call her. She needs a stop in her route whose `window` names the bucket, and
+   there must be a prank with the item `trunk` on it for when nothing else is in
+   it; pranks there have `trigger` set to `trunk`. A bystander with `outdoors`
+   stays behind the building, meets nobody, and has `bounds` of its own.
 2. Model the rooms in `art/`, add the place to `SETS` in `art/common.py`, then
    run `python art/bake.py <place> 2048 24`. `SETS` also holds the light: `view`
    (what the windows show), `key`, `fill`, `pane` (light through the windows)

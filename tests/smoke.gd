@@ -117,6 +117,20 @@ func _run() -> void:
 	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
 	ok = await _watch(main, main.sim.result.best_chain) and ok
 	kept = kept and main.progress.best("train").medal == "gold" and main.progress.best("gym").medal == "gold"
+	# And a week on safari.
+	main._to_title()
+	main.hud.level_picked.emit("safari")
+	main._begin()
+	await process_frame
+	main.set_physics_process(false)
+	bot = Bot.new(main.sim, Bot.SAFARI_PLAN.duplicate())
+	while not main.sim.finished:
+		main._advance(1.0 / 60.0, bot.input())
+		await process_frame
+	print("Safari finished: ", main.sim.result)
+	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
+	ok = await _watch(main, main.sim.result.best_chain) and ok
+	kept = kept and main.progress.best("safari").medal == "gold" and main.progress.best("train").medal == "gold"
 	main.hud.show_book(main.progress)
 	print("All levels kept: ", kept)
 	DirAccess.remove_absolute(Progress.file_path)

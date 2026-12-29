@@ -58,6 +58,27 @@
 		"glows": [[7.6, 0.55, -1.2, 2.4, "ff8a3a"]],
 		"live": [{"room": "clearing", "at": [7.6, 0.5, -1.0], "reach": 4.2, "color": "ff8a3a", "kind": "flame"}, {"room": "woods", "at": [7.6, 0.3, 0.4], "reach": 4.5, "color": "ff8a3a", "kind": "flame"}]
 	},
+	"safari": {
+		"weather": "sun",
+		"key": "ffc98c",
+		"energy": 0.74,
+		"rim": "ffb06a",
+		"rim_energy": 0.85,
+		"ambient": "b8bfe0",
+		"ambient_energy": 0.5,
+		"vignette": 0.4,
+		"shadow": [0.57, 0.5, 0.44],
+		"layers": [
+			{"picture": "plain", "x": [-25, 45], "y": [-1.6, 7.4], "z": -11.5, "order": -6},
+			{"picture": "trees", "x": [-15, 36], "y": [-0.8, 13.4], "z": -6.8, "sway": 0.03, "order": -5},
+			{"picture": "grass", "x": [-14, 14], "y": [-0.36, 0.46], "z": -3.3, "sway": 0.05, "order": -3},
+			{"picture": "grass", "x": [14, 42], "y": [-0.36, 0.46], "z": -3.3, "sway": 0.05, "order": -3},
+			{"picture": "grass", "x": [-12, 16], "y": [-0.4, 0.42], "z": 2.6, "sway": 0.05}
+		],
+		"pendants": [[3.3, 0, "ffcf92"], [9.75, 0, "ffc684"]],
+		"glows": [[8.07, 0.4, -1.75, 0.8, "ff9a4a"], [18.9, 2.3, -1.15, 0.9, "ffc27c"], [13.75, 2.3, -1.45, 0.9, "ffc27c"]],
+		"live": [{"room": "cookhouse", "at": [8.07, 0.42, -1.5], "reach": 1.6, "color": "ff8a40", "kind": "flame"}]
+	},
 	"gym": {
 		"weather": "city",
 		"key": "ffbd94",

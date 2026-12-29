@@ -94,7 +94,7 @@ func _piece(what: String, color: Color) -> RigidBody3D:
 	body.physics_material_override = PhysicsMaterial.new()
 	body.physics_material_override.friction = 0.5
 	var bounce := 0.45
-	var r: float = {"marble": 0.05, "foam": 0.1, "sheet": 0.06, "squash": 0.065, "blob": 0.05, "cone": 0.07}.get(what, 0.0)
+	var r: float = {"marble": 0.05, "foam": 0.1, "sheet": 0.06, "squash": 0.065, "blob": 0.05, "cone": 0.07, "straw": 0.02, "mud": 0.055, "mango": 0.07}.get(what, 0.0)
 	if r > 0.0:
 		shape.shape = SphereShape3D.new()
 		shape.shape.radius = r
@@ -118,6 +118,34 @@ func _piece(what: String, color: Color) -> RigidBody3D:
 			Mk.ball(look, r, Vector3.ZERO, color).material_override = Mk.glossy(color)
 			bounce = 0.05
 			body.linear_damp = 0.5
+		"mud":
+			Mk.ball(look, r, Vector3.ZERO, color).scale = Vector3(1.25, 0.75, 1.0)
+			bounce = 0.02
+			body.linear_damp = 0.6
+			body.angular_damp = 6.0
+		"straw":
+			var stalk := Mk.pill(look, 0.009, 0.24, Vector3.ZERO, color)
+			stalk.rotation = Vector3(PI / 2, rng.randf() * TAU, 0)
+			bounce = 0.0
+			body.linear_damp = 1.8
+			body.angular_damp = 3.0
+		"mango":
+			var stone := Mk.ball(look, r, Vector3.ZERO, color)
+			stone.scale = Vector3(1.25, 0.9, 0.85)
+			stone.material_override = Mk.glossy(color)
+			bounce = 0.35
+			body.angular_damp = 1.5
+		"coil":
+			shape.shape = SphereShape3D.new()
+			shape.shape.radius = 0.1
+			for i in 6:
+				var ring := TorusMesh.new()
+				ring.inner_radius = 0.075
+				ring.outer_radius = 0.1
+				ring.rings = 18
+				ring.ring_segments = 6
+				Mk.add(look, ring, Vector3(0, 0.05 * (i - 2.5), 0), Mk.glossy(color)).rotation.x = 0.16
+			bounce = 0.8
 		"cone":
 			var cone := Mk.ball(look, r, Vector3.ZERO, color)
 			cone.scale = Vector3(0.85, 0.85, 1.3)

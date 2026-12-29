@@ -547,7 +547,7 @@ func _refresh_prompt(sim: GameSim) -> void:
 		progress.value = 1.0 - sim.action.left / sim.action.total
 		prompt.visible = true
 		prompt_key.visible = false
-		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "wedge": "Wedging...", "startle": "Boo!", "distract": "Setting up...", "snuff": "Puffing...", "crank": "All the way up..."}.get(sim.action.kind, "")
+		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "wedge": "Wedging...", "startle": "Boo!", "distract": "Setting up...", "snuff": "Puffing...", "crank": "All the way up...", "pull": "Pulling...", "call": "Rattling the peanuts..."}.get(sim.action.kind, "")
 		_place_prompt()
 		return
 	var option := sim.available_action() if pointed.is_empty() else pointed

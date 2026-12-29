@@ -1,7 +1,8 @@
 extends Node3D
 ## Wires the simulation to the 3D view, the HUD and the player's input.
 
-const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json", "res://data/levels/camp.json", "res://data/levels/gym.json", "res://data/levels/train.json"]
+const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json", "res://data/levels/camp.json", "res://data/levels/gym.json", "res://data/levels/train.json", "res://data/levels/safari.json"]
+const BUCKET := 1.12 # how high they hang
 const H := LevelData.FLOOR_HEIGHT
 const VIEW := [5.0, 15.0] # how far the camera follows to either side
 
@@ -213,7 +214,7 @@ func _build_level(data: LevelData) -> void:
 	baz_view.setup("baz", level.raw.get("cast", {}).get("baz", "baz"))
 	for info: Dictionary in level.raw.get("bystanders", []):
 		var model: String = info.get("model", info.id)
-		var view: Node3D = {"cat": CatView, "raccoon": CatView, "gull": GullView}.get(model, CharacterView).new()
+		var view: Node3D = {"cat": CatView, "raccoon": CatView, "gull": GullView, "elephant": ElephantView, "meerkat": MeerkatView}.get(model, CharacterView).new()
 		stage.add_child(view)
 		view.setup(model)
 		view.visible = false
@@ -675,7 +676,7 @@ func _show_baz(delta: float) -> void:
 	baz_view.pizza.visible = pip != null and pip.served and sim.state == GameSim.Baz.USE and sim.task.spot == level.entrance
 	# Standing in the bathtub, not through it.
 	var using: bool = sim.state == GameSim.Baz.USE or (sim.state == GameSim.Baz.REACT and sim.reaction.trigger == "use")
-	var lift: float = {"shower": 0.24, "jog": 0.24, "belt": 0.09}.get(sim.task.pose, 0.0) if using else 0.0
+	var lift: float = {"shower": 0.24, "jog": 0.24, "belt": 0.09}.get(sim.task.pose, float(sim.task.get("lift", 0.0))) if using else 0.0
 	if sim.state == GameSim.Baz.REACT and level.spots.values().any(func(spot: Dictionary) -> bool: return pose != "dunk" and spot.get("wet", false) and not spot.get("cake", false) and int(spot.floor) == sim.baz.floor_index and absf(spot.x - sim.baz.x) < 0.1):
 		lift = -0.7 + baz_view.drop * CharacterView.SIZE # up to his waist
 	baz_lift = lerpf(baz_lift, lift, minf(1.0, delta * 9.0))
@@ -697,6 +698,10 @@ func _show_bystanders(delta: float) -> void:
 		if not who.present():
 			view.position.x = who.actor.pos().x
 			label.position = Vector3(minf(who.actor.pos().x, 20.5), 2.2, 0.5)
+			continue
+		if view is ElephantView:
+			_show_elephant(view, who, delta)
+			label.position = Vector3(view.position.x, 2.6, 0.5)
 			continue
 		var resident: bool = who.data.get("resident", false)
 		var person: bool = not resident or who.data.get("person", false)
@@ -732,8 +737,32 @@ func _show_bystanders(delta: float) -> void:
 				pose = "idle"
 		view.show_pose(pose, who.actor.facing, delta)
 		label.position = view.position + Vector3(0, 2.05 if person else 0.95, 0.5)
+		if speech_left > 0.0 and absf(label.position.y - speech.position.y) < 0.6 and absf(label.position.x - speech.position.x) < 3.4:
+			# One above the other, or neither can be read
+			label.position.y = speech.position.y + 0.42 * (1 + speech.text.length() / 26)
 		door_open = door_open or (who.actor.link.is_empty() and who.actor.floor_index == 0 and who.actor.x > 18.7 and who.actor.x < 21.3)
 	house.swing_door(door_open, delta)
+
+
+## She has the whole savannah to walk in, but only behind the lodge.
+func _show_elephant(view: ElephantView, who: Bystander, delta: float) -> void:
+	var inside: Dictionary = level.spots.get(who.stop().get("window", ""), {})
+	if not inside.is_empty():
+		view.reach_for(Vector3(inside.x, inside.floor * H + BUCKET, inside.z), int(inside.floor) > 0)
+	view.position = Vector3(who.actor.pos().x, 0, ElephantView.LANE)
+	view.show_pose({Bystander.Mood.WALK: "walk", Bystander.Mood.FLEE: "flee"}.get(who.mood, who.stop().pose), who.actor.facing, delta)
+	HouseView.light_up(view, 0)
+
+
+## What comes out of the trunk, and where it ends up.
+func _spray(data: Dictionary) -> void:
+	var view: ElephantView = extras[data.who.data.id]
+	var at: Vector3 = Vector3(data.target.pos().x, data.target.pos().y + 1.15, 0.1)
+	var item: String = data.prank.item
+	view.spray(at, Color(str(level.raw.items[item].color)) if item != "trunk" else Color("bfe6f0"), data.prank.has("throw_to"))
+	house.bump(data.spot)
+	if data.missed:
+		Mk.puff(self, at + Vector3(0.7, -0.5, 0), Color("cfe8f3"), 24)
 
 
 func _bystander_says(who: Bystander, text: String, seconds := 2.4, aloud := true) -> void:
@@ -855,6 +884,13 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			shake = 1.0
 			for id: String in ["trolley", "supper", "yourcase", "knitting"]:
 				house.bump(id)
+		"called":
+			hud.say("Mabel heard that! Stand back and let the bucket do the work.", Hud.GOLD, 3.2)
+			house.bump(data.spot)
+		"trunk_in":
+			house.bump(data.spot)
+		"sprayed":
+			_spray(data)
 		"tunnel_soon":
 			hud.say("Tunnel! On the roof? Lie flat. Anywhere else: nobody sees or hears a thing.", Hud.CREAM, 4.5)
 		"tunnel":
@@ -938,6 +974,11 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			if level.spots[data.spot].get("soft", false):
 				# A bin of foam balls: they go everywhere
 				house.bump(data.spot)
+				if level.raw.place == "safari":
+					debris.burst("straw", _at_baz(0.75) + Vector3(0, 0, -0.7), 46, ["e2b95a", "c99a3e", "f0d48a"], 3.2)
+					Mk.puff(self, _at_baz(0.6), Color("ecd59a"), 40)
+					_jolt(_at_baz(0.0), 0.8)
+					return
 				var clean: bool = level.raw.place == "train" # sheets, not balls
 				debris.burst("sheet" if clean else "foam", _at_baz(0.75) + Vector3(0, 0, -0.9), 24 if clean else 46, ["fbf6ec", "e9dfce", "f4e4d2"] if clean else ["b8402c", "3f8083", "d9a036", "e9dfc6"], 3.4)
 				_jolt(_at_baz(0.0), 0.8)
@@ -972,7 +1013,7 @@ func _at_baz(height: float) -> Vector3:
 func _play_prank(data: Dictionary) -> void:
 	var prank: Dictionary = data.prank
 	_speak(prank.line, 3.0, "none")
-	baz_view.wear(prank.react, prank.time + {"nip": -0.2, "net": -0.2}.get(prank.react, 9.0))
+	baz_view.wear(prank.item if baz_view.worn.has(prank.item) else prank.react, prank.time + {"nip": -0.2, "net": -0.2}.get(prank.react, 9.0))
 	var points := "+%d" % data.gained
 	if data.get("boosted", false):
 		points += "   FULL POWER!"
@@ -995,6 +1036,14 @@ func _play_prank(data: Dictionary) -> void:
 			baz_view.stain(Color("ff9a4a"), 14.0)
 			Mk.puff(self, _at_baz(1.5), Color("f0862c"), 30)
 			debris.burst("blob", _at_baz(1.3), 26, ["f0862c", "d9641e", "f2cf74"], 2.4)
+		"hosed":
+			baz_view.stain(Color("bfe6f0"), 6.0)
+			Mk.puff(self, _at_baz(1.1), Color("d8f0f6"), 90)
+			debris.burst("blob", _at_baz(1.1), 24, ["9fd0e6", "c9e8f3"], 2.8)
+		"mud":
+			baz_view.stain(Color("6b4526"), 16.0, true)
+			Mk.puff(self, _at_baz(1.1), Color("7a5230"), 60)
+			debris.burst("mud", _at_baz(1.2), 40, ["8a5a34", "9c6a40", "74492a"], 2.8)
 		"cake":
 			baz_view.stain(Color("fff0e2"), 14.0)
 			Mk.puff(self, _at_baz(0.9), Color("fdf3e6"), 70)
@@ -1056,6 +1105,10 @@ func _scatter(item: String, spot: String) -> void:
 			debris.burst("foam", at + Vector3(0, 1.5, 0), 40, ["fbf9ff", "e8ebfb"], 2.2)
 		"ice":
 			debris.burst("ice", at + Vector3(0, 0.6, 0), 10, ["bfe6f2", "d8f1f8"], 1.8)
+		"spring":
+			debris.drop("coil", at + Vector3(0, 0.9, 0), "b9bec2", Vector3(6, 3, 9), Vector3(0.6, 4.6, 1.2))
+		"mango":
+			debris.burst("mango", at + Vector3(0, 1.0, 0), 9, ["f2a03a", "e8693a", "f6c04f"], 2.4)
 		"soap":
 			debris.drop("soap", at, "b7d1b0", Vector3(2, 9, 1), Vector3(sim.baz.facing * 3.2, 2.2, 0.9))
 		"flour", "mix", "chalk", "sugar":

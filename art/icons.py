@@ -19,6 +19,20 @@ SIZE, COLUMNS = 112, 8
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
+def ball(at, r, mat, squash=(1, 1, 1), rot=(0, 0, 0), n=18):
+    points, faces = [], []
+    for i in range(n + 1):
+        a = math.pi * i / n
+        for j in range(2 * n):
+            b = math.pi * j / n
+            points.append((r * squash[0] * (math.sin(a) + 0.002) * math.cos(b), -r * squash[1] * math.cos(a), r * squash[2] * (math.sin(a) + 0.002) * math.sin(b)))
+    for i in range(n):
+        for j in range(2 * n):
+            k = (j + 1) % (2 * n)
+            faces.append((i * 2 * n + j, (i + 1) * 2 * n + j, (i + 1) * 2 * n + k, i * 2 * n + k))
+    return mesh(points, faces, mat, at, rot)
+
+
 def bottle(color, label, cap="#3a2c22", wide=0.2, neck=0.07, shine=0.1):
     lathe([(wide * 0.92, -0.42), (wide, -0.38), (wide, 0.02), (wide * 0.8, 0.14), (neck, 0.24), (neck, 0.34)], (0, 0, 0), gloss(color, shine, 0.02))
     lathe([(neck * 1.35, 0.33), (neck * 1.35, 0.44), (neck * 1.1, 0.46)], (0, 0, 0), gloss(cap, 0.4))
@@ -241,6 +255,73 @@ def snowball():
         pillow((k, k * 0.85, k), (x, y, z), gloss("#f1f4ff", 0.5, 0.03), square=0.95, n=20, lump=0.12)
 
 
+def trunk():
+    """The end of Mabel's trunk, asking for more."""
+    skin = paint("#8f96a8", 0.7, 0.2)
+    path = [(0.42, -0.42, 0), (0.12, -0.44, 0.02), (-0.16, -0.32, 0.04), (-0.28, -0.06, 0.06), (-0.2, 0.2, 0.08), (0.02, 0.32, 0.1), (0.2, 0.27, 0.12)]
+    n = 60
+    points = []
+    for i in range(n + 1):
+        t = i / n * (len(path) - 1)
+        k = min(int(t), len(path) - 2)
+        a, b, c, d = path[max(k - 1, 0)], path[k], path[k + 1], path[min(k + 2, len(path) - 1)]
+        u = t - k
+        points.append(tuple(0.5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u * u + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u ** 3) for q in range(3)))
+    for i, at in enumerate(points):
+        r = 0.23 - 0.125 * i / n
+        ball(at, r, skin)
+    tip = points[-1]
+    ball((tip[0] + 0.075, tip[1] - 0.005, tip[2]), 0.096, gloss("#d99a94", 0.5), (0.4, 1, 1))
+    for z in (-0.036, 0.036):
+        ball((tip[0] + 0.105, tip[1] - 0.005, tip[2] + z), 0.028, paint("#6a3f42", 0.9), (0.6, 1.2, 1))
+
+
+def turtle():
+    shell, skin = gloss("#5f8a3c", 0.25, 0.1), paint("#a9b868", 0.6)
+    ball((0, 0.0, 0), 0.34, shell, (1.12, 0.74, 0.95))
+    lathe([(0.3, -0.1), (0.42, -0.1), (0.42, -0.04), (0.33, 0.0)], (0, 0, 0), gloss("#d9b35a", 0.3), 36)
+    for x, y, z, r in ((0, 0.22, 0.05, 0.13), (-0.2, 0.13, 0.14, 0.1), (0.2, 0.13, 0.14, 0.1), (0.0, 0.08, 0.27, 0.11), (-0.27, 0.0, 0.13, 0.08), (0.27, 0.0, 0.13, 0.08)):
+        ball((x, y, z), r, gloss("#86ab4c", 0.25, 0.1), (1, 0.62, 0.7))
+    ball((0.42, 0.06, 0.14), 0.15, skin, (1.1, 0.95, 0.9))
+    for z in (0.09, 0.24):
+        ball((0.49, 0.12, z), 0.034, gloss("#17130f", 0.05))
+    rod((0.44, 0.17, 0.27), (0.55, 0.13, 0.27), 0.014, paint("#4a5a24"))
+    for x, z in ((-0.26, 0.24), (0.24, 0.27), (-0.3, -0.18)):
+        ball((x, -0.17, z), 0.1, skin, (1.2, 0.6, 1.0))
+
+
+def spring_coil():
+    steel = metal("#9aa6b4", 0.25)
+    last = None
+    for i in range(121):
+        a = i / 120 * math.tau * 5
+        at = (math.cos(a) * 0.23, -0.38 + 0.76 * i / 120, math.sin(a) * 0.23)
+        if last:
+            rod(last, at, 0.04, steel)
+        last = at
+    for y in (-0.42, 0.42):
+        lathe([(0, y - 0.02), (0.29, y - 0.02), (0.3, y), (0.29, y + 0.02), (0, y + 0.02)], (0, 0, 0), gloss("#d9603a", 0.25), 32)
+
+
+def mangoes():
+    for x, y, z, r, c, turn in ((-0.16, -0.16, 0.05, 0.26, "#f2a22e", 0.5), (0.2, -0.2, 0.1, 0.23, "#e8803a", -0.4), (0.03, 0.15, 0.0, 0.25, "#f6bb3f", 0.1)):
+        ball((x, y, z), r, gloss(c, 0.3, 0.1), (1.0, 1.16, 0.9), (0, 0, turn))
+        rod((x - math.sin(turn) * r * 1.1, y + r * 1.08, z), (x - math.sin(turn) * r * 1.3, y + r * 1.32, z), 0.018, paint("#5a4024"))
+    ball((0.17, 0.4, 0.02), 0.13, paint("#5f9a3c", 0.5), (1.5, 0.35, 0.6), (0, 0, 0.5))
+
+
+def mud_pail():
+    lathe([(0.2, -0.42), (0.22, -0.4), (0.33, 0.06), (0.35, 0.08), (0.33, 0.1), (0.3, 0.06)], (0, 0, 0), gloss("#4fa6a4", 0.2), 40)
+    lathe([(0.262, -0.24), (0.292, -0.12)], (0, 0, 0), paint("#fbf1dc", 0.4), 40)
+    mud = gloss("#6b4224", 0.12, 0.06)
+    for i in range(14):
+        a = i * 2.4
+        ball((math.cos(a) * 0.17, 0.08 + 0.05 * (i % 3), math.sin(a) * 0.17), 0.13, mud, (1, 0.75, 1))
+    ball((0.0, 0.25, 0.0), 0.13, mud, (1, 0.9, 1))
+    for x, y in ((-0.2, 0.0), (-0.16, -0.12), (0.1, -0.02), (0.22, 0.02)):
+        ball((x, y, 0.28 - abs(x) * 0.35), 0.055, mud, (0.8, 1.9, 0.5))
+
+
 ITEMS = {
     "hot_sauce": lambda: bottle("#c8281e", "#f7d9a0", "#e9dfc6", 0.17, 0.06),
     "flour": lambda: sack("#f2e8d2", "#a5462f", "#c98f4a"),
@@ -299,6 +380,12 @@ ITEMS = {
     "wool": lambda: wool_ball("#e08a3a", "#b8622a"),
     "snow": snowball,
     "brake": brake_handle,
+    "trunk": trunk,
+    "mud": mud_pail,
+    "mango": mangoes,
+    "peanut": lambda: jar("#c98a4a", "#2f8f8a", "#f2b63c"),
+    "spring": spring_coil,
+    "turtle": turtle,
 }
 # Where a level gives an item a look of its own
 SWAPS = {"seaside/chilli": "chilli_oil", "camp/net": "net_camo", "gym/net": "net_white"}

@@ -9,6 +9,7 @@ const SEASIDE := "res://data/levels/seaside.json"
 const CAMP := "res://data/levels/camp.json"
 const GYM := "res://data/levels/gym.json"
 const TRAIN := "res://data/levels/train.json"
+const SAFARI := "res://data/levels/safari.json"
 const SEASIDE_PLAN := Bot.SEASIDE_PLAN
 const DT := 1.0 / 60.0
 
@@ -995,6 +996,151 @@ func test_train_can_be_won_with_gold() -> void:
 	check(sim.result.get("medal", "") == "gold", "bot earns gold")
 
 
+# --- The lodge --------------------------------------------------------------
+
+func safari() -> GameSim:
+	var sim := GameSim.new(LevelData.load_file(SAFARI))
+	sim.hidden_in = "canvasrail"
+	return sim
+
+
+func test_safari_is_consistent() -> void:
+	var level := LevelData.load_file(SAFARI)
+	check(level.validate().is_empty(), str(level.validate()))
+	check(level.route_cost(0, 9.0, 1, 3.3, false) < INF, "Baz can reach your bed")
+	check(level.route_cost(1, 1.0, 2, 5.0, false) == INF and level.route_cost(1, 1.0, 2, 5.0, true) < INF, "but not the lookout, as you can")
+	for spot: Dictionary in level.raw.spots:
+		if spot.has("trunk"):
+			check(level.raw.pranks.filter(func(p: Dictionary) -> bool: return p.spot == spot.id).size() >= 3, "something to put in %s" % spot.id)
+
+
+func test_safari_routine_repeats() -> void:
+	var sim := safari()
+	var seen: Array = []
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind == "use": seen.append(data.task.spot))
+	run_for(sim, 200)
+	var expected: Array = sim.level.raw.routine.map(func(t: Dictionary) -> String: return t.spot)
+	check(seen.slice(0, 7) == expected and seen.size() > 9, "round and round: %s" % [seen])
+
+
+func test_the_elephant_keeps_to_herself() -> void:
+	var sim := safari()
+	var mabel := sim.elephant()
+	var far := [INF, -INF]
+	for i in 100:
+		run_for(sim, 1.0)
+		far = [minf(far[0], mabel.actor.x), maxf(far[1], mabel.actor.x)]
+		if sim.trunk_at() != "":
+			check(false, "nobody called her")
+	check(far[0] < -2.0 and far[1] > 21.0, "she walks past behind the whole lodge: %s" % [far])
+	check(sim.landed.is_empty() and sim.score == 0, "and does nobody any harm")
+
+
+func test_calling_the_elephant() -> void:
+	var sim := safari()
+	check(sim.option_at("bucket_veranda").kind == "call", str(sim.option_at("bucket_veranda")))
+	sim._complete_action({"kind": "call", "spot": "bucket_veranda"})
+	check(sim.option_at("bucket_hatch").kind == "hint", "she cannot be everywhere")
+	run_for(sim, 4.0)
+	check(sim.trunk_at() == "bucket_veranda", "there she is")
+	at_bucket(sim, "buffet")
+	check(sim.landed == ["Trunk call"] and sim.state == GameSim.Baz.REACT and sim.trunk_at() == "", str(sim.landed))
+	var again := Snapshot.restore(sim.level, Snapshot.unpack(Snapshot.pack(Snapshot.take(sim))))
+	check(again != null and again.cooldowns.bucket_bath > 20.0, "a saved day remembers it")
+	run_for(sim, 3.7)
+	check(sim.task.spot == "tripod", "he has had enough of that buffet: " + sim.task.spot)
+	run_for(sim, GameSim.CALL_REST)
+	sim.hidden_in = ""
+	check(sim.option_at("bucket_bath").kind == "call", "and she comes again")
+
+
+func test_what_is_in_the_bucket_counts() -> void:
+	var sim := safari()
+	rig(sim, "mud", "bucket_veranda")
+	check(sim.option_at("bucket_veranda").text == "Call Mabel (Mud pack)", str(sim.option_at("bucket_veranda")))
+	sim._complete_action({"kind": "call", "spot": "bucket_veranda"})
+	run_for(sim, 4.0)
+	at_bucket(sim, "buffet")
+	check(sim.landed == ["Mud pack"] and sim.rigged.is_empty(), str(sim.landed))
+
+
+func test_mabel_carries_him_to_the_pond() -> void:
+	var sim := safari()
+	rig(sim, "peanut", "bucket_bath")
+	rig(sim, "turtle", "lilypond")
+	sim._complete_action({"kind": "call", "spot": "bucket_bath"})
+	run_for(sim, 4.0)
+	at_bucket(sim, "coppertub")
+	check(sim.state == GameSim.Baz.THROWN or sim.baz.floor_index == 0, "up he goes")
+	run_for(sim, 1.5)
+	check(sim.landed == ["Excess baggage", "Snap happy"] and sim.baz.floor_index == 0 and absf(sim.baz.x - 12.95) < 0.01, str(sim.landed))
+
+
+func test_out_of_the_jeep_into_the_hay() -> void:
+	var sim := safari()
+	rig(sim, "ants", "haybale")
+	rig(sim, "spring", "jeep")
+	sim.routine_index = 1
+	sim.task = sim.level.raw.routine[1]
+	sim.baz.place(0, 3.6)
+	run_for(sim, 2.0)
+	check(sim.landed == ["Ejector seat", "Ants in his pants"], str(sim.landed))
+
+
+func test_a_wise_baz_sees_the_trunk_coming() -> void:
+	var sim := safari()
+	sim.wary["soaked"] = true
+	sim._complete_action({"kind": "call", "spot": "bucket_veranda"})
+	run_for(sim, 4.0)
+	at_bucket(sim, "buffet")
+	check(sim.state == GameSim.Baz.CHECK and sim.landed.is_empty(), "he steps aside")
+	run_for(sim, 2.0)
+	check(sim.landed.is_empty() and sim.trunk_at() == "", "and she is off")
+
+
+func at_bucket(sim: GameSim, spot: String) -> void:
+	sim.routine_index = sim.level.raw.routine.find_custom(func(t: Dictionary) -> bool: return t.spot == spot)
+	sim.task = sim.level.raw.routine[sim.routine_index]
+	sim.baz.place(int(sim.level.spots[spot].floor), sim.task.get("x", sim.level.spots[spot].x))
+	run_for(sim, 0.3)
+
+
+func test_she_soaks_whoever_comes_first() -> void:
+	var sim := safari()
+	sim.score = 100
+	var manager := sim.bystander("manager")
+	manager.actor.place(0, 14.8)
+	manager.mood = Bystander.Mood.STAY
+	manager.left = 20.0
+	check("Mind Mr. Marula" in sim.option_at("bucket_veranda").text, "a word of warning: " + sim.option_at("bucket_veranda").text)
+	sim._complete_action({"kind": "call", "spot": "bucket_veranda"})
+	run_for(sim, 4.0)
+	check(manager.mood == Bystander.Mood.HURT and sim.score == 65, "wrong man, %d" % sim.score)
+	sim.hidden_in = ""
+	var other := safari()
+	other.hidden_in = ""
+	other.baz.place(1, 3.0)
+	other.state = GameSim.Baz.USE
+	other.use_left = 60.0
+	other.player.place(0, 14.95)
+	other._complete_action({"kind": "call", "spot": "bucket_veranda"})
+	run_for(other, 8.0)
+	check(other.trunk_at() == "bucket_veranda" and other.score == 0, "but never you")
+
+
+func test_safari_can_be_won_with_gold() -> void:
+	var sim := GameSim.new(LevelData.load_file(SAFARI))
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind in ["prank", "disarmed", "spotted", "caught", "rigged", "called", "bystander_hit", "witness", "finished"]:
+			print("    %5.1f %s %s %d" % [330.0 - sim.time_left, kind, data.get("prank", {}).get("name", data.get("spot", "")), sim.score]))
+	var bot := Bot.new(sim, Bot.SAFARI_PLAN.duplicate())
+	for i in roundi(331.0 / DT):
+		sim.step(DT, bot.input())
+	print("    ", sim.result, " errands done: ", bot.index)
+	check(sim.result.get("medal", "") == "gold", "bot earns gold")
+
+
 # --- Clicks ---------------------------------------------------------------
 
 ## Carries out one click after another, as main.gd does. Returns the inputs.
@@ -1188,7 +1334,7 @@ func test_tutorial_survives_mistakes() -> void:
 func test_every_level_has_its_pictures() -> void:
 	var icons: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/icons.json"))
 	var moods: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/moods.json"))
-	for path: String in [LEVEL, SEASIDE, CAMP, GYM, TRAIN, Lesson.FILE]:
+	for path: String in [LEVEL, SEASIDE, CAMP, GYM, TRAIN, SAFARI, Lesson.FILE]:
 		var level := LevelData.load_file(path)
 		for item: String in level.raw.items:
 			check(icons.swaps.get(level.raw.id + "/" + item, item) in icons.order, "%s has an icon" % item)

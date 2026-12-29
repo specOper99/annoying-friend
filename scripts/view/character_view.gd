@@ -11,20 +11,20 @@ const SKIN_PARTS := ["skin", "lids", "shut"]
 const FACE_PARTS := ["eyes", "mouth", "lips"]
 ## Heads are this much larger than life. Faces do the comedy, and the camera
 ## is far away.
-const HEADS := {"baz": 1.42, "player": 1.5, "landlady": 1.5, "ranger": 1.5, "driver": 1.42, "tiny": 1.3, "pearl": 1.5, "coach": 1.42, "chef": 1.45, "duchess": 1.42, "conductor": 1.36}
+const HEADS := {"baz": 1.42, "player": 1.5, "landlady": 1.5, "ranger": 1.5, "driver": 1.42, "tiny": 1.3, "pearl": 1.5, "coach": 1.42, "chef": 1.45, "duchess": 1.42, "conductor": 1.36, "manager": 1.42, "birder": 1.5}
 ## Eyebrows, likewise: they have to be read from across the house.
-const BROWS := {"baz": 1.4, "player": 1.2, "landlady": 1.15, "ranger": 1.2, "driver": 1.15, "tiny": 1.3, "pearl": 1.15, "coach": 1.15, "chef": 1.15, "duchess": 1.1, "conductor": 1.2}
+const BROWS := {"baz": 1.4, "player": 1.2, "landlady": 1.15, "ranger": 1.2, "driver": 1.15, "tiny": 1.3, "pearl": 1.15, "coach": 1.15, "chef": 1.15, "duchess": 1.1, "conductor": 1.2, "manager": 1.2, "birder": 1.2}
 ## How far each head is pushed down into its collar.
-const NECKS := {"player": 0.05, "landlady": 0.045, "ranger": 0.045, "driver": 0.02, "tiny": 0.03, "pearl": 0.045, "coach": 0.02, "chef": 0.02, "duchess": 0.03, "conductor": 0.03}
+const NECKS := {"player": 0.05, "landlady": 0.045, "ranger": 0.045, "driver": 0.02, "tiny": 0.03, "pearl": 0.045, "coach": 0.02, "chef": 0.02, "duchess": 0.03, "conductor": 0.03, "manager": 0.035, "birder": 0.03}
 ## How far each upper lid hangs when nothing is going on, in radians.
-const LIDS := {"baz": 0.12, "player": -0.45, "landlady": -0.05, "ranger": -0.1, "driver": -0.6, "tiny": 0.05, "pearl": -0.45, "coach": -0.35, "chef": 0.0, "duchess": 0.12, "conductor": -0.1}
+const LIDS := {"baz": 0.12, "player": -0.45, "landlady": -0.05, "ranger": -0.1, "driver": -0.6, "tiny": 0.05, "pearl": -0.45, "coach": -0.35, "chef": 0.0, "duchess": 0.12, "conductor": -0.1, "manager": 0.05, "birder": -0.5}
 ## Where Baz's chest was sculpted, before his legs were shortened.
 const SCULPTED_CHEST := 0.98
 ## Reactions that open with a "take": he freezes, then it hits him.
-const TAKES := ["burn", "stuck", "stuck_sit", "stuck_phone", "nip", "feathers", "net", "itch", "blue", "puff", "kelp", "soot", "glow", "smoothie", "stuck_curl", "notice", "gasp", "soup"]
+const TAKES := ["burn", "stuck", "stuck_sit", "stuck_phone", "nip", "feathers", "net", "itch", "blue", "puff", "kelp", "soot", "glow", "smoothie", "stuck_curl", "notice", "gasp", "soup", "mud"]
 const TAKE_TIME := 0.5
 ## Poses on a seat, a bed or in a tub: he has to get on and off those.
-const SEATS := ["sit", "fish", "soak", "steam", "bounce", "sleep"]
+const SEATS := ["sit", "fish", "soak", "steam", "bounce", "sleep", "drive"]
 const SEAT_TIME := 0.55
 
 ## How everybody walks. `stride` is the length of two steps, `down` the share
@@ -58,6 +58,10 @@ const WALKS := {
 	"duchess": {"stride": 0.5, "down": 0.6, "lift": 0.03, "heel": 0.2, "toes": 0.2, "half": 0.04, "speed": 0.9, "bob": 0.006, "sway": 0.03, "roll": 0.05, "yaw": 0.1, "arms": 0.12, "open": 0.35, "elbow": 0.95, "pump": 0.05, "bend": -0.09, "nod": 0.01},
 	# On parade, chest first
 	"conductor": {"stride": 0.78, "down": 0.52, "lift": 0.13, "heel": 0.75, "toes": 0.3, "half": 0.06, "bob": 0.02, "sway": 0.02, "roll": 0.06, "yaw": 0.12, "arms": 0.7, "open": 0.3, "elbow": 0.12, "pump": 0.05, "bend": -0.1, "nod": 0.03},
+	# A tray on one hand: nothing above the belt may notice that he walks
+	"manager": {"stride": 0.86, "down": 0.6, "lift": 0.05, "heel": 0.5, "toes": 0.35, "half": 0.035, "bob": 0.005, "sway": 0.008, "roll": 0.03, "yaw": 0.08, "arms": 0.16, "open": 0.12, "elbow": 0.5, "pump": 0.05, "bend": -0.03, "nod": 0.008},
+	# Long steps of a small wader, neck first
+	"birder": {"stride": 0.98, "down": 0.5, "lift": 0.16, "heel": 0.6, "toes": 0.5, "half": 0.035, "bob": 0.028, "roll": 0.06, "yaw": 0.15, "lean": 0.05, "arms": 0.3, "open": 0.16, "elbow": 1.0, "pump": 0.15, "bend": 0.2, "nod": 0.09},
 	"lifeguard": {"stride": 1.08, "down": 0.58, "lift": 0.09, "heel": 0.7, "bob": 0.025, "sway": 0.035, "roll": 0.07, "yaw": 0.22, "lean": 0.07, "arms": 0.4, "open": 0.25, "elbow": 0.2, "bend": -0.05, "nod": 0.05},
 }
 ## Changes to the usual walk, by pose. Lengths are for legs half a metre long.
@@ -126,6 +130,7 @@ var speeds: Dictionary = {}
 var trail: Dictionary = {} # what swings along: where it is and how fast
 var talking := 0.0
 var pizza: Node3D
+var tray: Node3D # and the hand that carries it
 var worn: Dictionary = {} # what a prank left on him: name -> {parts, left}
 
 
@@ -188,7 +193,7 @@ func setup(name_of: String, look := "") -> void:
 		_build_steam()
 	if who == "tiny":
 		_build_barbell()
-	if who in ["chef", "duchess"]:
+	if who in ["chef", "duchess", "manager"]:
 		_build_service()
 	if who in ["baz", "driver"]:
 		_build_pizza()
@@ -296,6 +301,18 @@ func _build_service() -> void:
 		ladle.scale = Vector3.ONE * 1.45
 		held = {"stir": ladle}
 		ladle.visible = false
+		return
+	if who == "manager":
+		# Balanced on the fingertips, whatever the rest of him is doing
+		tray = Mk.pivot(self, Vector3.ZERO)
+		Mk.tube(tray, 0.2, 0.17, 0.016, Vector3.ZERO, Color("d9d2c2")).material_override = Mk.shiny(Color("d9d2c2"))
+		Mk.tube(tray, 0.207, 0.2, 0.012, Vector3(0, 0.012, 0), Color("c9a24c")).material_override = Mk.shiny(Color("e0b04a"))
+		var pot := Mk.ball(tray, 0.066, Vector3(-0.06, 0.07, 0), Color("f3e7cd"))
+		pot.material_override = Mk.shiny(Color("5fb0ae"))
+		Mk.ball(tray, 0.017, Vector3(-0.06, 0.14, 0), Color("e0b04a"))
+		Mk.tube(tray, 0.012, 0.018, 0.08, Vector3(-0.135, 0.085, 0), Color("5fb0ae")).rotation.z = 0.8
+		for at: Array in [[0.075, 0.06], [0.09, -0.055]]:
+			Mk.tube(tray, 0.034, 0.022, 0.045, Vector3(at[0], 0.036, at[1]), Color("fbf3e0"))
 		return
 	var cup := Mk.pivot(hand, fist + Vector3(0.0, -0.06, 0.08))
 	cup.rotation.x = 1.9
@@ -469,7 +486,55 @@ func _build_worn() -> void:
 		var dab := Mk.ball(cream, blob_at[3], Vector3(blob_at[0], blob_at[1], blob_at[2]), Color.WHITE)
 		dab.scale = Vector3(1.0, 0.8, 0.7)
 		dab.material_override = icing
-	for entry: Array in [["soup", [dish]], ["cake", [tier, cream]], ["nip", [crab]], ["kelp", [weed, drape]], ["feathers", plumes], ["freeze", [frost]], ["soot", [ring]], ["net", [catch]]]:
+	# What the waterhole left on him
+	var muck := Mk.shiny(Color("5f3d20"))
+	var clods: Array[Node3D] = [_follow("head", Vector3(0, 1.6, 0.0)), _follow("chest", Vector3(0, 1.1, 0.02)), _follow("hips", Vector3(0, 0.85, 0.02))]
+	for i in 34:
+		var where: int = [0, 1, 1, 2][i % 4]
+		var a := i * 2.4
+		var h: float = 1.0 - 2.0 * fmod(i * 0.618, 1.0)
+		var size: Vector3 = [Vector3(0.18, 0.2, 0.19), Vector3(0.28, 0.2, 0.25), Vector3(0.29, 0.14, 0.27)][where]
+		if where == 0 and sin(a) > 0.3 and h < 0.45:
+			h = 0.75 # leaves the eyes free
+		var at := Vector3(cos(a), h, sin(a)) * size
+		var clod := Mk.ball(clods[where], 0.04 + 0.022 * fmod(i * 0.37, 1.0), at * Vector3(sqrt(1.0 - h * h * 0.6), 1, sqrt(1.0 - h * h * 0.6)), Color.WHITE)
+		clod.scale = Vector3(1.25, 0.9 + 0.5 * fmod(i * 0.71, 1.0), 0.55)
+		clod.rotation.y = -a + PI / 2
+		clod.material_override = muck
+	# A turtle that does not let go either
+	var turtle := _follow("hips", Vector3(0.0, 0.88, -0.29))
+	var dome := Mk.ball(turtle, 0.13, Vector3(0, -0.06, -0.05), Color.WHITE)
+	dome.scale = Vector3(0.95, 1.2, 0.62)
+	dome.material_override = Mk.shiny(Color("5d7d3a"))
+	for i in 7:
+		var a := i * TAU / 6.0
+		var plate := Mk.ball(turtle, 0.045, Vector3(cos(a) * 0.066, -0.06 + sin(a) * 0.08, -0.105) if i < 6 else Vector3(0, -0.06, -0.122), Color("7f9c46") if i % 2 else Color("48652e"))
+		plate.scale = Vector3(0.9, 1.0, 0.35)
+	var beak := Mk.ball(turtle, 0.05, Vector3(0, 0.11, 0.02), Color("a5b565"))
+	beak.scale = Vector3(0.95, 1.25, 0.9)
+	for side: float in [-1.0, 1.0]:
+		Mk.ball(turtle, 0.014, Vector3(side * 0.036, 0.12, -0.02), Color("17130f"))
+		for low: float in [0.0, 1.0]:
+			var leg := Mk.ball(turtle, 0.038, Vector3(side * 0.12, 0.03 - 0.17 * low, -0.02), Color("a5b565"))
+			leg.scale = Vector3(1.4, 0.8, 0.6)
+	# Half a mango, and a good deal of the other half
+	var fruit := _follow("head", Vector3(0.02, 1.76, 0.02))
+	fruit.rotation.z = -0.25
+	for part: Array in [[0.0, 0.0, 0.11, "f2a02c"], [0.1, -0.05, 0.055, "f6bb3f"], [-0.12, -0.05, 0.06, "e8803a"], [0.03, -0.06, 0.09, "f6bb3f"]]:
+		var bit := Mk.ball(fruit, part[2], Vector3(part[0], part[1], 0.05), Color.WHITE)
+		bit.scale = Vector3(1.2, 0.8, 1.0)
+		bit.material_override = Mk.shiny(Color(part[3]))
+	var leaf := Mk.ball(fruit, 0.07, Vector3(0.05, 0.1, 0.0), Color("5f9a3c"))
+	leaf.scale = Vector3(1.5, 0.25, 0.6)
+	leaf.rotation.z = 0.6
+	var pulp := _follow("chest", Vector3(0, 1.16, 0.0))
+	for i in 11:
+		var a := -1.3 + 2.6 * i / 10.0
+		var drip := Mk.ball(pulp, 0.035 + 0.012 * (i % 3), Vector3(sin(a) * 0.27, 0.06 * sin(i * 2.3), cos(a) * 0.24), Color.WHITE)
+		drip.scale = Vector3(1.0, 1.4, 0.5)
+		drip.rotation.y = a
+		drip.material_override = Mk.shiny(Color("f2a02c") if i % 3 else Color("e8803a"))
+	for entry: Array in [["mango", [fruit, pulp]], ["mud", clods], ["turtle", [turtle]], ["soup", [dish]], ["cake", [tier, cream]], ["nip", [crab]], ["kelp", [weed, drape]], ["feathers", plumes], ["freeze", [frost]], ["soot", [ring]], ["net", [catch]]]:
 		worn[entry[0]] = {"parts": entry[1], "left": 0.0}
 	take_off()
 
@@ -934,6 +999,72 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			turn = lerpf(2.2, 0.7, find)
 			held.rummage.visible = find > 0.5
 			face = "smug" if find > 0.5 else "calm"
+			brow = 0.6
+		"drive":
+			# Nought to sixty without moving an inch
+			var road := clock * 1.3
+			var steer := sin(road) * 0.8 + 0.2 * sin(road * 2.7)
+			var bump := absf(sin(clock * 9.0))
+			grounded = false
+			lift = -0.14 + drop + 0.02 * bump
+			lean = -0.06
+			roll = 0.1 * steer
+			ll = -1.25
+			lr = -1.35 + 0.1 * sin(clock * 5.0)
+			kl = 0.55
+			kr = 0.6
+			al = Vector2(-1.2 + 0.28 * steer, 0.12)
+			ar = Vector2(-1.2 - 0.28 * steer, 0.12)
+			el = 0.5
+			er = 0.5
+			inward = 0.15
+			across = 0.15
+			sway = -0.1 * steer
+			twist = 0.12 * steer
+			nod = 0.04 * bump
+			look = 0.25 * steer
+			turn = PI / 2 - 0.32
+			face = "smug"
+			brow = 0.7
+			talking = 0.1 if fmod(clock, 2.6) < 1.7 and sin(clock * 18.0) > 0.0 else 0.0
+			if fmod(clock, 4.6) > 3.9:
+				# HONK
+				ar = Vector2(-1.35 + 0.25 * sin(clock * 26.0), 0.05)
+				face = "shout"
+				brow = -0.8
+		"tray":
+			# At your service, whatever that service may be
+			var glance_ := smoothstep(0.55, 0.75, sin(clock * 0.55))
+			al = Vector2(0.28, 0.12)
+			el = 1.5
+			across = -0.6
+			bend = -0.02 + 0.1 * glance_
+			nod = 0.05 + 0.1 * glance_
+			tilt = 0.05
+			hip = Vector3(0.015 * sin(clock * 0.8), 0, 0)
+			turn = 0.6
+			look = 0.35 * sin(clock * 0.4)
+			brow = 0.75 * glance_
+			face = "suspicious" if glance_ > 0.5 else "calm"
+		"spot":
+			# Glasses up, a slow sweep, then a very quick note
+			var c := fmod(pose_time, 5.4)
+			var up := smoothstep(0.1, 0.5, c) * (1.0 - smoothstep(3.6, 3.9, c))
+			var jot := sin(clock * 24.0) * (1.0 - up)
+			al = Vector2(lerpf(-0.6, -1.45, up), lerpf(0.1, 0.28, up))
+			ar = Vector2(lerpf(-0.75, -1.45, up), lerpf(0.1, 0.28, up))
+			el = lerpf(1.35, 2.0, up)
+			er = lerpf(1.2, 2.0, up) + 0.06 * jot
+			across = lerpf(0.6, 0.35, up)
+			inward = lerpf(0.45, 0.35, up) + 0.08 * jot
+			bend = lerpf(0.2, 0.12, up)
+			nod = lerpf(0.32, -0.12, up)
+			ll = -0.12
+			lr = 0.14
+			hip.z = 0.03
+			turn = lerpf(0.6, 0.85 + 0.5 * sin(clock * 0.9), up)
+			look = 0.0
+			face = "wide" if up < 0.5 else "calm"
 			brow = 0.6
 		"stir":
 			# Round and round, now and then a taste, never quite right
@@ -1520,6 +1651,88 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 				snap = 26.0
 				face = "shout"
 				brow = -1.0
+		"hosed":
+			# Head on into it, then what is left of the hairdo
+			if pose_time < 1.15:
+				var gust := sin(clock * 31.0)
+				grounded = false
+				lean = -0.34 + 0.04 * gust
+				lift = 0.03
+				al = Vector2(-1.55 + 0.25 * gust, 0.75)
+				ar = Vector2(-1.45 - 0.25 * gust, 0.75)
+				el = 1.0
+				er = 1.0
+				ll = 0.32
+				lr = -0.3
+				kr = 0.2
+				bend = -0.12
+				nod = -0.2
+				tilt = 0.18 * gust
+				squash = Vector3(1.0, 1.03, 0.93)
+				turn = 2.35
+				snap = 30.0
+				face = "scream"
+				brow = 1.0
+			elif pose_time < 2.3:
+				# Dripping
+				al = Vector2(0.0, 0.62)
+				ar = Vector2(0.0, 0.62)
+				el = 0.15
+				er = 0.15
+				bend = 0.12
+				nod = 0.12
+				look = 0.0
+				turn = 0.15
+				face = "deadpan" if pose_time < 1.9 else "shut"
+				brow = 0.4
+			else:
+				# Shakes it out like a dog, starting at the top
+				var wring := sin(clock * 27.0)
+				tilt = 0.3 * wring
+				twist = 0.4 * sin(clock * 27.0 - 0.8)
+				hips.y = 0.25 * sin(clock * 27.0 - 1.6)
+				al = Vector2(0.1, 0.75 + 0.2 * wring)
+				ar = Vector2(0.1, 0.75 - 0.2 * wring)
+				bend = 0.15
+				look = 0.35 * wring
+				turn = 0.2
+				snap = 34.0
+				face = "shut"
+				brow = -0.6
+		"mud":
+			# One wipe of the eyes, two of the tongue
+			if pose_time < 1.4:
+				al = Vector2(0.0, 0.7)
+				ar = Vector2(0.0, 0.7)
+				look = 0.0
+				turn = 0.12
+				face = "deadpan"
+			elif pose_time < 2.6:
+				var wipe := smoothstep(1.4, 1.8, pose_time)
+				al = Vector2(-1.25, 0.35)
+				ar = Vector2(-1.25, 0.35)
+				el = 2.1
+				er = 2.1
+				inward = lerpf(0.75, 0.2, wipe)
+				across = inward
+				nod = 0.15
+				look = 0.0
+				turn = 0.15
+				face = "shut" if pose_time < 2.1 else "wide"
+				brow = 1.0
+			else:
+				var spit := sin(clock * 8.0)
+				bend = 0.35 + 0.12 * maxf(0.0, spit)
+				nod = 0.1 + 0.2 * maxf(0.0, spit)
+				al = Vector2(-0.35, 0.8 + 0.12 * spit)
+				ar = Vector2(-0.35, 0.8 - 0.12 * spit)
+				el = 0.8
+				er = 0.8
+				look = 0.4 * signf(sin(clock * 4.0))
+				turn = 0.35
+				snap = 22.0
+				face = "shout"
+				brow = -1.0
 		"smoothie":
 			# Dripping, from the eyebrows down
 			var wipe := sin(clock * 7.0)
@@ -1980,6 +2193,13 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		brow = 1.0
 		aim = Vector2.ZERO
 		snap = 30.0
+	if tray:
+		tray.visible = pose in ["walk", "idle", "tray", "scold"]
+	if tray and tray.visible:
+		# The arm belongs to the tray, not to him
+		ar = Vector2(-0.75, 0.42)
+		er = 1.75
+		inward = -0.35
 	if pizza and pizza.visible:
 		ar = Vector2(-0.45, 0.12)
 		al = Vector2(-0.45, 0.12)
@@ -2018,6 +2238,9 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		ar = Vector2(gait.hang + 0.05 - gait.arms * fore, gait.open)
 		el = gait.elbow + gait.pump * (0.4 - cos(w - 0.6))
 		er = gait.elbow + gait.pump * (0.4 + cos(w - 0.6))
+		if tray and tray.visible:
+			ar = Vector2(-0.75, 0.42)
+			er = 1.75
 		if pizza and pizza.visible:
 			al = Vector2(-0.45, 0.12)
 			ar = al
@@ -2067,7 +2290,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		jet.emitting = temper > 0.35 and not (pose in TAKES and pose_time < TAKE_TIME)
 	rotation.y = lerp_angle(rotation.y, turn * facing if pose != "climb" else PI, minf(1.0, delta * 12.0))
 	body.scale = body.scale.lerp(squash, k)
-	blob.visible = pose not in ["climb", "slide", "tumble", "sleep", "sit", "fish", "stuck_sit", "shower", "steam", "flat"]
+	blob.visible = pose not in ["climb", "slide", "tumble", "sleep", "sit", "fish", "stuck_sit", "shower", "steam", "flat", "drive"]
 	blob.scale = Vector3.ONE * clampf(1.0 - body.position.y, 0.6, 1.1)
 	if pose == "tumble":
 		body.rotation.x = -pose_time * 16.0
@@ -2089,6 +2312,11 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	_plant(delta)
 	if pose == "press":
 		_hold_barbell()
+	if tray and tray.visible:
+		# Level, on the flat of the hand, however the arm swings
+		var palm := skeleton.find_bone("tips.R") if skeleton.find_bone("tips.R") >= 0 else skeleton.find_bone("grip.R")
+		tray.position = to_local(skeleton.to_global(skeleton.get_bone_global_pose(palm).origin)) + Vector3(0, 0.075, 0)
+		tray.rotation = Vector3(0.03 * sin(clock * 5.0), 0, 0.03 * sin(clock * 3.7))
 	_jiggle(delta)
 
 

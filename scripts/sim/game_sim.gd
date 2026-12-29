@@ -47,6 +47,8 @@ const BRAKE_REST := 42.0 # until the emergency cord can be pulled again
 const SKID := 4.0 # how far someone on his feet slides when the train brakes
 const TUNNEL := 12.0 # how long a tunnel lasts, and how long before it
 const WHISTLE := 6.0 # the engine whistles
+const CALL_REST := 34.0 # until the elephant listens again
+const TRUNK := 1.05 # how far from the bucket her aim is good
 const WARNING := 12.0 # seconds of notice before a visitor arrives
 
 var level: LevelData
@@ -293,7 +295,7 @@ func is_pushed(one: Door) -> bool:
 func _can_wedge(one: Door) -> bool:
 	if one.wedged or one.cooldown > 0.0 or one.is_reached_by(baz, Door.ARM):
 		return false
-	return not bystanders.any(func(who: Bystander) -> bool: return who.present() and one.is_reached_by(who.actor, Door.ARM))
+	return not bystanders.any(func(who: Bystander) -> bool: return who.present() and not who.outdoors() and one.is_reached_by(who.actor, Door.ARM))
 
 
 func link_here(climb: int) -> Dictionary:
@@ -389,9 +391,9 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		if pockets.size() >= POCKETS and not pockets.has(item):
 			return {"kind": "hint", "spot": id, "text": "Pockets full"}
 		return {"kind": "unrig", "spot": id, "text": "Take back: " + level.raw.items[item].name}
-	if rigged.has(id):
+	if rigged.has(id) and not spot.has("trunk"):
 		return {"kind": "hint", "spot": id, "text": "Rigged: " + rigged[id].name}
-	var pick := _best_item_for(id)
+	var pick := _best_item_for(id) if not rigged.has(id) else ""
 	if pick != "":
 		return {"kind": "rig", "spot": id, "item": pick, "text": "%s + %s" % [level.raw.items[pick].name, spot.name]}
 	if way:
@@ -413,6 +415,8 @@ func _option_for(spot: Dictionary) -> Dictionary:
 			return {"kind": "hint", "spot": id, "text": "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
 		var walking := bystanders.filter(_would_fall).map(func(who: Bystander) -> String: return who.data.name)
 		return {"kind": "pull", "spot": id, "text": "Pull the emergency cord" + ("" if walking.is_empty() else " (%s will fall!)" % walking[0])}
+	if spot.has("trunk"):
+		return _trunk_option(spot)
 	if spot.has("distraction"):
 		if cooldowns.get(id, 0.0) > 0.0:
 			return {"kind": "hint", "spot": id, "text": "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
@@ -459,7 +463,7 @@ func _interact(id := "", item := "") -> void:
 			_begin(option, WEDGE_TIME)
 		"startle":
 			_begin(option, STARTLE_TIME)
-		"distract":
+		"distract", "call":
 			_begin(option, DISTRACT_TIME)
 		"snuff", "crank", "pull":
 			_begin(option, STARTLE_TIME)
@@ -515,6 +519,8 @@ func _complete_action(done: Dictionary) -> void:
 			_power_up(id)
 		"pull":
 			_brake(id)
+		"call":
+			_call_elephant(id)
 		"distract":
 			var info: Dictionary = level.spots[id].distraction
 			cooldowns[id] = float(info.cooldown)
@@ -658,6 +664,74 @@ func _skid() -> Dictionary:
 	return prank
 
 
+# --- The elephant -----------------------------------------------------------
+
+## Whoever puts a trunk in these buckets, or null.
+func elephant() -> Bystander:
+	for who in bystanders:
+		if who.data.route.any(func(stop: Dictionary) -> bool: return stop.has("window")):
+			return who
+	return null
+
+
+## The bucket she has her trunk in at the moment, or "".
+func trunk_at() -> String:
+	var who := elephant()
+	return who.stop().get("window", "") if who and who.mood == Bystander.Mood.STAY and who.left > 0.0 else ""
+
+
+## One elephant for every bucket, so they all wait for her together.
+func _trunk_option(spot: Dictionary) -> Dictionary:
+	var id: String = spot.id
+	var full: String = " (%s)" % rigged[id].name if rigged.has(id) else ""
+	if cooldowns.get(id, 0.0) > 0.0:
+		var called: bool = elephant().stop().get("window", "") == id
+		return {"kind": "hint", "spot": id, "text": "Mabel is at it. Stand back!" if called else "%s%s: Mabel is back in %d s" % [spot.name, full, ceili(cooldowns[id])]}
+	var near := bystanders.filter(func(who: Bystander) -> bool: return _in_the_way(who, spot))
+	return {"kind": "call", "spot": id, "text": "Call Mabel" + full + ("" if near.is_empty() else ". Mind %s!" % near[0].data.name)}
+
+
+func _in_the_way(who: Bystander, spot: Dictionary) -> bool:
+	return who.present() and not who.outdoors() and who.mood != Bystander.Mood.HURT and _by_bucket(who.actor, spot)
+
+
+func _by_bucket(actor: Actor, spot: Dictionary) -> bool:
+	return actor.link.is_empty() and actor.floor_index == int(spot.floor) and absf(actor.x - spot.x) <= TRUNK
+
+
+func _call_elephant(id: String) -> void:
+	for spot: Dictionary in level.raw.spots:
+		if spot.has("trunk"):
+			cooldowns[spot.id] = CALL_REST
+	var who := elephant()
+	who.step = who.data.route.find_custom(func(stop: Dictionary) -> bool: return stop.get("window", "") == id)
+	who.mood = Bystander.Mood.FLEE
+	event.emit("called", {"spot": id, "who": who})
+
+
+## With her trunk in a bucket she soaks the first one who comes by, whoever it
+## is; only you are safe, since you bring the peanuts.
+func _step_elephant(who: Bystander) -> void:
+	var id := trunk_at()
+	if id == "":
+		return
+	var spot: Dictionary = level.spots[id]
+	var prank: Dictionary = rigged.get(id, level.find_prank("trunk", id))
+	if _by_bucket(baz, spot) and state not in [Baz.CHECK, Baz.REACT, Baz.THROWN, Baz.GLOAT]:
+		who.left = 0.0
+		var wise := would_notice(prank)
+		event.emit("sprayed", {"who": who, "spot": id, "prank": prank, "target": baz, "missed": wise})
+		_meet_prank(prank)
+		return
+	for other in bystanders:
+		if _in_the_way(other, spot):
+			who.left = 0.0
+			rigged.erase(id)
+			event.emit("sprayed", {"who": who, "spot": id, "prank": prank, "target": other.actor, "missed": false})
+			_knock_over(other, prank)
+			return
+
+
 # --- Baz ------------------------------------------------------------------
 
 func _set_state(new_state: Baz, duration := 0.0) -> void:
@@ -751,7 +825,7 @@ func _step_baz(dt: float) -> void:
 				_land()
 		Baz.REACT:
 			if state_time == 0.0:
-				var was_use: bool = reaction.trigger == "use"
+				var was_use: bool = reaction.trigger == "use" or (reaction.trigger == "trunk" and _at_task())
 				reaction = {}
 				event.emit("recovered", {})
 				if was_use:
@@ -1053,8 +1127,10 @@ func _step_bystanders(dt: float) -> void:
 				event.emit("visit", {"who": who})
 		if who.present():
 			_step_bystander(who, dt)
-			if not who.data.get("flap", false):
+			if not who.data.get("flap", false) and not who.outdoors():
 				_push_doors(who.actor, who.data.id)
+	if elephant():
+		_step_elephant(elephant())
 
 
 func _step_bystander(who: Bystander, dt: float) -> void:
@@ -1068,10 +1144,15 @@ func _step_bystander(who: Bystander, dt: float) -> void:
 			if who.actor.travel(int(stop[0]), stop[1], Bystander.RUN * dt):
 				who.mood = Bystander.Mood.STAY
 				who.left = who.stop().stay
+				if who.stop().has("window"):
+					event.emit("trunk_in", {"who": who, "spot": who.stop().window})
 			_trip(who, before)
 		Bystander.Mood.STAY:
 			if who.left == 0.0:
 				who.step += 1
+				# An elephant only goes to the buckets when she is called.
+				while who.step < who.data.route.size() and who.stop().has("window"):
+					who.step += 1
 				if who.step >= who.data.route.size():
 					who.step = 0
 					who.leaving = not who.data.get("resident", false)

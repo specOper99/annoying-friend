@@ -8,7 +8,7 @@ func _initialize() -> void:
 	var loader := PictureLoader.new()
 	var checks := 0
 	var failed := 0
-	for folder in ["", "cards", "menus", "people", "house", "cabin", "camp", "gym", "train"]:
+	for folder in ["", "cards", "menus", "people", "house", "cabin", "camp", "gym", "train", "safari"]:
 		var at := "res://assets/".path_join(folder)
 		for file in DirAccess.get_files_at(at):
 			if file.get_extension() != "webp":

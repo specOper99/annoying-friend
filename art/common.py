@@ -50,6 +50,14 @@ SETS = {
         "view": "snow", "key": (5200, "#ffab72"), "key_at": ((29, 9, 13), (10, 2.2, -1.5), (1.6, 1.6)), "fill": (175, "#b3b0f2"),
         "pane": (95, "#ffb184"), "pendant": (185, "#ffc27e"), "pendants": {"galley": (210, "#ffd09a"), "washroom": (185, "#ffdcb0"), "baggage": (190, "#ffb870"), "diner": (120, "#ffc07a"), "lounge": (120, "#ffbe7a"), "sleeper": (170, "#ffb876")},
     },
+    "safari": {
+        "level": "safari", "modules": ["lodge", "savannah"],
+        "rooms": ["shed", "cookhouse", "veranda", "tent", "bathdeck", "lounge", "lookout", "savanna"], "outside": "savannah", "exposure": 1.0,
+        "holes": [(1, 0.1, 1.1), (1, 11.4, 12.2), (1, 15.2, 18.2), (2, 6.9, 7.7)],
+        # Golden hour on the plain: it pours in from the right and through every open side
+        "view": "plain", "key": (7600, "#ffb466"), "key_at": ((31, 9.5, 12), (9, 1.8, -1.5), (1.6, 1.6)), "fill": (190, "#a9c0ec"),
+        "pane": (60, "#ffc07c"), "pendant": (180, "#ffc684"), "pendants": {"shed": (200, "#ffcf92")},
+    },
 }
 HOLES = list(SETS["house"]["holes"])
 place = SETS["house"]
@@ -65,12 +73,12 @@ def choose(name):
 def sky_colors():
     """What a window shows: the top and the bottom of the sky."""
     return {"dusk": ((40, 44, 108), (246, 140, 122)), "storm": ((70, 86, 122), (255, 194, 116)), "city": ((58, 46, 116), (255, 138, 96)),
-            "sea": ((72, 66, 126), (255, 160, 100)), "snow": ((78, 70, 140), (255, 176, 120))}[place["view"]]
+            "sea": ((72, 66, 126), (255, 160, 100)), "snow": ((78, 70, 140), (255, 176, 120)), "plain": ((86, 150, 164), (255, 206, 128))}[place["view"]]
 
 
 def sky_glow():
     """The light that comes from everywhere at once: colour and strength."""
-    return {"storm": ("#7488b8", 0.42), "dusk": ("#8878b8", 0.42), "city": ("#8a62a8", 0.42), "sea": ("#8f6ea6", 0.42), "snow": ("#9a78b4", 0.44)}.get(place["view"], ("#8fa3c4", 0.35))
+    return {"storm": ("#7488b8", 0.42), "dusk": ("#8878b8", 0.42), "city": ("#8a62a8", 0.42), "sea": ("#8f6ea6", 0.42), "snow": ("#9a78b4", 0.44), "plain": ("#9aa2b4", 0.46)}.get(place["view"], ("#8fa3c4", 0.35))
 
 
 def pane(x, y, w, h):

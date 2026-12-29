@@ -23,10 +23,10 @@ const PINK := Color("e2553a")
 const GOLD := Color("f2b544")
 const RED_INK := Color("b8321c")
 const FADED := Color("6d4c3a")
-const LOOKS := ["baz", "beachbaz", "campbaz", "gymbaz", "railbaz"] # down assets/faces.webp and snaps.webp
+const LOOKS := ["baz", "beachbaz", "campbaz", "gymbaz", "railbaz", "safaribaz"] # down assets/faces.webp and snaps.webp
 const ENDINGS := ["gold", "won", "lost"] # across assets/menus/snaps.webp
 const SNAP := Vector2(248, 256)
-const TAB_INKS := ["d9573a", "e0963a", "6f9a52", "4f86a0", "8a5f9c"]
+const TAB_INKS := ["d9573a", "e0963a", "6f9a52", "4f86a0", "8a5f9c", "3c8f86"]
 const ON_BOARD := Rect2(112, 100, 776, 470) # the clean part of the clipboard's sheet
 
 var levels: Array = [] # every LevelData there is
@@ -353,8 +353,9 @@ func _book_tabs(book: Control, progress: Progress, data: LevelData) -> void:
 		tab.show_behind_parent = true
 		book.add_child(tab)
 		var up := 12.0 if one == data else 0.0
-		tab.position = Vector2(84 + i * 206, -16 - up)
-		tab.size = Vector2(196, 48 + up)
+		var wide := 1030.0 / levels.size()
+		tab.position = Vector2(84 + i * wide, -16 - up)
+		tab.size = Vector2(wide - 10, 48 + up)
 		tab.mouse_entered.connect(func() -> void: sounded.emit("tick"))
 		if one != data:
 			tab.pressed.connect(func() -> void: show_book(progress, one))

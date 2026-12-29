@@ -57,7 +57,13 @@
 		"ink",
 		"wool",
 		"snow",
-		"brake"
+		"brake",
+		"trunk",
+		"mud",
+		"mango",
+		"peanut",
+		"spring",
+		"turtle"
 	],
 	"swaps": {
 		"seaside/chilli": "chilli_oil",

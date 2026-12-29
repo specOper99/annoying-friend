@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders a few staged moments to PNG, for checking the look by eye. Add
-## `seaside`, `camp`, `gym` or `train` after the folder for the other levels, `lesson` for the
+## `seaside`, `camp`, `gym`, `train` or `safari` after the folder for the other levels, `lesson` for the
 ## tutorial, or `film` and a level id for its highlights:
 ##   godot --path . --fixed-fps 60 --script res://tests/screenshots.gd -- /output/folder
 
@@ -174,6 +174,35 @@ func _caught_out(index: int, item: String, floor_index: int, x: float) -> void:
 	_busy(index, floor_index, x)
 	main.sim._arrive()
 	main.sim._trigger(main.level.find_prank(item, main.sim.task.spot))
+
+
+func _safari() -> void:
+	main.hud.level_picked.emit("safari")
+	await _snap("v01_title", 1.0)
+	for at: Array in [["v02_stew", 0, 0, 10.0], ["v03_jeep", 1, 0, 5.0], ["v04_buffet", 2, 0, 15.0], ["v05_camera", 3, 1, 15.0], ["v06_chair", 4, 1, 14.5], ["v07_tub", 5, 1, 9.0], ["v08_bed", 6, 1, 5.0]]:
+		_busy(at[1], at[2], at[3])
+		await _snap(at[0], 1.7)
+	main.wide_shot = true
+	await _snap("v09_wide", 1.6)
+	main.wide_shot = false
+	_busy(6, 2, 6.0)
+	await _snap("v10_lookout", 1.6)
+	for shot: Array in [["v11_hose", "bucket_hatch", "trunk", 0, 1.5], ["v12_mud", "bucket_veranda", "mud", 2, 1.9], ["v13_fling", "bucket_bath", "peanut", 5, 1.6]]:
+		var spot: Dictionary = main.level.spots[shot[1]]
+		_busy(shot[3], int(spot.floor), clampf(spot.x + 2.5, 5.0, 15.0))
+		var mabel: Bystander = main.sim.elephant()
+		main.sim.rigged[shot[1]] = main.level.find_prank(shot[2], shot[1])
+		main.sim._call_elephant(shot[1])
+		mabel.actor.x = spot.x
+		await _snap(shot[0] + "_reach", 0.7)
+		main.sim._arrive()
+		await _snap(shot[0], shot[4])
+	for shot: Array in [["v14_shell", "turtle", 5, 1.4], ["v15_eject", "spring", 1, 0.5], ["v16_burn", "chilli", 0, 0.8], ["v17_bird", "plumage", 4, 1.6], ["v18_panda", "polish", 3, 1.6]]:
+		var spot: String = main.level.raw.routine[shot[2]].spot
+		_busy(shot[2], int(main.level.spots[spot].floor), clampf(main.level.spots[spot].x, 5.0, 15.0))
+		main.sim._arrive()
+		main.sim._trigger(main.level.find_prank(shot[1], spot))
+		await _snap(shot[0], shot[3])
 
 
 func _train() -> void:
@@ -409,7 +438,7 @@ func _film(id: String) -> void:
 	main._begin()
 	main.set_physics_process(false)
 	RenderingServer.render_loop_enabled = false
-	var bot := Bot.new(main.sim, {"seaside": Bot.SEASIDE_PLAN, "camp": Bot.CAMP_PLAN, "gym": Bot.GYM_PLAN, "train": Bot.TRAIN_PLAN}.get(id, Bot.HOME_PLAN).duplicate())
+	var bot := Bot.new(main.sim, {"seaside": Bot.SEASIDE_PLAN, "camp": Bot.CAMP_PLAN, "gym": Bot.GYM_PLAN, "train": Bot.TRAIN_PLAN, "safari": Bot.SAFARI_PLAN}.get(id, Bot.HOME_PLAN).duplicate())
 	while not main.sim.finished:
 		main._advance(1.0 / 60.0, bot.input())
 	await _snap("f0_result", 0.3)

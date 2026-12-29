@@ -15,15 +15,15 @@ const MIX := {
 	"rummage": -13.0, "found": -11.0, "craft": -9.0, "hide": -13.0, "unhide": -13.0, "slide": -9.0, "order": -11.0,
 	"rig": -11.0, "rig_goo": -10.0, "rig_powder": -11.0, "rig_pour": -10.0, "rig_rattle": -11.0,
 	"door": -10.0, "shut": -15.0, "wedge": -9.0, "jammed": -7.0, "burst": -5.0, "knock": -9.0, "doorbell": -11.0, "shopbell": -13.0, "handbell": -13.0,
-	"snuff": -9.0, "relit": -13.0, "power": -10.0, "calm": -11.0, "screech": -7.0, "whistle": -6.0, "kettle": -13.0, "blare": -11.0, "howl": -9.0, "moan": -8.0, "gargle": -9.0,
-	"thud": -3.0, "burn": -7.0, "stuck": -7.0, "splat": -5.0, "splash": -5.0, "cake": -4.0, "puff": -6.0, "marbles": -13.0, "bucket": -12.0, "shards": -14.0, "balls": -14.0,
+	"snuff": -9.0, "relit": -13.0, "power": -10.0, "calm": -11.0, "screech": -7.0, "whistle": -6.0, "kettle": -13.0, "blare": -11.0, "howl": -9.0, "moan": -8.0, "gargle": -9.0, "quack": -11.0, "static": -11.0, "peanuts": -10.0, "trumpet": -9.0, "bark": -10.0,
+	"thud": -3.0, "burn": -7.0, "stuck": -7.0, "splat": -5.0, "splash": -5.0, "hose": -6.0, "mud": -5.0, "straw": -6.0, "cake": -4.0, "puff": -6.0, "marbles": -13.0, "bucket": -12.0, "shards": -14.0, "balls": -14.0,
 	"baz_short": -11.0, "baz_long": -11.0, "baz_hm": -9.0, "baz_rant": -8.0, "baz_hey": -6.0, "baz_yell": -6.0, "baz_whoa": -6.0, "baz_strain": -8.0,
 	"man_short": -13.0, "man_long": -13.0, "woman_short": -13.0, "woman_long": -13.0,
 	"cheer": -9.0, "medal": -8.0, "deflate": -8.0,
 	# Hums
 	"air": -21.0, "clock": -25.0, "fire": -21.0, "lap": -21.0, "machine": -15.0, "telly": -24.0, "phone": -15.0, "sleep": -13.0,
 	"eat": -15.0, "brush": -19.0, "shower": -19.0, "rub": -19.0, "fish": -17.0, "jog": -19.0, "curl": -15.0, "steam": -21.0, "belt": -17.0,
-	"drink": -14.0, "slurp": -14.0, "rummage_on": -15.0, "soak": -16.0,
+	"drink": -14.0, "slurp": -14.0, "rummage_on": -15.0, "soak": -16.0, "drive": -14.0,
 }
 
 ## What happens stands out from what is always there by this much more.

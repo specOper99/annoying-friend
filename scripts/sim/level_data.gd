@@ -66,13 +66,17 @@ func validate() -> Array[String]:
 			problems.append("prank %s uses unknown spot" % prank.name)
 		if prank.has("throw_to") and not spots.has(prank.throw_to):
 			problems.append("prank %s throws to unknown spot" % prank.name)
-		if prank.trigger not in ["use", "walk", "land"]:
+		if (prank.trigger == "trunk") != spots.get(prank.spot, {}).has("trunk"):
+			problems.append("prank %s is not one for a bucket" % prank.name)
+		if prank.trigger not in ["use", "walk", "land", "trunk"]:
 			problems.append("prank %s has unknown trigger" % prank.name)
 		if not _obtainable(prank.item):
 			problems.append("item %s can never be obtained" % prank.item)
 	for who: Dictionary in raw.get("bystanders", []):
 		for stop: Dictionary in who.route:
-			if room_at(int(stop.at[0]), stop.at[1]).is_empty():
+			if stop.has("window") and not spots.get(stop.window, {}).has("trunk"):
+				problems.append("%s looks for a bucket at %s" % [who.id, stop.window])
+			if not who.get("outdoors", false) and room_at(int(stop.at[0]), stop.at[1]).is_empty():
 				problems.append("%s stops outside every room" % who.id)
 	for spot: Dictionary in raw.spots:
 		var brings: String = spot.get("distraction", {}).get("brings", "")
@@ -84,6 +88,10 @@ func validate() -> Array[String]:
 	for spot: Dictionary in raw.spots:
 		if spot.has("dial") and find_prank("power", spot.dial).is_empty():
 			problems.append("dial %s has nothing to turn up" % spot.id)
+	for spot: Dictionary in raw.spots:
+		if spot.has("trunk") and (find_prank("trunk", spot.id).is_empty() or not raw.bystanders.any(func(w: Dictionary) -> bool:
+				return w.route.any(func(stop: Dictionary) -> bool: return stop.get("window", "") == spot.id))):
+			problems.append("nobody ever puts a trunk in %s" % spot.id)
 	for task: Dictionary in raw.routine:
 		if not spots.has(task.spot):
 			problems.append("routine visits unknown spot %s" % task.spot)
@@ -95,6 +103,8 @@ func _obtainable(item: String) -> bool:
 		if item == "power" and spot.has("dial"):
 			return true
 		if item == "brake" and spot.has("brake"):
+			return true
+		if item == "trunk" and spot.has("trunk"):
 			return true
 		if item in spot.get("contains", []):
 			return true

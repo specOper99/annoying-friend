@@ -43,6 +43,16 @@ const TRAIN_PLAN := [
 	["cord_van", "pull", "supper"], ["cord_van", "pull", "yourcase"],
 ]
 
+## An afternoon at the lodge that ends in gold.
+const SAFARI_PLAN := [
+	["bootscraper", "search"], ["bucket_veranda", "call", "buffet"], ["toolbench", "search"], ["bucket_hatch", "rig"], ["pantryshelf", "search"],
+	["bucket_veranda", "rig"], ["shed_floor", "rig"], ["stewpot", "rig"], ["breadbin", "search"], ["jeep", "rig"],
+	["washstand", "search"], ["haybale", "rig"], ["craft"], ["netbed", "rig"], ["shed_door", "rig"],
+	["tent_door", "rig"], ["bucket_hatch", "call", "stewpot"], ["bucket_hatch", "call", "stewpot"], ["bucket_bath", "rig"], ["travelchest", "search"],
+	["lilypond", "rig"], ["beehive", "search"], ["tripod", "rig"], ["cook_floor", "rig"], ["terrarium", "search"],
+	["fanchair", "rig"], ["lounge_floor", "rig"], ["bucket_veranda", "call", "buffet"],
+]
+
 var sim: GameSim
 var errands: Array # [spot, what to do there], and for "pull" and "until" his errand to wait for
 var index := 0
@@ -68,11 +78,11 @@ func input() -> Dictionary:
 	# Move on once the errand's effect is visible in the world.
 	match wants:
 		"search":
-			if sim.stock[spot.id].is_empty():
+			if sim.stock[spot.id].is_empty() or sim.pockets.size() >= GameSim.POCKETS:
 				index += 1
 				return {}
 		"rig":
-			if sim.rigged.has(spot.id) or _landed_at(spot.id):
+			if sim.rigged.has(spot.id) or _landed_at(spot.id) or (sim.action.is_empty() and sim._best_item_for(spot.id) == ""):
 				index += 1
 				return {}
 		"distract", "snuff", "crank":
@@ -83,6 +93,12 @@ func input() -> Dictionary:
 			if sim.cooldowns.get(spot.id, 0.0) > GameSim.BRAKE_REST - 1.0:
 				index += 1
 				return {}
+		"call": # one elephant for every bucket
+			if sim.cooldowns.get(spot.id, 0.0) > GameSim.CALL_REST - 1.0:
+				index += 1
+				return {}
+	if wants == "call" and (sim.cooldowns.get(spot.id, 0.0) > 0.0 or not _due(errand[2], 4.0, 9.0)):
+		return _lurk(spot)
 	if wants == "crank" and not _due(spot.dial):
 		return _lurk(spot)
 	if wants == "until": # out of the way for now
@@ -95,7 +111,7 @@ func input() -> Dictionary:
 
 
 ## Turning a machine up only pays off shortly before he gets to it.
-func _due(machine: String) -> bool:
+func _due(machine: String, soonest := 1.0, latest := GameSim.POWER_TIME - 4.0) -> bool:
 	var spot: Dictionary = sim.level.spots[machine]
 	var wait := sim.level.route_cost(sim.baz.floor_index, sim.baz.x, int(spot.floor), spot.x, false) / GameSim.BAZ_WALK
 	var routine: Array = sim.level.raw.routine
@@ -103,7 +119,7 @@ func _due(machine: String) -> bool:
 		if sim.state != GameSim.Baz.USE or routine[(sim.routine_index + 1) % routine.size()].spot != machine:
 			return false
 		wait += sim.use_left
-	return sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE] and wait > 1.0 and wait < GameSim.POWER_TIME - 4.0
+	return sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE] and wait > soonest and wait < latest
 
 
 ## Straight there, while he is busy elsewhere.

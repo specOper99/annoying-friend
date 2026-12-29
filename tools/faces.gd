@@ -31,7 +31,7 @@ func _cards() -> void:
 			main.speech_left = 0.0
 			await process_frame
 		main.set_process(false)
-		main.camera.position = {"couch_dweller": Vector3(9.7, 3.9, 17.5), "seaside": Vector3(12.0, 3.6, 16.5), "camp": Vector3(11.5, 3.3, 16.0), "gym": Vector3(10.0, 3.9, 17.5), "train": Vector3(9.6, 3.7, 17.0)}[id]
+		main.camera.position = {"couch_dweller": Vector3(9.7, 3.9, 17.5), "seaside": Vector3(12.0, 3.6, 16.5), "camp": Vector3(11.5, 3.3, 16.0), "gym": Vector3(10.0, 3.9, 17.5), "train": Vector3(9.6, 3.7, 17.0), "safari": Vector3(12.2, 3.9, 17.0)}[id]
 		for i in 3:
 			await process_frame
 		await RenderingServer.frame_post_draw
@@ -84,7 +84,7 @@ func _run() -> void:
 ## Baz against a blurred view of each place, for the end of the day.
 func _snaps() -> void:
 	var looks: Dictionary = load("res://scripts/view/menus.gd").get_script_constant_map()
-	var places := ["couch_dweller", "seaside", "camp", "gym", "train"]
+	var places := ["couch_dweller", "seaside", "camp", "gym", "train", "safari"]
 	var sheet := Image.create_empty(SNAP.x * ENDINGS.size(), SNAP.y * places.size(), false, Image.FORMAT_RGB8)
 	var stage := _studio(SNAP * 2, 1.35)
 	for row in places.size():
