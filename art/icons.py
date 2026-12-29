@@ -202,6 +202,45 @@ def bowl(outside, mix, whisk=True):
         pipe([(0.05, 0.1, 0.0), (0.26, 0.44, -0.05)], 0.03, wood("#c08a4e", "#7d5228"))
 
 
+def lemons():
+    for at, turn, k in (((-0.14, -0.12, 0.05), 0.5, 1.0), ((0.22, -0.16, 0.12), -0.4, 0.85)):
+        lathe([(0.0, -0.36), (0.04, -0.33), (0.07, -0.29), (0.2, -0.2), (0.27, -0.03), (0.25, 0.12), (0.15, 0.25), (0.06, 0.3), (0.035, 0.35), (0, 0.37)], at, gloss("#f4cf2a", 0.35, 0.05), 30, (0.2, 0, turn))
+    prism([(0, 0), (0.12, 0.07), (0.27, 0.05), (0.36, -0.03), (0.22, -0.06), (0.08, -0.05)], 0.02, (-0.32, 0.22, 0.1), leaf("#5f9b3c", "#7fb552"), 0.005, (0.2, 0.3, 0.5))
+
+
+def butter_dish():
+    lathe([(0.0, -0.3), (0.38, -0.3), (0.44, -0.26), (0.45, -0.23)], (0, 0, 0), gloss("#7fb7bd", 0.15, 0.02), 40)
+    box((0.52, 0.27, 0.34), (0, -0.12, 0), gloss("#f7d667", 0.35, 0.03), 0.035, (0, 0.35, 0))
+    box((0.1, 0.26, 0.33), (0.34, -0.14, 0.02), gloss("#f9de7e", 0.35, 0.03), 0.03, (0, 0.35, -0.35))
+    pillow((0.24, 0.08, 0.16), (-0.08, 0.04, 0.04), gloss("#fbe795", 0.3), (0, 0.6, 0), 0.8, 14, 0.1)
+
+
+def wool_ball(color, dark):
+    r = random.Random(4)
+    for i in range(34):
+        a, b, k = r.uniform(0, math.pi), r.uniform(0, math.tau), r.uniform(0.27, 0.31)
+        u = Vector((math.sin(a) * math.cos(b), math.cos(a), math.sin(a) * math.sin(b)))
+        v = u.orthogonal().normalized()
+        w = u.cross(v)
+        pipe([tuple(v * k * math.cos(t) + w * k * math.sin(t) + u * r.uniform(-0.02, 0.02) - Vector((0, 0.06, 0))) for t in [math.tau * j / 28 for j in range(29)]], 0.026, cloth(color if i % 3 else dark), 7)
+    pipe([(0.2, -0.3, 0.1), (0.32, -0.36, 0.12), (0.42, -0.3, 0.1), (0.46, -0.38, 0.1)], 0.024, cloth(color), 7)
+    for a in (0.55, -0.5):
+        rod((-0.45 * math.sin(a), -0.38, 0.1), (0.5 * math.sin(a), 0.42, -0.1), 0.02, wood("#e0b67c", "#b0854f", "y"), 10)
+
+
+def brake_handle():
+    red = gloss("#d8362a", 0.2, 0.05)
+    box((0.58, 0.72, 0.08), (0, -0.02, -0.08), paint("#f6ecd6", 0.5, 0.06), 0.03)
+    box((0.58, 0.16, 0.1), (0, 0.27, -0.07), red, 0.02)
+    pipe([(-0.1, 0.22, 0.02), (-0.2, 0.02, 0.1), (-0.2, -0.16, 0.12), (0.2, -0.16, 0.12), (0.2, 0.02, 0.1), (0.1, 0.22, 0.02)], 0.045, red, 12)
+
+
+def snowball():
+    lathe([(0.17, -0.4), (0.21, -0.38), (0.27, 0.0), (0.28, 0.04)], (0, 0, 0), paint("#c99b62", 0.9, 0.15), 28, flute=0.03, flutes=9)
+    for x, y, z, k in ((0, 0.12, 0, 0.5), (-0.13, 0.05, 0.1, 0.34), (0.15, 0.06, 0.08, 0.32)):
+        pillow((k, k * 0.85, k), (x, y, z), gloss("#f1f4ff", 0.5, 0.03), square=0.95, n=20, lump=0.12)
+
+
 ITEMS = {
     "hot_sauce": lambda: bottle("#c8281e", "#f7d9a0", "#e9dfc6", 0.17, 0.06),
     "flour": lambda: sack("#f2e8d2", "#a5462f", "#c98f4a"),
@@ -246,6 +285,20 @@ ITEMS = {
     "gas": lambda: (lathe([(0.2, -0.42), (0.22, -0.38), (0.22, 0.1), (0.14, 0.24), (0.06, 0.28), (0.06, 0.4)], (0, 0, 0), gloss("#e8799a", 0.2)), lathe([(0.225, -0.2), (0.225, -0.06)], (0, 0, 0), paint("#fff3d2")), rod((-0.12, 0.37, 0), (0.12, 0.37, 0), 0.035, metal("#c9c4bb"))),
     "net_white": lambda: net_bundle("#efe6d2", "#cfc3a4", "#3f7a84"),
     "volcano": lambda: (tub("#8a4fb0", "#f3d9ef"), balls(["#f7ecf6", "#ead2e8"], 0.1, 0.5)),
+    "paprika": lambda: tin("#c8321c", "#e3b04a", "#fbe6b4"),
+    "baking": lambda: tin("#2f7f86", "#d9d4cc", "#fbf4e4"),
+    "lemon": lemons,
+    "froth": lambda: (tube("#bfeee0", "#2f8f96"), balls(["#f4fffb", "#dff7ef"], 0.09, 0.2)),
+    "butter": butter_dish,
+    "sugar": lambda: sack("#f7eef2", "#c2577c", "#e79ab4"),
+    "jam": lambda: jar("#a5143a", "#c8323f", "#fbe9d6"),
+    "polish": lambda: (lathe([(0.0, -0.13), (0.34, -0.13), (0.36, -0.1), (0.36, 0.04), (0.33, 0.06)], (-0.06, -0.2, 0.0), gloss("#23252d", 0.2, 0.05), 40), lathe([(0.0, 0.06), (0.32, 0.055)][::-1], (-0.06, -0.2, 0.0), gloss("#3a3134", 0.15), 40),
+                       lathe([(0.0, 0.05), (0.33, 0.05), (0.37, 0.03), (0.37, -0.05)], (0.14, 0.12, -0.1), gloss("#b8323a", 0.2, 0.05), 40, (0.95, 0, -0.3)), lathe([(0.0, 0.053), (0.2, 0.053)][::-1], (0.14, 0.12, -0.1), paint("#e3b04a", 0.4), 40, (0.95, 0, -0.3))),
+    "cargo": lambda: net_bundle("#b98a4e", "#96683a", "#7a4a28"),
+    "ink": lambda: (box((0.5, 0.42, 0.42), (0, -0.18, 0), gloss("#5a24a6", 0.06, 0.02), 0.09), lathe([(0.12, 0.02), (0.12, 0.12), (0.17, 0.14), (0.17, 0.26), (0.12, 0.29), (0, 0.3)], (0, 0, 0), gloss("#e3b04a", 0.2), 26), box((0.34, 0.2, 0.02), (0, -0.18, 0.21), paint("#f7ead0", 0.7), 0.01)),
+    "wool": lambda: wool_ball("#e08a3a", "#b8622a"),
+    "snow": snowball,
+    "brake": brake_handle,
 }
 # Where a level gives an item a look of its own
 SWAPS = {"seaside/chilli": "chilli_oil", "camp/net": "net_camo", "gym/net": "net_white"}

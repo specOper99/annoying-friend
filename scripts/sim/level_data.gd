@@ -94,6 +94,8 @@ func _obtainable(item: String) -> bool:
 	for spot: Dictionary in raw.spots:
 		if item == "power" and spot.has("dial"):
 			return true
+		if item == "brake" and spot.has("brake"):
+			return true
 		if item in spot.get("contains", []):
 			return true
 	for recipe: Dictionary in raw.recipes:

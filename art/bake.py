@@ -78,6 +78,8 @@ def split_hidden(merged):
     eyes = [Vector((x, -z, y)) for x, y, z in EYES]
     kept = total = 0
     for key, ob in merged.items():
+        if key[1].startswith("wheel"):
+            continue  # they turn
         me = ob.data
         hidden = []
         for p in me.polygons:
@@ -91,6 +93,8 @@ def split_hidden(merged):
             if p.area > 0.2:
                 a = [me.vertices[i].co for i in p.vertices]
                 pts += [a[0].lerp(a[2], t).lerp(a[1].lerp(a[-1], t), s) for t in np.linspace(0.05, 0.95, 9) for s in np.linspace(0.05, 0.95, 5)]
+                if len(a) == 4:  # a wall behind furniture may show at its ends alone
+                    pts += [a[0].lerp(a[1], t).lerp(a[3].lerp(a[2], t), s) for t in np.linspace(0.02, 0.98, 15) for s in np.linspace(0.03, 0.97, 15)]
             for eye in eyes + [close]:
                 if p.normal.dot(eye - c) <= 0:
                     continue

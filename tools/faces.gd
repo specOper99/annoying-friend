@@ -26,7 +26,7 @@ func _cards() -> void:
 			main.speech_left = 0.0
 			await process_frame
 		main.set_process(false)
-		main.camera.position = {"couch_dweller": Vector3(9.7, 3.9, 17.5), "seaside": Vector3(12.0, 3.6, 16.5), "camp": Vector3(11.5, 3.3, 16.0), "gym": Vector3(10.0, 3.9, 17.5)}[id]
+		main.camera.position = {"couch_dweller": Vector3(9.7, 3.9, 17.5), "seaside": Vector3(12.0, 3.6, 16.5), "camp": Vector3(11.5, 3.3, 16.0), "gym": Vector3(10.0, 3.9, 17.5), "train": Vector3(9.6, 3.7, 17.0)}[id]
 		for i in 3:
 			await process_frame
 		await RenderingServer.frame_post_draw

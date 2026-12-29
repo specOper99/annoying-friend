@@ -8,6 +8,7 @@ const LEVEL := "res://data/levels/couch_dweller.json"
 const SEASIDE := "res://data/levels/seaside.json"
 const CAMP := "res://data/levels/camp.json"
 const GYM := "res://data/levels/gym.json"
+const TRAIN := "res://data/levels/train.json"
 const SEASIDE_PLAN := Bot.SEASIDE_PLAN
 const DT := 1.0 / 60.0
 
@@ -817,6 +818,170 @@ func test_gym_can_be_won_with_gold() -> void:
 	check(sim.result.get("medal", "") == "gold", "bot earns gold")
 
 
+# --- The train -------------------------------------------------------------
+
+func train() -> GameSim:
+	var sim := GameSim.new(LevelData.load_file(TRAIN))
+	sim.player.place(0, 15.6)
+	sim.hidden_in = "mailbags"
+	return sim
+
+
+## Has him busy with one of his errands.
+func at_task(sim: GameSim, spot: String) -> void:
+	sim.routine_index = sim.level.raw.routine.find_custom(func(t: Dictionary) -> bool: return t.spot == spot)
+	sim.task = sim.level.raw.routine[sim.routine_index]
+	sim.detour = {}
+	sim.baz.place(int(sim.level.spots[spot].floor), sim.task.get("x", sim.level.spots[spot].x))
+	run_for(sim, 0.3)
+	check(sim.state == GameSim.Baz.USE, "busy with %s" % spot)
+
+
+func at_time(sim: GameSim, seconds: float) -> void:
+	sim.time_left = sim.level.raw.time_limit - seconds
+
+
+func test_train_is_consistent() -> void:
+	var level := LevelData.load_file(TRAIN)
+	check(level.validate().is_empty(), str(level.validate()))
+	check(level.route_cost(0, 9.0, 1, 3.75, false) < INF, "Baz can reach the bunks")
+	check(level.route_cost(1, 1.0, 2, 9.2, false) == INF and level.route_cost(1, 1.0, 2, 9.2, true) < INF, "but not the roof, as you can")
+	for spot: Dictionary in level.raw.spots:
+		if spot.get("brake", false):
+			check(level.room_at(int(spot.floor), spot.x) != {}, "cord in a room")
+
+
+func test_train_routine_repeats() -> void:
+	var sim := train()
+	var seen: Array = []
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind == "use": seen.append(data.task.spot))
+	run_for(sim, 200)
+	var expected: Array = sim.level.raw.routine.map(func(t: Dictionary) -> String: return t.spot)
+	check(seen.slice(0, 7) == expected and seen.size() > 9, "round and round: %s" % [seen])
+
+
+func test_braking_spoils_what_he_is_doing() -> void:
+	var sim := train()
+	at_task(sim, "supper")
+	sim._complete_action({"kind": "pull", "spot": "cord_van"})
+	check(sim.landed == ["Soup of the lap"] and sim.state == GameSim.Baz.REACT, str(sim.landed))
+	check(sim.option_at("cord_wash").kind == "hint" and sim.cooldowns.cord_diner > 40.0, "one brake, whichever cord it was")
+	var again := Snapshot.restore(sim.level, Snapshot.unpack(Snapshot.pack(Snapshot.take(sim))))
+	check(again != null and again.cooldowns.cord_diner > 40.0, "a saved day remembers it")
+	run_for(sim, GameSim.BRAKE_REST + 0.1)
+	sim.hidden_in = ""
+	check(sim.option_at("cord_van").get("kind", "") == "pull", "and it can be pulled again")
+
+
+func test_the_trolley_runs_into_the_cake() -> void:
+	var sim := train()
+	rig(sim, "sugar", "wedcake")
+	at_task(sim, "trolley")
+	sim._complete_action({"kind": "pull", "spot": "cord_van"})
+	check(sim.state == GameSim.Baz.THROWN, "off he rolls")
+	run_for(sim, 1.5)
+	check(sim.landed == ["Runaway pudding", "The icing on the Baz"] and absf(sim.baz.x - 6.95) < 0.01, str(sim.landed))
+
+
+func test_braking_slides_him_on_to_the_nearest_trap() -> void:
+	var sim := train()
+	rig(sim, "butter", "diner_aisle")
+	sim.state = GameSim.Baz.WALK
+	sim.baz.place(0, 12.5)
+	sim._complete_action({"kind": "pull", "spot": "cord_van"})
+	check(sim.state == GameSim.Baz.THROWN, "he cannot stop")
+	run_for(sim, 1.3)
+	check(sim.landed == ["All change, please", "Butter feet"], str(sim.landed))
+	# Only towards the engine, only so far, and not through a shut door
+	for case: Array in [[0, 8.0], [0, 13.8], [1, 10.0]]:
+		var other := train()
+		rig(other, "butter", "diner_aisle")
+		other.state = GameSim.Baz.WALK
+		other.baz.place(case[0], case[1])
+		other._complete_action({"kind": "pull", "spot": "cord_van"})
+		check(other.state == GameSim.Baz.REACT and other.rigged.has("diner_aisle"), "from %s he only stumbles" % [case])
+
+
+func test_braking_topples_whoever_is_walking() -> void:
+	var sim := train()
+	sim.score = 100
+	at_task(sim, "berth")
+	var chef := sim.bystander("chef")
+	check(sim.option_at("cord_van").text == "Pull the emergency cord", "all are safe: " + sim.option_at("cord_van").text)
+	chef.mood = Bystander.Mood.WALK
+	check("Chef Babette will fall" in sim.option_at("cord_van").text, "a word of warning")
+	sim._complete_action({"kind": "pull", "spot": "cord_van"})
+	check(chef.mood == Bystander.Mood.HURT and sim.bystander("duchess").mood != Bystander.Mood.HURT, "only who was on their feet")
+	check(sim.score == 100 - 30 + 30, "and it costs you: %d" % sim.score)
+	run_for(sim, 4.0)
+	check(chef.mood != Bystander.Mood.HURT, "up again")
+
+
+func test_tunnels_are_dark_and_loud() -> void:
+	var sim := train()
+	var heard := []
+	sim.event.connect(func(kind: String, _data: Dictionary) -> void: heard.append(kind))
+	at_time(sim, 41.0)
+	run_for(sim, 6.5)
+	check("tunnel_soon" in heard and not sim.in_tunnel() and sim.next_tunnel() < 1.0, "the engine whistles first")
+	run_for(sim, 1.0)
+	check(heard.count("tunnel") == 1 and sim.is_dark("lounge") and sim.is_loud("galley"), "then the whole train is dark")
+	run_for(sim, GameSim.TUNNEL)
+	check(heard.count("daylight") == 1 and not sim.is_dark("lounge"), "until the other side")
+	for dark: bool in [false, true]:
+		var other := train()
+		other.hidden_in = ""
+		at_time(other, 50.0 if dark else 80.0)
+		other.state = GameSim.Baz.WALK
+		other.baz.place(0, 12.0)
+		other.baz.facing = -1
+		other.player.place(0, 7.5)
+		check(other.can_see_player() != dark, "he sees you across the room, dark %s" % dark)
+		rig(other, "butter", "diner_aisle")
+		other.wary["slip"] = true
+		check(other.would_notice(other.rigged.diner_aisle) != dark, "and a trap he knows")
+
+
+func test_lie_flat_on_the_roof_in_a_tunnel() -> void:
+	var sim := train()
+	sim.hidden_in = ""
+	sim.player.place(2, 8.0)
+	at_time(sim, 47.5)
+	run_for(sim, 0.4, {"move": 1.0})
+	var before := sim.player.x
+	check(before > 8.5, "off along the roof")
+	run_for(sim, 5.0, {"move": 1.0})
+	var flat := sim.player.x
+	check(flat - before < 0.5, "then flat on his face")
+	run_for(sim, 9.0, {"move": 1.0})
+	check(sim.player.x > flat + 2.0, "and up again")
+
+
+func test_the_dumbwaiter_hides_whoever_is_in_it() -> void:
+	var sim := train()
+	sim.hidden_in = ""
+	sim.state = GameSim.Baz.WALK
+	sim.baz.place(0, 2.0)
+	sim.baz.facing = -1
+	sim.player.place(0, 0.6)
+	check(sim.can_see_player(), "standing in front of it")
+	sim.player.enter_link(sim.level.raw.links[1], true)
+	check(not sim.can_see_player(), "but not inside")
+
+
+func test_train_can_be_won_with_gold() -> void:
+	var sim := GameSim.new(LevelData.load_file(TRAIN))
+	sim.event.connect(func(kind: String, data: Dictionary) -> void:
+		if kind in ["prank", "disarmed", "spotted", "caught", "rigged", "braked", "tunnel", "bystander_hit", "witness", "finished"]:
+			print("    %5.1f %s %s %d" % [330.0 - sim.time_left, kind, data.get("prank", {}).get("name", data.get("spot", "")), sim.score]))
+	var bot := Bot.new(sim, Bot.TRAIN_PLAN.duplicate())
+	for i in roundi(331.0 / DT):
+		sim.step(DT, bot.input())
+	print("    ", sim.result, " errands done: ", bot.index)
+	check(sim.result.get("medal", "") == "gold", "bot earns gold")
+
+
 # --- Clicks ---------------------------------------------------------------
 
 ## Carries out one click after another, as main.gd does. Returns the inputs.
@@ -1010,7 +1175,7 @@ func test_tutorial_survives_mistakes() -> void:
 func test_every_level_has_its_pictures() -> void:
 	var icons: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/icons.json"))
 	var moods: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/moods.json"))
-	for path: String in [LEVEL, SEASIDE, CAMP, GYM, Lesson.FILE]:
+	for path: String in [LEVEL, SEASIDE, CAMP, GYM, TRAIN, Lesson.FILE]:
 		var level := LevelData.load_file(path)
 		for item: String in level.raw.items:
 			check(icons.swaps.get(level.raw.id + "/" + item, item) in icons.order, "%s has an icon" % item)

@@ -22,7 +22,7 @@ const BRASS := Color("b98a45")
 const GLASS := Color(0.09, 0.055, 0.06, 0.8)
 const EDGE := Color(1.0, 0.84, 0.6, 0.26)
 const MOODS := ["calm", "seek", "shock", "cross", "smug", "asleep"] # across assets/faces.webp
-const LOOKS := ["baz", "beachbaz", "campbaz", "gymbaz"] # down it
+const LOOKS := ["baz", "beachbaz", "campbaz", "gymbaz", "railbaz"] # down it
 const FACE := 96
 const MEDALS := {"bronze": Color("d08c4f"), "silver": Color("c3cfd9"), "gold": GOLD}
 
@@ -747,16 +747,18 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 ## A postcard from every place he has moved into; the open one stands out.
 func _level_cards(progress: Progress) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 14)
 	menu.add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	row.position += Vector2(56, -26)
+	# As many as there are share the width of the screen.
+	var wide := minf(280, (1280 - 2 * 56 + 14) / float(levels.size()) - 14)
 	for one: LevelData in levels:
 		var id: String = one.raw.id
 		var open := one == level
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(280, 158)
+		card.custom_minimum_size = Vector2(wide, wide * 0.5643)
 		card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		for state: String in ["normal", "hover", "pressed", "focus"]:
 			card.add_theme_stylebox_override(state, _style(GOLD if open else CREAM if state != "normal" else Color("cbb48c"), 14, 0))
@@ -776,8 +778,8 @@ func _level_cards(progress: Progress) -> void:
 		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(strip)
 		strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5 if open else 3)
-		strip.offset_top = -40
-		var name := _label(strip, one.raw.title, 18, GOLD if open else CREAM)
+		strip.offset_top = -36
+		var name := _label(strip, one.raw.title, 17 if wide > 240 else 16, GOLD if open else CREAM)
 		name.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		name.offset_left = 12
 		name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

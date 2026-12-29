@@ -57,5 +57,19 @@
 		"pendants": [[2.9, 0, "d6f3e6"], [7.0, 0, "ffc282"], [10.4, 0, "ffc282"], [19.0, 0, "ffc06c"], [2.4, 1, "ffbd80"], [7.3, 1, "ffb8a0"], [10.4, 1, "ffb8a0"]],
 		"glows": [[3.95, 5.25, -1.6, 1.3, "ffa85a"], [25.1, 3.2, -0.7, 2.8, "ffc070"], [-2.9, 3.2, -0.7, 2.8, "ffc070"]],
 		"live": [{"room": "street", "at": [6.9, 7.7, 0.9], "reach": 6.5, "color": "ff5a34", "kind": "sign"}]
+	},
+	"train": {
+		"weather": "snow",
+		"key": "ffc79a",
+		"energy": 0.68,
+		"rim": "ff9f86",
+		"rim_energy": 0.8,
+		"ambient": "b3a6e2",
+		"ambient_energy": 0.48,
+		"vignette": 0.42,
+		"shadow": [0.6, 0.54, 0.42],
+		"pendants": [[2.6, 0, "ffd09a"], [7.0, 0, "ffc07a"], [10.9, 0, "ffc07a"], [17.4, 0, "ffb870"], [2.75, 1, "ffb876"], [8.9, 1, "ffdcb0"], [13.2, 1, "ffbe7a"]],
+		"glows": [[-6.0, 2.2, 1.6, 2.6, "ffb458"]],
+		"live": []
 	}
 }

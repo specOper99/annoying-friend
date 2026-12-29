@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders a few staged moments to PNG, for checking the look by eye. Add
-## `seaside`, `camp` or `gym` after the folder for the other levels, `lesson` for the
+## `seaside`, `camp`, `gym` or `train` after the folder for the other levels, `lesson` for the
 ## tutorial, or `film` and a level id for its highlights:
 ##   godot --path . --fixed-fps 60 --script res://tests/screenshots.gd -- /output/folder
 
@@ -174,6 +174,51 @@ func _caught_out(index: int, item: String, floor_index: int, x: float) -> void:
 	_busy(index, floor_index, x)
 	main.sim._arrive()
 	main.sim._trigger(main.level.find_prank(item, main.sim.task.spot))
+
+
+func _train() -> void:
+	main.hud.level_picked.emit("train")
+	await _snap("t01_title", 1.0)
+	for at: Array in [["t02_supper", 0, 0, 9.5], ["t03_trolley", 1, 0, 9.5], ["t04_case", 2, 0, 16.6], ["t05_view", 3, 1, 17.0], ["t06_chair", 4, 1, 15.6], ["t07_basin", 5, 1, 10.0], ["t08_berth", 6, 1, 5.6]]:
+		_busy(at[1], at[2], at[3])
+		await _snap(at[0], 1.7)
+	main.wide_shot = true
+	await _snap("t09_wide", 1.6)
+	main.wide_shot = false
+	_busy(6, 2, 7.6)
+	await _snap("t10_roof", 1.6)
+	main.sim.time_left = main.level.raw.time_limit - main.level.raw.tunnels[0] + 0.5
+	main.sim.safe_time = 0.0
+	await _snap("t11_tunnel_roof", 3.0)
+	_busy(1, 0, 9.0)
+	await _snap("t12_tunnel", 1.6)
+	main.sim.time_left = main.level.raw.time_limit - 80.0
+	for shot: Array in [["t13_soup", "brake", 0, 1.4], ["t14_ride", "brake", 1, 0.35], ["t15_cake", "brake", 1, 2.6], ["t16_case", "brake", 2, 1.0], ["t17_linen", "brake", 6, 0.4], ["t18_soot", "polish", 3, 1.6],
+			["t19_jam", "jam", 4, 1.2], ["t20_blue", "ink", 5, 1.2], ["t21_burn", "paprika", 0, 0.8], ["t22_snow", "snow", 6, 1.0]]:
+		var spot: String = main.level.raw.routine[shot[2]].spot
+		_busy(shot[2], main.level.spots[spot].floor, clampf(main.level.spots[spot].x + 2.0, 5.0, 15.0))
+		main.sim._arrive()
+		if shot[1] == "brake":
+			main.sim._brake("cord_diner")
+		else:
+			main.sim._trigger(main.level.find_prank(shot[1], spot))
+		await _snap(shot[0], shot[3])
+	for shot: Array in [["t23_traps_down", 0, 0, 13.0], ["t24_traps_up", 4, 1, 10.0]]:
+		_busy(shot[1], shot[2], shot[3])
+		for trap: Array in [["butter", "diner_aisle"], ["butter", "lounge_rug"], ["cargo", "van_floor"], ["jam", "sleeper_door"], ["sugar", "lounge_door"]]:
+			main.sim.rigged[trap[1]] = main.level.find_prank(trap[0], trap[1])
+		await _snap(shot[0], 1.2)
+	_busy(1, 0, 9.0)
+	main.sim.rigged["wedcake"] = main.level.find_prank("sugar", "wedcake")
+	main.sim._arrive()
+	main.sim._brake("cord_diner")
+	await _snap("t25_in_cake", 1.4)
+	await _snap("t26_icing", 2.6)
+	_busy(6, 1, 5.0)
+	main.sim._arrive()
+	main.sim._brake("cord_diner")
+	await _snap("t27_linen", 1.3)
+	await _snap("t28_linen", 1.0)
 
 
 func _gym() -> void:
@@ -364,7 +409,7 @@ func _film(id: String) -> void:
 	main._begin()
 	main.set_physics_process(false)
 	RenderingServer.render_loop_enabled = false
-	var bot := Bot.new(main.sim, {"seaside": Bot.SEASIDE_PLAN, "camp": Bot.CAMP_PLAN, "gym": Bot.GYM_PLAN}.get(id, Bot.HOME_PLAN).duplicate())
+	var bot := Bot.new(main.sim, {"seaside": Bot.SEASIDE_PLAN, "camp": Bot.CAMP_PLAN, "gym": Bot.GYM_PLAN, "train": Bot.TRAIN_PLAN}.get(id, Bot.HOME_PLAN).duplicate())
 	while not main.sim.finished:
 		main._advance(1.0 / 60.0, bot.input())
 	await _snap("f0_result", 0.3)

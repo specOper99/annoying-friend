@@ -38,6 +38,14 @@ SETS = {
         "view": "city", "key": (1100, "#8494ee"), "fill": (200, "#acb6f4"), "pane": (60, "#8d8cf0"),
         "pendant": (215, "#ffc282"), "pendants": {"lockers": (205, "#d6f3e6"), "spa": (110, "#ffbd80"), "studio": (200, "#ffb8a0"), "bar": (230, "#ffc06c")},
     },
+    "train": {
+        "level": "train", "modules": ["train", "railway"],
+        "rooms": ["galley", "diner", "baggage", "sleeper", "washroom", "lounge", "roof", "railway"], "outside": "railway", "exposure": 1.0,
+        "holes": [(1, 15.0, 18.0), (2, 5.95, 6.75), (2, 11.7, 12.5)],
+        # The last sun over the snow comes in low, through every window
+        "view": "snow", "key": (5200, "#ffab72"), "key_at": ((29, 9, 13), (10, 2.2, -1.5), (1.6, 1.6)), "fill": (175, "#b3b0f2"),
+        "pane": (95, "#ffb184"), "pendant": (185, "#ffc27e"), "pendants": {"galley": (210, "#ffd09a"), "washroom": (185, "#ffdcb0"), "baggage": (190, "#ffb870"), "diner": (120, "#ffc07a"), "lounge": (120, "#ffbe7a"), "sleeper": (170, "#ffb876")},
+    },
 }
 HOLES = list(SETS["house"]["holes"])
 place = SETS["house"]
@@ -53,12 +61,12 @@ def choose(name):
 def sky_colors():
     """What a window shows: the top and the bottom of the sky."""
     return {"night": ((20, 32, 72), (92, 128, 158)), "rain": ((22, 36, 78), (84, 116, 158)), "city": ((30, 36, 98), (236, 128, 112)),
-            "sea": ((72, 66, 126), (255, 160, 100))}[place["view"]]
+            "sea": ((72, 66, 126), (255, 160, 100)), "snow": ((78, 70, 140), (255, 176, 120))}[place["view"]]
 
 
 def sky_glow():
     """The light that comes from everywhere at once: colour and strength."""
-    return {"rain": ("#24356e", 0.4), "city": ("#6a4a9a", 0.4), "sea": ("#8f6ea6", 0.42)}.get(place["view"], ("#8fa3c4", 0.35))
+    return {"rain": ("#24356e", 0.4), "city": ("#6a4a9a", 0.4), "sea": ("#8f6ea6", 0.42), "snow": ("#9a78b4", 0.44)}.get(place["view"], ("#8fa3c4", 0.35))
 
 
 def pane(x, y, w, h):

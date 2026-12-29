@@ -40,6 +40,8 @@ var clock := 0.0
 var doors: Array[DoorView] = []
 var door_hinge: Node3D
 var doorway: Node3D
+var scenery: Scenery # only on a train
+var carrier := "" # what Baz is riding on, if anything
 
 
 func setup(level_data: LevelData) -> void:
@@ -51,6 +53,10 @@ func setup(level_data: LevelData) -> void:
 		_load_room(room.id, int(room.floor))
 	_load_room(front, -1)
 	_build_backdrop()
+	if level.raw.has("tunnels"):
+		scenery = Scenery.new()
+		add_child(scenery)
+		scenery.setup(self)
 	if level.entrance == "front_door":
 		_build_door()
 	for spot: Dictionary in level.raw.spots:
@@ -411,10 +417,14 @@ func refresh(sim: GameSim, delta: float, filming := false) -> void:
 			traps[id] = Mk.pivot(self, Vector3(level.spots[id].x, level.spots[id].floor * H, 0))
 			if sim.rigged[id].trigger == "walk": # the rest stays out of sight in the prop
 				Props.build_trap(sim.rigged[id].item, traps[id])
+				for part: MeshInstance3D in traps[id].find_children("*", "MeshInstance3D", true, false):
+					part.layers = 1 | PEOPLE # the lamps light it like the people
 		elif not is_rigged and traps.has(id):
 			traps[id].queue_free()
 			traps.erase(id)
 	_shake_machines(sim)
+	if scenery:
+		_travel(sim, delta)
 	_show_choice(sim, delta, filming)
 	# Whatever you are hiding in shivers a little.
 	for id: String in spot_nodes:
@@ -435,6 +445,24 @@ func _light_live(sim: GameSim) -> void:
 		if room_materials.has(room):
 			room_materials[room].set_shader_parameter("spots_at", at[room])
 			room_materials[room].set_shader_parameter("spots_color", colors[room])
+
+
+## The country goes by, tunnels swallow the sun, and a trolley without brakes
+## takes Baz along.
+func _travel(sim: GameSim, delta: float) -> void:
+	scenery.refresh(sim, delta)
+	for sun in suns:
+		sun.light_energy = mood.energy * lerpf(1.0, 0.12, scenery.gloom())
+	var rides: String = sim.reaction.get("ride", "") if sim.state == GameSim.Baz.THROWN else ""
+	if rides != "":
+		carrier = rides
+		spot_nodes[carrier].position.x = minf(rest[carrier].x, sim.baz_pos().x - 0.45)
+	elif carrier != "" and sim.state != GameSim.Baz.REACT:
+		# Somebody wheels it back while nobody is looking.
+		var node: Node3D = spot_nodes[carrier]
+		node.position.x = move_toward(node.position.x, rest[carrier].x, delta * 2.2)
+		if node.position.x == rest[carrier].x:
+			carrier = ""
 
 
 ## Lights up and outlines the prop that the action button would use now.

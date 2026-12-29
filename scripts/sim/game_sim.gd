@@ -43,6 +43,10 @@ const DARK_SIGHT := 1.2
 const POWER_TIME := 20.0 # how long a machine runs at full power, and then
 const POWER_REST := 14.0 # how long its dial has to cool down
 const POWER_BONUS := 1.5
+const BRAKE_REST := 42.0 # until the emergency cord can be pulled again
+const SKID := 4.0 # how far someone on his feet slides when the train brakes
+const TUNNEL := 12.0 # how long a tunnel lasts, and how long before it
+const WHISTLE := 6.0 # the engine whistles
 const WARNING := 12.0 # seconds of notice before a visitor arrives
 
 var level: LevelData
@@ -123,6 +127,7 @@ func step(dt: float, input: Dictionary) -> void:
 	if finished:
 		return
 	time_left = maxf(0.0, time_left - dt)
+	_step_tunnels(dt)
 	safe_time = maxf(0.0, safe_time - dt)
 	if fuming > 0.0:
 		fuming = maxf(0.0, fuming - dt)
@@ -157,6 +162,8 @@ func _step_player(dt: float, input: Dictionary) -> void:
 	sneaking = input.get("sneak", false)
 	if input.get("craft", false):
 		craft()
+	if player.floor_index == 2 and player.link.is_empty() and in_tunnel():
+		return # flat on his face up there, until the sky is back
 	if hidden_in != "":
 		if input.get("interact", false) or move != 0.0 or climb != 0:
 			hidden_in = ""
@@ -401,6 +408,11 @@ func _option_for(spot: Dictionary) -> Dictionary:
 		if cooldowns.get(id, 0.0) > 0.0:
 			return {"kind": "hint", "spot": id, "text": "%s: at FULL POWER" % spot.name if is_running(spot.dial) else "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
 		return {"kind": "crank", "spot": id, "text": "Turn up: " + spot.name}
+	if spot.has("brake"):
+		if cooldowns.get(id, 0.0) > 0.0:
+			return {"kind": "hint", "spot": id, "text": "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
+		var walking := bystanders.filter(_would_fall).map(func(who: Bystander) -> String: return who.data.name)
+		return {"kind": "pull", "spot": id, "text": "Pull the emergency cord" + ("" if walking.is_empty() else " (%s will fall!)" % walking[0])}
 	if spot.has("distraction"):
 		if cooldowns.get(id, 0.0) > 0.0:
 			return {"kind": "hint", "spot": id, "text": "%s: ready in %d s" % [spot.name, ceili(cooldowns[id])]}
@@ -449,7 +461,7 @@ func _interact(id := "", item := "") -> void:
 			_begin(option, STARTLE_TIME)
 		"distract":
 			_begin(option, DISTRACT_TIME)
-		"snuff", "crank":
+		"snuff", "crank", "pull":
 			_begin(option, STARTLE_TIME)
 		"hide":
 			hide_blown = state in [Baz.NOTICE, Baz.CHASE] and can_see_player()
@@ -501,6 +513,8 @@ func _complete_action(done: Dictionary) -> void:
 			event.emit("snuffed", {"spot": id, "room": level.spots[id].lantern})
 		"crank":
 			_power_up(id)
+		"pull":
+			_brake(id)
 		"distract":
 			var info: Dictionary = level.spots[id].distraction
 			cooldowns[id] = float(info.cooldown)
@@ -536,8 +550,8 @@ func craft() -> void:
 ## A room whose lantern is out. Kept with the other cooldowns, so the lantern
 ## comes back by itself.
 func is_dark(room: String) -> bool:
-	return room != "" and cooldowns.keys().any(func(id: String) -> bool:
-		return cooldowns[id] > LANTERN_REST and level.spots.get(id, {}).get("lantern", "") == room)
+	return room != "" and (in_tunnel() or cooldowns.keys().any(func(id: String) -> bool:
+		return cooldowns[id] > LANTERN_REST and level.spots.get(id, {}).get("lantern", "") == room))
 
 
 # --- Machines --------------------------------------------------------------
@@ -551,9 +565,9 @@ func is_running(machine: String) -> bool:
 
 ## A room with a roaring machine in it swallows every other sound.
 func is_loud(room: String) -> bool:
-	return room != "" and cooldowns.keys().any(func(id: String) -> bool:
+	return room != "" and (in_tunnel() or cooldowns.keys().any(func(id: String) -> bool:
 		var spot: Dictionary = level.spots.get(id, {})
-		return cooldowns[id] > POWER_REST and spot.has("dial") and level.room_at(int(spot.floor), spot.x).id == room)
+		return cooldowns[id] > POWER_REST and spot.has("dial") and level.room_at(int(spot.floor), spot.x).id == room))
 
 
 ## Full power is a prank of its own, unless there is already something in the
@@ -573,6 +587,75 @@ func _power_down(id: String) -> void:
 	if rigged.has(machine) and rigged[machine].item == "power" and not (state == Baz.CHECK and reaction.spot == machine):
 		rigged.erase(machine)
 	event.emit("unpowered", {"spot": id, "machine": machine})
+
+
+# --- The train --------------------------------------------------------------
+
+func _tunnels() -> Array:
+	return level.raw.get("tunnels", [])
+
+
+## Pitch dark and very loud, all over the train.
+func in_tunnel() -> bool:
+	var elapsed: float = level.raw.time_limit - time_left
+	return _tunnels().any(func(at: float) -> bool: return elapsed >= at and elapsed < at + TUNNEL)
+
+
+## Seconds until the next tunnel, or INF.
+func next_tunnel() -> float:
+	var elapsed: float = level.raw.time_limit - time_left
+	for at: float in _tunnels():
+		if at > elapsed:
+			return at - elapsed
+	return INF
+
+
+func _step_tunnels(dt: float) -> void:
+	var elapsed: float = level.raw.time_limit - time_left
+	for at: float in _tunnels():
+		for mark: Array in [[at - WHISTLE, "tunnel_soon"], [at, "tunnel"], [at + TUNNEL, "daylight"]]:
+			if elapsed >= mark[0] and elapsed - dt < mark[0]:
+				event.emit(mark[1], {})
+
+
+## Nobody who stands still, sits or holds on to a banister falls over.
+func _would_fall(who: Bystander) -> bool:
+	return who.present() and who.mood in [Bystander.Mood.WALK, Bystander.Mood.FLEE] and who.actor.link.is_empty()
+
+
+## The train brakes, and whatever is loose carries on towards the engine, which
+## is to the left. What becomes of Baz depends on what he was doing; on his
+## feet he slides as far as the first trap in his way.
+func _brake(id: String) -> void:
+	for spot: Dictionary in level.raw.spots:
+		if spot.has("brake"):
+			cooldowns[spot.id] = BRAKE_REST
+	event.emit("braked", {"spot": id})
+	for who in bystanders:
+		if _would_fall(who):
+			_knock_over(who, {})
+	if not baz.link.is_empty() or state in [Baz.REACT, Baz.THROWN, Baz.GLOAT]:
+		return
+	var prank := level.find_prank("brake", task.spot) if state == Baz.USE and detour.is_empty() else {}
+	if prank.is_empty():
+		prank = _skid()
+	_trigger(prank)
+
+
+func _skid() -> Dictionary:
+	var prank: Dictionary = level.raw.pranks.filter(func(one: Dictionary) -> bool: return one.item == "brake" and level.spots[one.spot].has("brake"))[0].duplicate()
+	var nearest := SKID
+	for id: String in rigged:
+		var spot: Dictionary = level.spots[id]
+		var far: float = baz.x - spot.x
+		if rigged[id].trigger != "walk" or int(spot.floor) != baz.floor_index or far <= 0.0 or far > nearest:
+			continue
+		if shut_door_between(baz.floor_index, spot.x + 0.01, baz.x):
+			continue
+		nearest = far
+		prank.throw_to = id
+		prank.lane = 0.0
+	return prank
 
 
 # --- Baz ------------------------------------------------------------------
@@ -830,6 +913,8 @@ func can_see_player() -> bool:
 	if state in [Baz.REACT, Baz.THROWN, Baz.GLOAT]:
 		return false
 	var gap := player.pos() - baz.pos()
+	if player.link.get("closed", false) or (in_tunnel() and gap.length() > DARK_SIGHT):
+		return false
 	if baz.facing * gap.x < -0.2:
 		return false
 	if player.link.is_empty() and baz.link.is_empty():
@@ -1058,14 +1143,18 @@ func _trip(who: Bystander, before: float) -> bool:
 			continue
 		if minf(before, who.actor.x) <= spot.x and spot.x <= maxf(before, who.actor.x):
 			rigged.erase(id)
-			var lost := mini(score, int(who.data.penalty))
-			score -= lost
-			lost_points += lost
-			who.mood = Bystander.Mood.HURT
-			who.left = 2.4
-			event.emit("bystander_hit", {"who": who, "prank": prank, "lost": lost})
+			_knock_over(who, prank)
 			return true
 	return false
+
+
+func _knock_over(who: Bystander, prank: Dictionary) -> void:
+	var lost := mini(score, int(who.data.penalty))
+	score -= lost
+	lost_points += lost
+	who.mood = Bystander.Mood.HURT
+	who.left = 2.4
+	event.emit("bystander_hit", {"who": who, "prank": prank, "lost": lost})
 
 
 ## Mrs. Crumb corners Baz for a word, once per visit.

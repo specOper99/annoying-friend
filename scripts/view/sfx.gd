@@ -53,6 +53,11 @@ func _ready() -> void:
 		"float": _tone(260, 1050, 1.5, 0.35, 0.04, 6.0),
 		"boing": _tone(170, 480, 0.45, 0.5, 0.05, 13.0),
 		"roar": _tone(210, 120, 0.8, 0.65, 0.3, 21.0),
+		"soup": _tone(180, 520, 0.6, 0.5, 0.35, 12.0),
+		"cake": _tone(320, 60, 0.6, 0.65, 0.75, 7.0),
+		"screech": _tone(2100, 760, 1.3, 0.5, 0.35, 31.0),
+		"whistle": _whistle(),
+		"clack": _tone(150, 70, 0.045, 0.22, 0.55),
 		"thud": _tone(130, 40, 0.3, 0.8, 0.35),
 	}
 	for i in 8:
@@ -68,6 +73,26 @@ func play(sound: String, pitch := 1.0) -> void:
 			voice.pitch_scale = pitch * randf_range(0.94, 1.06)
 			voice.play()
 			return
+
+
+## A steam whistle: three pipes that never quite agree, twice.
+func _whistle() -> AudioStreamWAV:
+	var count := int(1.7 * RATE)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		var t := float(i) / RATE
+		var blow := smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.3, 0.42, t)) + smoothstep(0.55, 0.62, t) * (1.0 - smoothstep(1.2, 1.7, t))
+		var wave := 0.0
+		for pipe: float in [523.0, 622.0, 740.0]:
+			wave += sin(TAU * pipe * (t + 0.0006 * sin(t * 19.0))) / 3.0
+		wave = lerpf(wave, randf_range(-1.0, 1.0), 0.16)
+		bytes.encode_s16(i * 2, int(clampf(wave * blow * 0.3, -1.0, 1.0) * 32767))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = bytes
+	return stream
 
 
 ## A pitch slide from `from` to `to` Hz, optionally noisy or wobbling.

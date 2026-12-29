@@ -105,6 +105,12 @@ A level is a file in `data/levels` plus a set of baked rooms in
    up to full power for a while: that needs a prank with the item `power` on the
    machine, drowns out footsteps in the room, and makes any other prank waiting
    in the machine worth more.
+   A spot with `brake` stops the train: whatever Baz is doing goes wrong if there
+   is a prank with the item `brake` for it, and otherwise he slides, straight
+   into a trap if one lies ahead of him. `tunnels` lists the seconds at which it
+   gets dark and loud for a while; anyone on the roof has to lie flat until
+   daylight. A link of the kind `lift` with `closed` hides whoever is in it.
+   `scripts/view/scenery.gd` moves the country past a level with tunnels.
 2. Model the rooms in `art/`, add the place to `SETS` in `art/common.py`, then
    run `python art/bake.py <place> 2048 24`. `SETS` also holds the light: `view`
    (what the windows show), `key`, `fill`, `pane` (light through the windows)

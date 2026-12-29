@@ -34,8 +34,17 @@ const GYM_PLAN := [
 	["spa_door", "rig"], ["beltdial", "crank"], ["netcrate", "search"], ["bar_floor", "rig"],
 ]
 
+## A night on the train that ends in gold.
+const TRAIN_PLAN := [
+	["shoeshine", "search"], ["van_floor", "rig"], ["stargazer", "rig"], ["writingdesk", "search"], ["knitting", "search"],
+	["basin", "rig"], ["linen", "rig"], ["cord_wash", "pull", "berth"], ["sideboard", "search"], ["larderbox", "search"], ["wedcake", "rig"], ["diner_aisle", "rig"],
+	["lounge_rug", "rig"], ["wingchair", "rig"], ["lounge_door", "rig"], ["snowdrift", "search"], ["berth", "rig"], ["cord_wash", "pull", "trolley"],
+	["showerstall", "until", "stargazer"], ["spicerack", "search"], ["supper", "rig"], ["diner_aisle", "rig"], ["cord_van", "pull", "basin"],
+	["cord_van", "pull", "supper"], ["cord_van", "pull", "yourcase"],
+]
+
 var sim: GameSim
-var errands: Array # [spot id] or [spot id, "craft"], or ["wait", spot id, state]
+var errands: Array # [spot, what to do there], and for "pull" and "until" his errand to wait for
 var index := 0
 
 
@@ -70,8 +79,18 @@ func input() -> Dictionary:
 			if sim.cooldowns.get(spot.id, 0.0) > 0.0:
 				index += 1
 				return {}
+		"pull": # one brake for every cord, so an earlier pull does not count
+			if sim.cooldowns.get(spot.id, 0.0) > GameSim.BRAKE_REST - 1.0:
+				index += 1
+				return {}
 	if wants == "crank" and not _due(spot.dial):
 		return _lurk(spot)
+	if wants == "until": # out of the way for now
+		if sim.task.spot == errand[2]:
+			index += 1
+		return _lurk(spot)
+	if wants == "pull":
+		return _dash(spot) if sim.state == GameSim.Baz.USE and sim.task.spot == errand[2] and sim.use_left > 0.6 else _lurk(spot)
 	return _go(spot.id, true)
 
 
@@ -87,6 +106,18 @@ func _due(machine: String) -> bool:
 	return sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE] and wait > 1.0 and wait < GameSim.POWER_TIME - 4.0
 
 
+## Straight there, while he is busy elsewhere.
+func _dash(spot: Dictionary) -> Dictionary:
+	var p := sim.player
+	if sim.hidden_in != "":
+		return {"interact": true}
+	if not sim.action.is_empty():
+		return {}
+	if p.link.is_empty() and p.floor_index == int(spot.floor) and absf(p.x - spot.x) < 0.08:
+		return {"interact": true}
+	return _steer(int(spot.floor), spot.x)
+
+
 ## Waits in the hiding place nearest to a spot.
 func _lurk(near: Dictionary) -> Dictionary:
 	var best: Dictionary = {}
@@ -100,7 +131,7 @@ func _lurk(near: Dictionary) -> Dictionary:
 
 func _landed_at(spot: String) -> bool:
 	for prank: Dictionary in sim.level.raw.pranks:
-		if prank.spot == spot and prank.name in sim.landed:
+		if prank.spot == spot and prank.name in sim.landed and prank.item != "brake":
 			return true
 	return false
 

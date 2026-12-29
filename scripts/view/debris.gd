@@ -94,7 +94,7 @@ func _piece(what: String, color: Color) -> RigidBody3D:
 	body.physics_material_override = PhysicsMaterial.new()
 	body.physics_material_override.friction = 0.5
 	var bounce := 0.45
-	var r: float = {"marble": 0.05, "foam": 0.1, "squash": 0.065, "blob": 0.05, "cone": 0.07}.get(what, 0.0)
+	var r: float = {"marble": 0.05, "foam": 0.1, "sheet": 0.06, "squash": 0.065, "blob": 0.05, "cone": 0.07}.get(what, 0.0)
 	if r > 0.0:
 		shape.shape = SphereShape3D.new()
 		shape.shape.radius = r
@@ -106,6 +106,14 @@ func _piece(what: String, color: Color) -> RigidBody3D:
 			Mk.ball(look, r, Vector3.ZERO, color)
 			bounce = 0.6
 			body.linear_damp = 0.6
+		"sheet":
+			# Crumpled linen
+			for i in 3:
+				var fold := Mk.ball(look, 0.12, Vector3(0.05 * (i - 1), 0.02 * (i % 2), 0.03 * sin(i * 2.0)), color.darkened(0.05 * i))
+				fold.scale = Vector3(1.0, 0.24, 0.75)
+				fold.rotation = Vector3(0.3 * (i - 1), i * 0.9, 0.35 * (1 - i))
+			bounce = 0.05
+			body.linear_damp = 1.4
 		"blob":
 			Mk.ball(look, r, Vector3.ZERO, color).material_override = Mk.glossy(color)
 			bounce = 0.05
