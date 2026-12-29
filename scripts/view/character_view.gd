@@ -131,6 +131,7 @@ var trail: Dictionary = {} # what swings along: where it is and how fast
 var talking := 0.0
 var pizza: Node3D
 var tray: Node3D # and the hand that carries it
+var scope: Node3D # a telescope, at one eye
 var worn: Dictionary = {} # what a prank left on him: name -> {parts, left}
 
 
@@ -193,7 +194,7 @@ func setup(name_of: String, look := "") -> void:
 		_build_steam()
 	if who == "tiny":
 		_build_barbell()
-	if who in ["chef", "duchess", "manager"]:
+	if who in ["chef", "duchess", "manager", "birder"]:
 		_build_service()
 	if who in ["baz", "driver"]:
 		_build_pizza()
@@ -301,6 +302,22 @@ func _build_service() -> void:
 		ladle.scale = Vector3.ONE * 1.45
 		held = {"stir": ladle}
 		ladle.visible = false
+		return
+	if who == "birder":
+		# Older than the lodge, and longer than it needs to be
+		var top := BoneAttachment3D.new()
+		skeleton.add_child(top)
+		top.bone_name = "head"
+		var eyes: AABB = parts.eyes.get_aabb()
+		var eye := eyes.get_center() + Vector3(-eyes.size.x * 0.27, 0, eyes.size.z * 0.5 + 0.02)
+		scope = Mk.pivot(top, eye - skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin)
+		var brass := Mk.shiny(Color("e0b04a"))
+		for part: Array in [[0.0, 0.024, 0.02, 0.024, false], [0.075, 0.017, 0.13, 0.017, true], [0.19, 0.022, 0.12, 0.022, false], [0.3, 0.028, 0.13, 0.028, true], [0.37, 0.034, 0.02, 0.032, false]]:
+			var tube := Mk.tube(scope, part[1], part[3], part[2], Vector3(0, 0, part[0]), Color("6d3a26"))
+			tube.rotation.x = PI / 2
+			if not part[4]:
+				tube.material_override = brass
+		scope.visible = false
 		return
 	if who == "manager":
 		# Balanced on the fingertips, whatever the rest of him is doing
@@ -612,6 +629,8 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		last_pose = pose
 		pose = new_pose
 		pose_time = 0.0
+		if scope:
+			scope.visible = false
 		for key: String in held:
 			held[key].visible = false
 		if held.has(pose):
@@ -1051,12 +1070,13 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			var c := fmod(pose_time, 5.4)
 			var up := smoothstep(0.1, 0.5, c) * (1.0 - smoothstep(3.6, 3.9, c))
 			var jot := sin(clock * 24.0) * (1.0 - up)
-			al = Vector2(lerpf(-0.6, -1.45, up), lerpf(0.1, 0.28, up))
-			ar = Vector2(lerpf(-0.75, -1.45, up), lerpf(0.1, 0.28, up))
-			el = lerpf(1.35, 2.0, up)
-			er = lerpf(1.2, 2.0, up) + 0.06 * jot
+			al = Vector2(lerpf(-0.6, -2.0, up), lerpf(0.1, 0.05, up))
+			ar = Vector2(lerpf(-0.75, -1.62, up), lerpf(0.1, 0.5, up))
+			el = lerpf(1.35, 0.75, up)
+			er = lerpf(1.2, 1.95, up) + 0.06 * jot
 			across = lerpf(0.6, 0.35, up)
-			inward = lerpf(0.45, 0.35, up) + 0.08 * jot
+			inward = lerpf(0.45, 0.55, up) + 0.08 * jot
+			scope.visible = up > 0.35
 			bend = lerpf(0.2, 0.12, up)
 			nod = lerpf(0.32, -0.12, up)
 			ll = -0.12
@@ -1064,8 +1084,8 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			hip.z = 0.03
 			turn = lerpf(0.6, 0.85 + 0.5 * sin(clock * 0.9), up)
 			look = 0.0
-			face = "wide" if up < 0.5 else "calm"
-			brow = 0.6
+			face = "wide"
+			brow = 0.6 if up < 0.5 else 1.0
 		"stir":
 			# Round and round, now and then a taste, never quite right
 			var c := fmod(clock, 6.5)
@@ -2315,7 +2335,7 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	if tray and tray.visible:
 		# Level, on the flat of the hand, however the arm swings
 		var palm := skeleton.find_bone("tips.R") if skeleton.find_bone("tips.R") >= 0 else skeleton.find_bone("grip.R")
-		tray.position = to_local(skeleton.to_global(skeleton.get_bone_global_pose(palm).origin)) + Vector3(0, 0.075, 0)
+		tray.position = to_local(skeleton.to_global(skeleton.get_bone_global_pose(palm).origin)) + Vector3(0, 0.07, 0)
 		tray.rotation = Vector3(0.03 * sin(clock * 5.0), 0, 0.03 * sin(clock * 3.7))
 	_jiggle(delta)
 
@@ -2431,6 +2451,10 @@ func _curl(face: String, k: float) -> void:
 			grip = 1.25
 		elif pose == "notice" and side < 0.0:
 			grip = 0.05
+		elif tray and tray.visible and side < 0.0:
+			grip = -0.05 # on the fingertips
+		elif scope and scope.visible:
+			grip = 1.1
 		elif face in ["scream", "wide", "yawn"]:
 			grip = -0.12
 		elif face in ["cross", "strain", "shout"]:
