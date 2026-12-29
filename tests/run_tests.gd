@@ -817,6 +817,75 @@ func test_gym_can_be_won_with_gold() -> void:
 	check(sim.result.get("medal", "") == "gold", "bot earns gold")
 
 
+# --- Clicks ---------------------------------------------------------------
+
+## Carries out one click after another, as main.gd does. Returns the inputs.
+func _click_through(sim: GameSim, errands: Array, tape: Highlights = null) -> Array:
+	var inputs := []
+	for errand: Errand in errands:
+		for i in 60 * 60:
+			var input := errand.input(sim)
+			inputs.append(input)
+			if tape:
+				tape.record(sim, input)
+			sim.step(DT, input)
+			if errand.done and sim.action.is_empty():
+				break
+	return inputs
+
+
+func test_a_click_finds_the_way_and_uses_the_thing() -> void:
+	var sim := new_sim()
+	sim.baz.place(1, 1.5)
+	sim.state = GameSim.Baz.USE
+	sim.use_left = 1000.0
+	sim.pockets = {"glue": 1}
+	var level := sim.level
+	_click_through(sim, [Errand.to_spot(level, "couch", "glue")])
+	check(sim.rigged.has("couch") and not sim.pockets.has("glue"), "the glue is on the couch")
+	_click_through(sim, [Errand.to_spot(level, "curtain")])
+	check(sim.hidden_in == "curtain", "hidden")
+	_click_through(sim, [Errand.to_floor(level, 0, 3.0)])
+	check(sim.hidden_in == "" and absf(sim.player.x - 3.0) < 0.1, "comes out before walking")
+	var stairs: Dictionary = level.raw.links[0]
+	_click_through(sim, [Errand.through(stairs, true)])
+	check(sim.player.floor_index == 1 and sim.player.link.is_empty(), "up the stairs")
+	_click_through(sim, [Errand.through(stairs, false)])
+	check(sim.player.floor_index == 0 and sim.player.link.is_empty(), "and down")
+	_click_through(sim, [Errand.to_floor(level, 0, 500.0)])
+	check(sim.player.x <= level.bounds_on(0)[1], "never out of the building")
+
+
+func test_an_item_out_of_place_does_nothing() -> void:
+	var sim := new_sim()
+	sim.pockets = {"glue": 1}
+	sim.player.place(0, sim.level.spots.basket.x)
+	check(sim.option_at("basket", "glue").kind == "no_use", "no use")
+	sim.step(DT, {"interact": true, "spot": "basket", "item": "glue"})
+	check(sim.action.is_empty() and sim.pockets.has("glue"), "and none used up")
+	sim.step(DT, {"interact": true, "spot": "couch", "item": "glue"})
+	check(sim.action.is_empty(), "nothing works from out of reach")
+
+
+func test_a_right_click_sneaks() -> void:
+	var sim := new_sim()
+	var errand := Errand.to_floor(sim.level, 0, 9.0)
+	errand.sneak = true
+	sim.step(DT, errand.input(sim))
+	check(sim.sneaking, "on tiptoe")
+
+
+func test_clicks_play_back_the_same() -> void:
+	var sim := new_sim()
+	sim.pockets = {"glue": 1}
+	var saved := Snapshot.take(sim)
+	var inputs := _click_through(sim, [Errand.to_spot(sim.level, "shelf"), Errand.to_spot(sim.level, "couch", "glue"), Errand.to_spot(sim.level, "curtain")])
+	var again := Snapshot.restore(sim.level, saved)
+	for input: Dictionary in inputs:
+		again.step(DT, input)
+	check(Snapshot.pack(Snapshot.take(sim)) == Snapshot.pack(Snapshot.take(again)), "the same day from the same input")
+
+
 # --- Highlights ------------------------------------------------------------
 
 func test_highlights_show_the_best_chain_again() -> void:

@@ -35,12 +35,12 @@ const SEAT_TIME := 0.55
 ## throws its arms, which hang `open` with bent `elbow`s that `pump`.
 const GAIT := {"stride": 0.8, "down": 0.55, "lift": 0.09, "heel": 0.65, "toes": 0.4, "half": 0.06, "speed": 1.4,
 	"bob": 0.018, "low": 0.1, "sway": 0.02, "roll": 0.05, "yaw": 0.14, "lean": 0.03, "nod": 0.03,
-	"arms": 0.45, "open": 0.14, "elbow": 0.35, "pump": 0.3, "bend": 0.08, "hang": 0.0, "turn": 1.0}
+	"arms": 0.45, "open": 0.14, "elbow": 0.35, "pump": 0.3, "bend": 0.08, "hang": 0.0, "turn": 1.3}
 const WALKS := {
 	# Always slightly late for something
 	"player": {"stride": 1.42, "down": 0.36, "lift": 0.15, "heel": 0.85, "toes": 0.45, "half": 0.05, "speed": 3.0, "bob": 0.036, "low": 0.17, "sway": 0.012, "yaw": 0.2, "arms": 0.75, "elbow": 0.85, "pump": 0.5, "bend": 0.17, "nod": 0.05},
 	# Belly first, hands along for the ride
-	"baz": {"stride": 0.98, "down": 0.5, "lift": 0.08, "heel": 0.5, "toes": 0.5, "half": 0.1, "speed": 1.7, "bob": 0.02, "low": 0.12, "sway": 0.05, "roll": 0.12, "yaw": 0.2, "lean": 0.1, "arms": 0.32, "open": 0.5, "elbow": 0.5, "pump": 0.25, "bend": -0.16, "nod": 0.05, "turn": 0.95},
+	"baz": {"stride": 0.98, "down": 0.5, "lift": 0.08, "heel": 0.5, "toes": 0.5, "half": 0.1, "speed": 1.7, "bob": 0.02, "low": 0.12, "sway": 0.05, "roll": 0.12, "yaw": 0.2, "lean": 0.1, "arms": 0.32, "open": 0.5, "elbow": 0.5, "pump": 0.25, "bend": -0.16, "nod": 0.05, "turn": 1.25},
 	# Quick little steps, and a back like a broom
 	"landlady": {"stride": 0.62, "down": 0.52, "lift": 0.055, "heel": 0.4, "toes": 0.25, "half": 0.045, "speed": 1.35, "bob": 0.01, "sway": 0.012, "roll": 0.06, "yaw": 0.22, "arms": 0.25, "open": 0.16, "elbow": 0.6, "pump": 0.1, "bend": 0.12, "nod": 0.02},
 	"driver": {"stride": 1.06, "down": 0.55, "lift": 0.11, "heel": 0.8, "bob": 0.024, "sway": 0.025, "yaw": 0.2, "arms": 0.5, "elbow": 0.25, "bend": 0.14, "nod": 0.09},
@@ -57,8 +57,8 @@ const WALKS := {
 ## Changes to the usual walk, by pose. Lengths are for legs half a metre long.
 const RUN := {"stride": 1.45, "down": 0.32, "lift": 0.17, "heel": 1.0, "toes": 0.3, "speed": 3.3, "bob": 0.045, "low": 0.16, "sway": 0.02, "roll": 0.08, "yaw": 0.25, "arms": 0.35, "open": 0.35, "elbow": 0.7, "pump": 0.3, "bend": 0.32, "hang": -2.1, "nod": 0.08}
 const STAMP := {"stride": 0.9, "down": 0.56, "lift": 0.17, "heel": 0.3, "toes": 0.35, "bob": 0.04, "sway": 0.04, "roll": 0.1, "lean": 0.12, "arms": 0.5, "open": 0.42, "elbow": 0.6, "pump": 0.35, "bend": 0.3, "nod": 0.07}
-const TIPTOE := {"stride": 1.0, "down": 0.55, "lift": 0.27, "heel": 0.75, "toes": -0.5, "half": 0.05, "speed": 1.5, "bob": 0.035, "low": 0.0, "sway": 0.03, "roll": 0.05, "yaw": 0.16, "arms": 0.25, "open": 0.3, "elbow": 1.9, "pump": 0.15, "bend": 0.42, "hang": -1.0, "nod": 0.04, "turn": 1.05}
-const JOG := {"stride": 0.62, "down": 0.5, "lift": 0.09, "heel": 0.6, "toes": 0.2, "half": 0.08, "speed": 0.55, "belt": true, "bob": 0.022, "sway": 0.03, "roll": 0.08, "yaw": 0.15, "arms": 0.4, "open": 0.2, "elbow": 1.4, "pump": 0.2, "bend": -0.03, "hang": -0.35, "turn": 1.2}
+const TIPTOE := {"stride": 1.0, "down": 0.55, "lift": 0.27, "heel": 0.75, "toes": -0.5, "half": 0.05, "speed": 1.5, "bob": 0.035, "low": 0.0, "sway": 0.03, "roll": 0.05, "yaw": 0.16, "arms": 0.25, "open": 0.3, "elbow": 1.9, "pump": 0.15, "bend": 0.42, "hang": -1.0, "nod": 0.04, "turn": 1.25}
+const JOG := {"stride": 0.62, "down": 0.5, "lift": 0.09, "heel": 0.6, "toes": 0.2, "half": 0.08, "speed": 0.55, "belt": true, "bob": 0.022, "sway": 0.03, "roll": 0.08, "yaw": 0.15, "arms": 0.4, "open": 0.2, "elbow": 1.4, "pump": 0.2, "bend": -0.03, "hang": -0.35, "turn": 1.3}
 
 var body: Node3D
 var skeleton: Skeleton3D
@@ -650,8 +650,8 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 			var back := fmod(clock, 2.6) < 0.7
 			nod = -0.3
 			face = "wide" if back else "calm"
-			aim = Vector2(-0.5, 0.0) if back else Vector2(0.35, 0.0)
-			look = -0.7 if back else 0.1
+			look = -1.25 * facing if back else 0.0
+			aim = Vector2(-0.4 * facing, 0.0) if back else Vector2.INF
 		"crouch":
 			ll = -0.85
 			lr = -0.65
@@ -1726,10 +1726,10 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 		var bob := cos(2.0 * w - 2.0 * TAU * float(gait.low))
 		hip = Vector3(gait.sway * onto, -gait.bob * (bob + 0.8), 0)
 		hips = Vector3(0, -gait.yaw * fore, gait.roll * onto)
-		twist += gait.yaw * 1.8 * fore - 0.22 * facing
+		twist += gait.yaw * 1.8 * fore - 0.1 * facing
 		sway += (-gait.roll - gait.lean) * onto
 		tilt += gait.lean * 0.6 * onto
-		look += -0.2 * facing - gait.yaw * 0.8 * fore
+		look += -gait.yaw * 0.8 * fore
 		bend += gait.bend - 0.02 * bob
 		nod += gait.nod * cos(2.0 * w - 2.0 * TAU * float(gait.low) - 0.9)
 		al = Vector2(gait.hang + 0.05 + gait.arms * fore, gait.open)
@@ -1767,6 +1767,9 @@ func show_pose(new_pose: String, facing: int, delta: float) -> void:
 	_curl(face, k)
 	if face == "calm" and temper > 0.35 and pose != "sleep":
 		face = "cross"
+	if aim == Vector2.INF and not gait.is_empty():
+		# On the move they look where they are going, not at the audience.
+		aim = Vector2(0.12 * facing, -0.04)
 	if aim == Vector2.INF:
 		# At rest the eyes flick about by themselves.
 		glance_left -= delta

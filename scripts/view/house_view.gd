@@ -20,6 +20,7 @@ var suns: Array[DirectionalLight3D] = [] # one per storey: these cast the shadow
 var live: Array[Dictionary] = [] # lamps that flicker, and the rooms they light
 var chosen := "" # the prop you are about to use
 var chosen_mix := 0.0
+var pointed: Dictionary = {} # what the mouse is on, which comes first
 var edge: MeshInstance3D # the outline round it
 var ring: MeshInstance3D # marks a bare patch of floor instead
 var mask: MeshInstance3D # keeps the outline off the prop itself
@@ -439,10 +440,12 @@ func _light_live(sim: GameSim) -> void:
 ## Lights up and outlines the prop that the action button would use now.
 func _show_choice(sim: GameSim, delta: float, filming: bool) -> void:
 	var option := {} if filming or sim.finished else sim.available_action()
-	if not sim.action.is_empty() and not filming:
+	if not pointed.is_empty() and not filming:
+		option = pointed
+	elif not sim.action.is_empty() and not filming:
 		option = {"spot": sim.action.get("spot", "")}
 	var id: String = option.get("spot", "")
-	if option.get("kind", "") in ["hint", "unspy"] or not level.spots.has(id):
+	if option.get("kind", "") in ["hint", "unspy", "no_use"] or not level.spots.has(id):
 		id = ""
 	if id != chosen:
 		var before := _prop(chosen)

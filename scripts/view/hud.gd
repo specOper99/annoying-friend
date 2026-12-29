@@ -72,6 +72,12 @@ var caption_points: Label
 var subtitle: Label # what Baz is saying
 var curtain: ColorRect # closed between two scenes
 var touch: TouchPad
+var mouse := false # the mouse is in use
+var pointed: Dictionary = {} # what a click would do
+var clock_panel: Control
+var baz_panel: Control
+var in_hand: TextureRect # an item on its way from pocket to prank
+var held_item := ""
 
 
 func setup(all_levels: Array, all_packs: Dictionary) -> void:
@@ -101,6 +107,15 @@ func setup(all_levels: Array, all_packs: Dictionary) -> void:
 	_build_coach()
 	touch = TouchPad.new()
 	play.add_child(touch)
+	in_hand = TextureRect.new()
+	in_hand.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	in_hand.size = Vector2(46, 46)
+	in_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	in_hand.visible = false
+	play.add_child(in_hand)
+	# Clicks go through to the game, which asks covers() and button_at().
+	for part: Control in play.find_children("*", "Control", true, false):
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu = _full()
 	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -188,7 +203,8 @@ func _scale_max() -> float:
 
 func _build_clock() -> void:
 	var row := HBoxContainer.new()
-	_panel(play, Control.PRESET_TOP_LEFT, Vector2(16, 12)).add_child(row)
+	clock_panel = _panel(play, Control.PRESET_TOP_LEFT, Vector2(16, 12))
+	clock_panel.add_child(row)
 	row.add_theme_constant_override("separation", 11)
 	dial = Glyph.new("clock", 46)
 	row.add_child(dial)
@@ -209,7 +225,8 @@ func _build_clock() -> void:
 func _build_baz() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	_panel(play, Control.PRESET_TOP_RIGHT, Vector2(-16, 12)).add_child(row)
+	baz_panel = _panel(play, Control.PRESET_TOP_RIGHT, Vector2(-16, 12))
+	baz_panel.add_child(row)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", -1)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -338,7 +355,7 @@ func show_coach(lesson: Lesson) -> void:
 	coach.visible = lesson != null and not lesson.sim.finished
 	if not coach.visible:
 		return
-	coach_label.text = lesson.text(touch.active)
+	coach_label.text = lesson.text(touch.active, mouse)
 	coach_count.text = "%d/%d" % [Lesson.STEPS.find(lesson.step()) + 1, Lesson.STEPS.size()]
 	coach.reset_size()
 	# Always on the other floor, so that it never covers you.
@@ -419,9 +436,36 @@ func refresh(sim: GameSim, delta: float) -> void:
 	var recipe := sim.craftable()
 	craft_label.visible = not recipe.is_empty()
 	if craft_label.visible:
-		craft_label.text = "%s  Mix into: %s" % ["[Mix]" if touch.active else "[C]", level.raw.items[recipe.result].name]
+		craft_label.text = "%s  Mix into: %s" % ["[Mix]" if touch.active else "[Click]" if mouse else "[C]", level.raw.items[recipe.result].name]
 	_refresh_prompt(sim)
 	hidden_shade.color.a = lerpf(hidden_shade.color.a, 0.35 if sim.hidden_in != "" else 0.0, minf(1.0, delta * 8.0))
+
+
+## Whether a panel is in the way of the house here.
+func covers(point: Vector2) -> bool:
+	var boxes: Array = [clock_panel, baz_panel, pocket_panel, meter.get_parent().get_parent(), coach, pip]
+	return boxes.any(func(box: Control) -> bool: return box.is_visible_in_tree() and box.get_global_rect().has_point(point))
+
+
+## What a click on a panel is for: "pause", "mix", an item, or "".
+func button_at(point: Vector2) -> String:
+	if clock_panel.get_global_rect().has_point(point):
+		return "pause"
+	if craft_label.is_visible_in_tree() and craft_label.get_global_rect().has_point(point):
+		return "mix"
+	for pocket in pockets:
+		if pocket.item != "" and pocket.slot.get_global_rect().has_point(point):
+			return pocket.item
+	return ""
+
+
+func show_in_hand(item: String, at: Vector2) -> void:
+	if item != held_item and item != "":
+		in_hand.texture = icon(item)
+	held_item = item
+	in_hand.visible = item != "" and at.is_finite()
+	if in_hand.visible:
+		in_hand.position = at + Vector2(12, 10)
 
 
 func _show_portrait(sim: GameSim) -> void:
@@ -451,7 +495,7 @@ func _show_portrait(sim: GameSim) -> void:
 
 func _show_pockets(sim: GameSim, delta: float) -> void:
 	var ids := sim.pockets.keys()
-	var wanted: String = sim.available_action().get("item", "")
+	var wanted: String = held_item if held_item != "" else (pointed if not pointed.is_empty() else sim.available_action()).get("item", "")
 	for i in pockets.size():
 		var pocket := pockets[i]
 		var item: String = ids[i] if i < ids.size() else ""
@@ -494,10 +538,10 @@ func _refresh_prompt(sim: GameSim) -> void:
 		prompt_label.text = {"search": "Searching...", "rig": "Rigging...", "unrig": "Taking it back...", "wedge": "Wedging...", "startle": "Boo!", "distract": "Setting up...", "snuff": "Puffing...", "crank": "All the way up..."}.get(sim.action.kind, "")
 		_place_prompt()
 		return
-	var option := sim.available_action()
+	var option := sim.available_action() if pointed.is_empty() else pointed
 	var up := not sim.link_here(1).is_empty()
 	var down := not sim.link_here(-1).is_empty()
-	if (up or down) and option.get("kind", "hint") == "hint" and sim.hidden_in == "":
+	if pointed.is_empty() and (up or down) and option.get("kind", "hint") == "hint" and sim.hidden_in == "":
 		var way: Dictionary = sim.link_here(1 if up else -1)
 		option = {"kind": "climb", "text": "%s the %s" % ["Up" if up else "Down", way.name]}
 		if up and down:
@@ -505,13 +549,13 @@ func _refresh_prompt(sim: GameSim) -> void:
 	prompt.visible = not option.is_empty()
 	if option.is_empty():
 		return
-	prompt_key.visible = option.kind != "hint"
-	prompt_key.text = " %s " % ("Act" if touch.active else "E")
-	if option.kind == "climb":
+	prompt_key.visible = option.kind not in ["hint", "no_use"]
+	prompt_key.text = " %s " % ("Act" if touch.active else "Click" if not pointed.is_empty() else "E")
+	if option.kind == "climb" and pointed.is_empty():
 		prompt_key.visible = up != down
 		prompt_key.text = " %s " % ("Up" if up else "Down") if touch.active else (" W " if up else " S ")
 	prompt_label.text = option.text
-	var quiet: bool = option.kind == "hint"
+	var quiet: bool = option.kind in ["hint", "no_use"]
 	prompt_label.add_theme_font_size_override("font_size", 16 if quiet else 19)
 	prompt_label.add_theme_color_override("font_color", Color(CREAM, 0.8) if quiet else CREAM)
 	_place_prompt()
@@ -607,7 +651,9 @@ func _controls_help(box: Node) -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 22)
 	box.add_child(grid)
-	for row: Array in [["A / D", "Walk"], ["W / S", "Stairs and ladder"], ["Shift", "Sneak (he hears steps and doors)"],
+	for row: Array in [["Click", "Walk there, and use what you clicked"], ["Right-click", "The same on tiptoe"],
+			["Click a pocket", "Take that item, then click where to use it"], ["Wheel", "The whole house, and back"],
+			["A / D", "Walk"], ["W / S", "Stairs and ladder"], ["Shift", "Sneak (he hears steps and doors)"],
 			["E or Space", "Search, rig, hide, wedge a door"], ["C", "Mix two items"], ["Tab", "See the whole house"], ["Esc", "Pause"]]:
 		_label(grid, row[0], 18, PINK)
 		_label(grid, row[1], 18, INK)
@@ -688,7 +734,8 @@ func show_title(progress: Progress, can_continue: bool) -> void:
 		_button(buttons, "Tutorial", lesson_pressed, false)
 	_button(buttons, "Prank book", book_pressed, false)
 	if not touch.active:
-		_lit(box, "A D  walk     W S  stairs     Shift  sneak     E  use     C  mix     Tab  whole house", 14, Color(CREAM, 0.6))
+		_lit(box, "Click  walk and use     Right-click  sneak     Wheel  whole house", 14, Color(CREAM, 0.85))
+		_lit(box, "or  A D  walk     W S  stairs     Shift  sneak     E  use     C  mix     Tab  whole house", 14, Color(CREAM, 0.6))
 	for one: LevelData in levels:
 		if packs[one.raw.id].state == LevelPack.FAILED:
 			_lit(box, "Couldn't fetch %s. Check the connection, then pick it again." % one.raw.title, 16, PINK.lightened(0.3))

@@ -117,7 +117,8 @@ func _init(level_data: LevelData) -> void:
 
 
 ## input: {move: -1..1, climb: -1/0/1, sneak, interact, craft}; the last two are
-## true only on the tick when they are pressed.
+## true only on the tick when they are pressed. `spot` and `item` may say what to
+## interact with and what to use for it, instead of whatever is nearest.
 func step(dt: float, input: Dictionary) -> void:
 	if finished:
 		return
@@ -200,7 +201,7 @@ func _step_player(dt: float, input: Dictionary) -> void:
 				event.emit("slide", {})
 			return
 	if input.get("interact", false):
-		_interact()
+		_interact(input.get("spot", ""), input.get("item", ""))
 		return
 	player.move_x(move * speed * dt)
 
@@ -330,9 +331,39 @@ func available_action() -> Dictionary:
 	return best
 
 
+## What could be done with one particular thing, however far away it is. With an
+## `item` in hand it is about that item alone.
+func option_at(id: String, item := "") -> Dictionary:
+	if id == hidden_in and id != "":
+		return {"kind": "unhide", "spot": id, "text": "Come out"}
+	if level.spots.has(id):
+		if item == "":
+			return _option_for(level.spots[id])
+		var prank := level.find_prank(item, id)
+		var both: String = level.raw.items[item].name + " + " + level.spots[id].name
+		if prank.is_empty() or not pockets.has(item):
+			return {"kind": "no_use", "spot": id, "text": both + "? No use"}
+		if rigged.has(id):
+			return {"kind": "hint", "spot": id, "text": "Rigged: " + rigged[id].name}
+		return {"kind": "rig", "spot": id, "item": item, "text": both}
+	var who := bystander(id)
+	if who == null or item != "" or not _may_startle(who):
+		return {}
+	return {"kind": "startle", "spot": id, "text": who.data.startle.text}
+
+
+func _in_reach(id: String) -> bool:
+	if level.spots.has(id):
+		return int(level.spots[id].floor) == player.floor_index and absf(level.spots[id].x - player.x) <= REACH
+	return bystander(id) != null and _can_startle(bystander(id))
+
+
+func _may_startle(who: Bystander) -> bool:
+	return who.data.has("startle") and who.calm_in == 0.0 and who.present() and who.mood in [Bystander.Mood.WALK, Bystander.Mood.STAY]
+
+
 func _can_startle(who: Bystander) -> bool:
-	return who.data.has("startle") and who.calm_in == 0.0 and who.mood in [Bystander.Mood.WALK, Bystander.Mood.STAY] \
-		and who.actor.link.is_empty() and who.actor.floor_index == player.floor_index and absf(who.actor.x - player.x) <= REACH
+	return _may_startle(who) and who.actor.link.is_empty() and who.actor.floor_index == player.floor_index and absf(who.actor.x - player.x) <= REACH
 
 
 func _option_for(spot: Dictionary) -> Dictionary:
@@ -401,8 +432,10 @@ func _best_item_for(id: String) -> String:
 	return fallback
 
 
-func _interact() -> void:
+func _interact(id := "", item := "") -> void:
 	var option := available_action()
+	if id != "":
+		option = option_at(id, item) if _in_reach(id) else {}
 	match option.get("kind", ""):
 		"search":
 			_begin(option, SEARCH_TIME)

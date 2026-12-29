@@ -3,6 +3,7 @@ extends Node3D
 
 const LEVELS := ["res://data/levels/couch_dweller.json", "res://data/levels/seaside.json", "res://data/levels/camp.json", "res://data/levels/gym.json"]
 const H := LevelData.FLOOR_HEIGHT
+const VIEW := [5.0, 15.0] # how far the camera follows to either side
 
 enum Mode { TITLE, PLAY, PAUSE, RESULT, REPLAY }
 
@@ -54,6 +55,7 @@ var look_in := 0.0 # seconds until the next look for a copy from the account
 var lesson: Lesson # only during the tutorial
 var pointer: MeshInstance3D # the arrow over its next spot
 var home := "" # the level to go back to afterwards
+var mouse := Mouse.new()
 var tape := Highlights.new() # today so far, for the highlights
 var played: GameSim # the real day, while the highlights are on
 var new_best := false
@@ -89,6 +91,8 @@ func _ready() -> void:
 	hud.pip_view.add_child(close_up)
 	sfx = Sfx.new()
 	add_child(sfx)
+	add_child(mouse)
+	mouse.setup(self)
 	progress.load_saved()
 	var last := progress.last_level()
 	_open_level(levels.keys()[0] if not levels.has(last) or packs[last].state != LevelPack.READY else last)
@@ -232,6 +236,7 @@ func _use(new_sim: GameSim) -> void:
 
 ## Nothing from the scene before carries over into the next.
 func _clean_up() -> void:
+	mouse.reset()
 	baz_view.tint_left = 0.0
 	baz_view.take_off()
 	debris.clear()
@@ -310,6 +315,8 @@ func _save_day() -> void:
 func _unhandled_input(input_event: InputEvent) -> void:
 	if input_event is InputEventKey and input_event.pressed and not input_event.echo:
 		_press(input_event.physical_keycode)
+	elif input_event is InputEventMouseButton and mode == Mode.PLAY:
+		mouse.press(input_event)
 	elif input_event is InputEventJoypadButton and input_event.pressed:
 		_press({JOY_BUTTON_A: KEY_E, JOY_BUTTON_X: KEY_C, JOY_BUTTON_Y: KEY_TAB, JOY_BUTTON_START: KEY_ESCAPE}.get(input_event.button_index, KEY_NONE))
 
@@ -355,6 +362,10 @@ func _read_input() -> Dictionary:
 		"craft": pressed.has("craft") or tapped_mix,
 	}
 	pressed.clear()
+	if input.move != 0.0 or input.climb != 0 or input.interact:
+		mouse.drop_errand()
+	elif mouse.errand != null:
+		input.merge(mouse.input(), true)
 	return input
 
 
@@ -465,7 +476,11 @@ func _animate(delta: float) -> void:
 	if rumble_in <= 0.0 and mode in [Mode.PLAY, Mode.REPLAY] and level.raw.rooms.any(func(room: Dictionary) -> bool: return sim.is_loud(room.id)):
 		rumble_in = 0.45
 		sfx.play("rumble")
+	mouse.refresh(delta)
+	house.pointed = mouse.choice
 	hud.prompt_at = _prompt_point()
+	hud.pointed = mouse.choice
+	hud.mouse = mouse.used
 	hud.refresh(sim, delta)
 	hud.show_coach(lesson)
 	_show_pointer()
@@ -509,6 +524,13 @@ func _baz_on_right() -> bool:
 ## Just above whatever the action button is about.
 func _prompt_point() -> Vector2:
 	var id: String = sim.action.get("spot", "") if not sim.action.is_empty() else sim.available_action().get("spot", "")
+	if sim.action.is_empty() and mouse.over.has("way"):
+		return mouse.at - Vector2(0, 14)
+	if sim.action.is_empty() and mouse.over.has("spot"):
+		id = mouse.over.spot
+		if level.spots.has(id):
+			var spot: Dictionary = level.spots[id]
+			return camera.unproject_position(Vector3(spot.x, maxf(house.markers[id].get_meta("home"), spot.floor * H + 1.2) + 0.22, 0.1))
 	var at := Vector3(sim.player.pos().x, sim.player.pos().y + 1.95, 0.0)
 	if house.markers.has(id):
 		var marker: Node3D = house.markers[id]
@@ -718,12 +740,17 @@ func _show_sight() -> void:
 	sight.material_override.set_shader_parameter("tone", Color("ff4433") if angry else Color("ffdc78"))
 
 
+## Where the camera looks when it follows you.
+func camera_middle() -> float:
+	return clampf(sim.player.pos().x + sim.player.facing * 0.7, VIEW[0], VIEW[1])
+
+
 func _camera_goal() -> Vector3:
 	var goal := Vector3(10, 4.3, 21.5)
 	if mode == Mode.TITLE:
 		goal = Vector3(4.6 + 0.35 * sin(house.clock * 0.13), 2.5, 19.0 + 0.4 * sin(house.clock * 0.09))
 	elif not wide_shot:
-		goal = Vector3(clampf(sim.player.pos().x + sim.player.facing * 0.7, 5.0, 15.0), 3.7, 13.0)
+		goal = Vector3(camera_middle() + mouse.peek, 3.7, 13.0)
 		# Rise with you to the hideout, keeping some of the house in view.
 		var climbed := clampf(sim.player.pos().y / H - 1.0, 0.0, 1.0)
 		goal += Vector3(0, 3.2, 3.0) * climbed
@@ -840,6 +867,7 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			_speak(level.say("gave_up", "Must've been the pipes."))
 		"caught":
 			_speak(level.say("gotcha", "Gotcha! Let me tell you about my dream..."), 3.0)
+			mouse.reset()
 			hud.say("Caught!", Hud.PINK)
 			sfx.play("caught")
 		"prank":

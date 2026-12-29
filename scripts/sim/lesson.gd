@@ -46,10 +46,14 @@ func in_trouble() -> bool:
 	return sim.state in [GameSim.Baz.NOTICE, GameSim.Baz.CHASE] and sim.hidden_in == ""
 
 
-## What to do, naming the keys or the buttons on the screen.
-func text(touch: bool) -> String:
+## What to do, naming the keys, the buttons on the screen or what to click.
+func text(touch: bool, mouse := false) -> String:
 	if in_trouble():
 		return "He saw you! Run to another room and hide."
+	if mouse and not touch:
+		var click := _click_text()
+		if click != "":
+			return click
 	var act := "Tap Act" if touch else "Press E"
 	match step():
 		"walk":
@@ -71,6 +75,23 @@ func text(touch: bool) -> String:
 		"chain":
 			return "He's fuming! A prank that lands now is worth more."
 	return "That's a chain! He's stuck, so come out now\nand leave by the front door."
+
+
+func _click_text() -> String:
+	match step():
+		"walk", "search":
+			return "Baz is asleep upstairs.\nClick the toy shelf to walk over and search it."
+		"glue":
+			return "Glue and marbles!\nClick his favourite couch to glue it."
+		"stairs":
+			return "Now the marbles. Click the stairs to go up."
+		"marbles":
+			return "He can hear footsteps when he's awake, but not a right-click: that's sneaking.\nClick the top step to drop the marbles."
+		"hide":
+			if sim.player.floor_index > 0:
+				return "Both pranks are set. Click the stairs to go back down."
+			return "Hide before he wakes up. Click the curtain."
+	return ""
 
 
 ## The spot to point at, or "" for none.

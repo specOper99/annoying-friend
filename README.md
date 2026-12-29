@@ -14,6 +14,16 @@ never the records.
 `scripts/sim/lesson.gd` reads the state of the day to say what to do next. It is
 never saved as a day and adds nothing to the prank book.
 
+## Mouse
+
+`scripts/mouse.gd` finds what is under the pointer and `scripts/sim/errand.gd`
+carries a click out: walk there, by any stairs, then use it. An errand only
+gives the input a keyboard could give, plus `spot` and `item` to say what is
+meant, so the highlights and the rules need nothing extra. A right click does
+the same on tiptoe. Panels of the HUD that can be clicked are in
+`Hud.button_at`. `tests/mouse.gd` plays with mouse events alone and tries every
+spot of every level.
+
 ## Highlights
 
 `scripts/highlights.gd` keeps the input of the day and a few snapshots, and
