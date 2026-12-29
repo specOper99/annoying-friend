@@ -246,7 +246,8 @@ def main():
     only = sys.argv[4].split(",") if len(sys.argv) > 4 else chosen["rooms"]
     out = os.environ.get("BAKE_OUT") or os.path.join(HERE, "..", "assets", place)
     os.makedirs(out, exist_ok=True)
-    __import__(chosen["outside"]).backdrop(os.path.join(out, "backdrop.webp"))
+    if not os.environ.get("NO_SKY"):
+        __import__(chosen["outside"]).backdrop(os.path.join(out, "backdrop.webp"))
     with open(os.path.join(HERE, "..", "data", "levels", chosen["level"] + ".json")) as f:
         spots = {s["id"]: s for s in json.load(f)["spots"]}
     t = time.time()

@@ -258,12 +258,8 @@ def street():
     pillow((0.26, 0.07, 0.13), (-1.65, 0.89, 0.4), paint("#5a3a24", 0.6), square=0.6, n=10)
     pipe([(-1.14, 0.96, 0.6), (-1.04, 0.92, 0.4), (-1.14, 0.96, 0.2)], 0.014, steel(), 7)
     # Trees in iron rings, a hydrant, a bin
-    from woods import branch, foliage
     for x, z, s in ((-5.6, -1.3, 1.0), (22.7, -2.0, 0.85), (27.4, -1.5, 1.05)):
         lathe([(0.5, 0), (0.5, 0.05), (0.42, 0.05)], (x, -0.17, z), iron, 20)
-        branch([(x, -0.2, z), (x + 0.05, 1.4, z), (x, 2.5 * s, z)], [0.13, 0.1, 0.07])
-        for i, (dx, dy, k) in enumerate(((0, 2.9, 1.0), (-0.5, 2.5, 0.75), (0.55, 2.55, 0.75), (0.1, 3.5, 0.7))):
-            foliage((x + dx * s, dy * s, z), (0.85 * k * s, 0.62 * k * s, 0.7 * k * s), int(190 * k), 70 + i + int(x), "#7fa04c", "#48692f", 0.17)
     red = gloss("#c23a26", 0.35, 0.3)
     lathe([(0.15, 0), (0.15, 0.05), (0.11, 0.07), (0.11, 0.42), (0.13, 0.44), (0.11, 0.55), (0.03, 0.62)], (21.9, -0.16, 2.5), red, 18)
     rod((21.72, 0.2, 2.5), (22.08, 0.2, 2.5), 0.045, red, 12)
@@ -278,76 +274,101 @@ def street():
             panel(0.48, 0.68, (21.35, 0.243, 1.95 + 0.147), flat("board", im, 0.8), (-0.22, 0, 0))
 
 
+# --- The city (see vista.py) ------------------------------------------------
+
+BRICKS = ("#8a5648", "#9c6a54", "#7a4c50", "#a87a62", "#6e4a58", "#8c6a6c", "#b08a74")
+EYE = (10, 4.2, 19.5)
+
+
+def _evening(k=1.0, across=-0.2, cool=1.0):
+    """The sun rakes across the fronts; the sky lights them softly."""
+    import vista
+    vista.sun((-1.0, -0.3, across), 10.0 * k, "#ff9a5c", 0.03)
+    vista.sun((0.4, -0.6, -1.0), 1.5 * cool, "#9088ec", 0.7)
+
+
+def _far_city(px, samples):
+    """What the backdrop shows on the horizon, in its own measure."""
+    import kit
+    import vista
+    kit.reset()
+    kit.begin("vista")
+    r = random.Random(3)
+    for z, low, tall, gap in ((-64, 9, 36, 37.0), (-48, 4.5, 17, 31.5)):
+        reach = 52 * (20 - z) / 36.0
+        x = 10 - reach
+        while x < 10 + reach:
+            w = r.uniform(3.6, 8.0)
+            c = x + w / 2
+            mid = math.exp(-((c + 12) / 20) ** 2) + 0.75 * math.exp(-((c - 62) / 15) ** 2) + 0.35 * math.exp(-((c + 58) / 14) ** 2)
+            h = low + (tall - low) * (0.16 * r.random() + 0.84 * min(1, mid) * r.uniform(0.35, 1.0))
+            if abs(c - gap) < 8.5:  # a gap for the sun to go down in
+                h = min(h, low * r.uniform(0.55, 0.8))
+            vista.block(c, z, w, h + 14, 6.0, r, r.choice(BRICKS), -14.0, 1.2, floor_h=1.5, bay=1.15, lit=0.24, px=12, style=2 if h > 24 else r.randint(0, 1))
+            x += w + r.uniform(-0.3, 1.0)
+    _evening(1.2, 0.25, 1.0)
+    return vista.shoot(-32, 52, -6.15, 25.35, px, samples, ("#a07ab8", 0.7), (10, 4.2, 36), -16)
+
+
+def rooftops(scale, samples):
+    """The houses across the yard and down the street."""
+    import vista
+    r = random.Random(29)
+    for z, spots in ((-19, ((-29, 9, 12), (-19.4, 8, 15.5), (-10.8, 7, 11.5), (-3, 7.4, 14.6), (5, 6.6, 12), (12, 6, 9.6), (18.5, 5.4, 5.6), (27.2, 6, 7.4), (34.4, 7.4, 11.4), (42.6, 8, 11.2), (51, 7, 15))),
+                     (-10.5, ((-21, 7.6, 9.6), (-12.8, 6.4, 12.8), (-5.6, 5.8, 8.2), (27.6, 5.2, 5.6), (34.2, 6.4, 9.4), (41.5, 6.6, 7.6)))):
+        for x, w, h in spots:
+            vista.block(x, z, w, h, 6.5, r, r.choice(BRICKS), -1.0, 1.5, floor_h=2.5, bay=1.7, lit=0.42, px=36, style=r.randint(0, 1))
+    _evening(0.9, 0.12, 1.3)
+    a = vista.shoot(-18, 38, -1.0, 15.0, 54 * scale, samples, ("#9a7cc0", 0.75), (EYE[0], EYE[1], EYE[2] + 7), -7)
+    return vista.haze(a, "#a8709c", np.linspace(0.1, 0.3, len(a)))
+
+
+def tree(scale, samples):
+    """A plane tree in full leaf, for the pavement."""
+    import vista
+    tips = vista.limb([(0, -0.2, 0), (0.05, 0.9, 0), (0, 1.8, 0), (0.05, 2.4, 0)], [0.11, 0.085, 0.07, 0.03], 5, 4, 1)
+    r = random.Random(6)
+    blobs = [(x, y + 0.1, z, 0.32, 0.24, 0.3) for x, y, z in tips if y < 3.3 and abs(x) < 1.1]
+    for _ in range(80):
+        a, k = r.uniform(0, math.tau), r.random() ** 0.5
+        q = r.uniform(0.2, 0.42)
+        blobs.append((math.cos(a) * k * 1.05, 2.75 + math.sin(a) * k * 0.95, r.uniform(-0.6, 0.6), q * 1.15, q * 0.8, q))
+    vista.place(vista.leaves("plane", blobs, 5200, 0.037, ("#6a8f40", "#93ad4e", "#557a38", "#b8a850"), 8))
+    _evening(1.0, 0.1, 1.6)
+    return vista.shoot(-1.75, 1.75, -0.2, 4.6, 130 * scale, samples, ("#a088c8", 1.8))
+
+
+VISTAS = {"rooftops": rooftops, "tree": tree}
+
+
 def backdrop(path):
-    """Blue hour over the rooftops, with half the city still up."""
-    from scipy.ndimage import gaussian_filter, zoom
-    w, h = 4096, 1536
-    ys = np.arange(h)
-    img = np.zeros((h, w, 3))
-    stops = [(0, (18, 22, 66)), (380, (38, 44, 112)), (700, (98, 78, 150)), (930, (206, 106, 132)), (1100, (250, 158, 112)), (h, (250, 176, 120))]
-    for c in range(3):
-        img[..., c] = np.interp(ys, [s[0] for s in stops], [s[1][c] for s in stops])[:, None]
+    """The sun goes down in a gap between the towers."""
+    import skies as S
+    at = (2610, 868)
     g = np.random.default_rng(17)
-    cloud = sum(zoom(g.normal(size=(7 * 2 ** k, 6 * 2 ** k)), (h / (7 * 2 ** k), w / (6 * 2 ** k)), order=3) / 1.75 ** k for k in range(6))
-    cloud = gaussian_filter(cloud, 3)
-    a = np.clip((cloud - 0.55) * 0.8, 0, 0.85) * np.clip((960 - ys) / 300, 0, 1)[:, None]
-    shade = np.clip((np.roll(cloud, 26, 0) - cloud) * 0.8 + 0.6, 0, 1)[..., None]
-    img = img * (1 - a[..., None]) + (np.array((236, 128, 140)) * shade + np.array((66, 58, 122)) * (1 - shade)) * a[..., None]
+    img = S.blend([(0, (48, 44, 110)), (330, (104, 70, 142)), (600, (198, 92, 132)), (800, (246, 130, 104)), (960, (255, 184, 112)), (1536, (255, 196, 130))])
+    img, veil = S.clouds(img, g, at, (255, 176, 118), (120, 66, 124), -0.05, (60, 860), 3, 13, 0.9, 9, 60, 6)
+    img, veil = S.clouds(img, g, at, (255, 206, 140), (176, 80, 116), -0.45, (420, 940), 4, 24, 0.8, 6, 30, 6)
+    img = S.orb(img, at, 66, (255, 244, 208), (255, 214, 140), 270, 0.85, veil * 0.5)
+    img = S.rays(img, at, (255, 220, 160), 9, 0.1, 1200, (-3.1, -0.05))
+    city = _far_city(4096 / 84.0, 24)
+    city = np.asarray(Image.fromarray((np.clip(city, 0, 1) * 255).astype(np.uint8), "RGBA").resize((S.W, S.H), Image.LANCZOS), float)
+    X, Y = S.grid()
+    # Air, thicker lower down and all aglow round the sun
+    k = np.clip(0.3 + (Y - 620) / 1100, 0.26, 0.8)
+    near = np.exp(-np.hypot(X - at[0], Y - at[1]) / 520)
+    air = np.array((176, 100, 148)) * (1 - near[..., None]) + np.array((255, 200, 138)) * near[..., None]
+    k = np.clip(k + near * 0.42, 0, 0.9)[..., None]
+    rgb = city[..., :3] * (1 - k) + air * k
+    c = city[..., 3:] / 255
+    img = img * (1 - c) + rgb * c
+    img = S.orb(img, at, 0, (255, 255, 255), (255, 214, 150), 190, 0.34)
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
     d = ImageDraw.Draw(im)
-    r = random.Random(12)
-    mix = lambda a, b, t: tuple(int(p + (q - p) * t) for p, q in zip(a, b))
-    haze = (150, 92, 142)
-    lights = Image.new("RGB", (w, h))
-    glowing = ImageDraw.Draw(lights)
-    # Rows of blocks, fading with distance; the nearest ones have windows
-    for row, (base, low, tall, fade, win) in enumerate(((1150, 130, 420, 0.52, 0), (1210, 100, 330, 0.3, 1), (1290, 90, 260, 0.06, 2))):
-        x = -30
-        while x < w:
-            ww, hh = r.randint(90, 190), r.randint(low, tall)
-            c = mix(r.choice([(38, 36, 78), (46, 40, 84), (32, 38, 74), (52, 42, 80), (42, 32, 66)]), haze, fade)
-            dark = mix(c, (12, 14, 38), 0.35)
-            t = base - hh
-            d.rectangle((x, t, x + ww, h), fill=c)
-            d.rectangle((x + ww * 0.78, t, x + ww, h), fill=dark)
-            d.rectangle((x - 4, t - 8, x + ww + 4, t), fill=mix(c, (236, 128, 140), 0.25))
-            if win:
-                step = 24 + 8 * win
-                for wy in range(t + 22, h, step + 8):
-                    for wx in range(x + 14, x + ww - 14, step):
-                        lit = r.random()
-                        on = lit > 0.62
-                        q = mix(r.choice([(255, 206, 122), (255, 180, 96), (255, 226, 170), (160, 208, 255)]) if on else mix(c, (90, 96, 150), 0.25), haze, fade * 0.6)
-                        spot = (wx, wy, wx + 7 + 3 * win, wy + 12 + 5 * win)
-                        d.rectangle(spot, fill=q)
-                        if on:
-                            glowing.rectangle(spot, fill=q)
-            top = r.random()
-            if top < 0.22:  # water tower
-                q = x + ww * 0.4
-                d.polygon([(q - 20, t - 62), (q + 20, t - 62), (q, t - 86)], fill=dark)
-                d.rectangle((q - 18, t - 62, q + 18, t - 24), fill=mix(c, (70, 46, 60), 0.5))
-                for lx in (-14, 0, 14):
-                    d.line((q + lx, t - 24, q + lx, t - 6), fill=dark, width=3)
-            elif top < 0.4:
-                d.line((x + ww * 0.6, t - 70, x + ww * 0.6, t), fill=dark, width=3)
-            elif top < 0.62:
-                d.rectangle((x + ww * 0.2, t - 26, x + ww * 0.45, t), fill=dark)
-            x += ww + r.randint(-6, 26)
-    # Treetops along the street
-    for _ in range(190):
-        x, s = r.uniform(0, w), r.uniform(26, 62)
-        k = r.randint(-12, 12)
-        d.ellipse((x - s, 1322 - s * 0.9, x + s, 1322 + s), fill=(26 + k // 2, 40 + k // 2, 50 + k // 2))
-    d.rectangle((0, 1330, w, h), fill=(48, 48, 66))
-    # A few pigeons
-    for x, y, s in ((1040, 420, 15), (1100, 450, 12), (1010, 470, 12), (2900, 330, 16), (2965, 362, 12)):
-        d.arc((x - 2 * s, y, x, y + s * 1.4), 200, 340, fill="#2a2850", width=4)
-        d.arc((x, y, x + 2 * s, y + s * 1.4), 200, 340, fill="#2a2850", width=4)
-    out = np.asarray(im.filter(ImageFilter.GaussianBlur(1.2)), float)
-    spill = np.asarray(lights, float)
-    out = out + gaussian_filter(spill, (7, 7, 0)) * 0.6 + gaussian_filter(spill, (40, 40, 0)) * 0.7
-    Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).save(path, quality=90)
+    for x, y, s in ((1040, 520, 11), (1090, 545, 9), (1010, 562, 9), (2300, 430, 12), (2352, 456, 9), (2260, 470, 8)):
+        d.arc((x - 2 * s, y, x, y + s * 1.4), 200, 340, fill="#4a3058", width=3)
+        d.arc((x, y, x + 2 * s, y + s * 1.4), 200, 340, fill="#4a3058", width=3)
+    S.save(np.asarray(im, float), path)
 
 
 def build():

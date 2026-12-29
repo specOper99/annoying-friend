@@ -8,8 +8,8 @@ W = ("#8a5430", "#4c2a15")
 
 def build():
     C.shell("landing", 13, 20, 1,
-            wallpaper=printed("wp_landing", damask("#b98a5a", "#cda474", "#b28252"), (0.44, 0.66), 0.8),
-            dado=wood("#7a4526", "#45260f", "y"), floor_mat=("#a87040", "#6a3f1f"))
+            wallpaper=printed("wp_landing", damask("#7fa396", "#9dbcac", "#769a8d"), (0.44, 0.66), 0.8),
+            dado=paint(*C.DADO["landing"]), floor_mat=("#a87040", "#6a3f1f"))
     y0 = C.H
     brass = metal("#b98d45")
     begin("landing", at=(0, y0, 0))

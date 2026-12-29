@@ -5,16 +5,18 @@ from kit import *
 
 BACK, FRONT, LANE, H, SLAB = -2.5, 1.5, -0.7, 3.2, 0.2
 W = ("#8a5430", "#4c2a15")
+# Painted panelling, used on both sides of a corner
+DADO = {"hall": ("#4f7a74", 0.5, 0.3), "landing": ("#dccdaa", 0.5, 0.3)}
 # Every place Baz has moved into: which modules build it, which rooms they
 # make, and where its floors are open. Holes: floor index, x from, x to.
 SETS = {
     "house": {
         "level": "couch_dweller", "modules": ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"],
-        "rooms": ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"], "outside": "shell", "exposure": 1.2,
+        "rooms": ["kitchen", "living", "hall", "bathroom", "bedroom", "landing", "attic", "shell"], "outside": "shell", "exposure": 1.3,
         "holes": [(1, 0.1, 1.1), (1, 15.2, 18.4), (2, 0.1, 1.1)],
-        # A wet blue evening outside, lamps on indoors
-        "view": "rain", "key": (1500, "#86a6ea"), "fill": (210, "#b4bdf0"), "pane": (70, "#6f96e6"),
-        "pendant": (225, "#ffb872"), "pendants": {"kitchen": (230, "#ffc582"), "bathroom": (215, "#ffdcae"), "living": (190, "#ffb068"), "bedroom": (205, "#ffb878"), "hall": (330, "#ffbe7c")},
+        # The storm breaks at the end of the day: gold comes in under the cloud
+        "view": "storm", "key": (12500, "#ffb870"), "key_at": ((37, 9, 13), (12, 2.4, -1.5), (1.5, 1.5)), "fill": (250, "#b6bcf2"), "pane": (90, "#ffc88e"),
+        "pendant": (165, "#ffbe7c"), "pendants": {"kitchen": (185, "#ffc98a"), "bathroom": (180, "#ffe0b8"), "living": (150, "#ffb26c"), "bedroom": (150, "#ffbe84"), "hall": (240, "#ffc284")},
     },
     "cabin": {
         "level": "seaside", "modules": ["cabin", "seaside"],
@@ -26,17 +28,19 @@ SETS = {
     },
     "camp": {
         "level": "camp", "modules": ["camper", "woods"],
-        "rooms": ["van", "treehouse", "clearing", "canopy", "jetty", "lookout", "woods"], "outside": "woods", "exposure": 1.1,
+        "rooms": ["van", "treehouse", "clearing", "canopy", "jetty", "lookout", "woods"], "outside": "woods", "exposure": 1.2,
         "holes": [(1, 0.1, 1.1), (1, 10.4, 13.3), (1, 14.2, 14.8)],
-        "view": "night", "key": (2400, "#93adf2"), "fill": (190, "#aab9f2"),
+        # Just after sunset: a rosy glow from across the lake, lanterns on
+        "view": "dusk", "key": (5600, "#ffa27a"), "key_at": ((30, 7.5, 11), (9, 1.8, -1.5), (2.2, 2.2)), "fill": (240, "#b4b4f4"), "pane": (80, "#ff9f88"),
+        "pendant": (230, "#ffc684"),
     },
     "gym": {
         "level": "gym", "modules": ["gym", "street"],
-        "rooms": ["lockers", "gymfloor", "bar", "spa", "studio", "roof", "street"], "outside": "street", "exposure": 1.0,
+        "rooms": ["lockers", "gymfloor", "bar", "spa", "studio", "roof", "street"], "outside": "street", "exposure": 1.12,
         "holes": [(1, 0.1, 1.1), (1, 10.4, 13.3), (1, 14.2, 15.1)],
-        # Blue hour in the city: every room burns its own colour
-        "view": "city", "key": (1100, "#8494ee"), "fill": (200, "#acb6f4"), "pane": (60, "#8d8cf0"),
-        "pendant": (215, "#ffc282"), "pendants": {"lockers": (205, "#d6f3e6"), "spa": (110, "#ffbd80"), "studio": (200, "#ffb8a0"), "bar": (230, "#ffc06c")},
+        # The sun goes down between the towers and looks in at every window
+        "view": "city", "key": (9000, "#ff9e70"), "key_at": ((31, 8.5, 12), (9, 2.0, -1.5), (1.5, 1.5)), "fill": (205, "#b0acf4"), "pane": (75, "#ff9f88"),
+        "pendant": (165, "#ffc282"), "pendants": {"lockers": (175, "#d6f3e6"), "spa": (110, "#ffc48c"), "studio": (130, "#ffc0a0"), "bar": (165, "#ffc674")},
     },
     "train": {
         "level": "train", "modules": ["train", "railway"],
@@ -60,13 +64,13 @@ def choose(name):
 
 def sky_colors():
     """What a window shows: the top and the bottom of the sky."""
-    return {"night": ((20, 32, 72), (92, 128, 158)), "rain": ((22, 36, 78), (84, 116, 158)), "city": ((30, 36, 98), (236, 128, 112)),
+    return {"dusk": ((40, 44, 108), (246, 140, 122)), "storm": ((70, 86, 122), (255, 194, 116)), "city": ((58, 46, 116), (255, 138, 96)),
             "sea": ((72, 66, 126), (255, 160, 100)), "snow": ((78, 70, 140), (255, 176, 120))}[place["view"]]
 
 
 def sky_glow():
     """The light that comes from everywhere at once: colour and strength."""
-    return {"rain": ("#24356e", 0.4), "city": ("#6a4a9a", 0.4), "sea": ("#8f6ea6", 0.42), "snow": ("#9a78b4", 0.44)}.get(place["view"], ("#8fa3c4", 0.35))
+    return {"storm": ("#7488b8", 0.42), "dusk": ("#8878b8", 0.42), "city": ("#8a62a8", 0.42), "sea": ("#8f6ea6", 0.42), "snow": ("#9a78b4", 0.44)}.get(place["view"], ("#8fa3c4", 0.35))
 
 
 def pane(x, y, w, h):
@@ -202,28 +206,52 @@ def books(x0, x1, y, z, h):
         x += t + 0.002
 
 
+_far = {}
+
+
+def outlook(x, y, w, h, dots=190):
+    """What really stands behind a pane at x, y in the back wall: the finished
+    backdrop and the layers in front of it, from where the player looks."""
+    import json
+    import os
+    art = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    name = next(k for k, v in SETS.items() if v is place)
+    if not _far:
+        with open(os.path.join(art, "data", "moods.json")) as f:
+            layers = json.load(f)[name].get("layers", [])
+        _far["sheets"] = [("backdrop", (-32, 52), (-6.15, 25.35), -16)] + [(q["picture"], q["x"], q["y"], q["z"]) for q in layers if q["z"] < BACK and q["x"][0] < q["x"][1]]
+        folder = os.path.join(art, "assets", name)
+        _far["images"] = [Image.open(os.path.join(folder, q[0] + ".webp")).convert("RGBA") for q in _far["sheets"]]
+    ex, ey, ez = 10.0, 4.2, 19.5
+    out = Image.new("RGBA", (int(w * dots), int(h * dots)))
+    for (_, xs, ys, z), im in zip(_far["sheets"], _far["images"]):
+        k = (ez - z) / (ez - BACK)
+        a, b = ex + (x - w / 2 - ex) * k, ex + (x + w / 2 - ex) * k
+        lo, hi = ey + (y - h / 2 - ey) * k, ey + (y + h / 2 - ey) * k
+        px, py = im.width / (xs[1] - xs[0]), im.height / (ys[1] - ys[0])
+        piece = im.transform(out.size, Image.EXTENT, ((a - xs[0]) * px, (ys[1] - hi) * py, (b - xs[0]) * px, (ys[1] - lo) * py), Image.BICUBIC)
+        out.alpha_composite(piece)
+    return out.convert("RGB")
+
+
 def window(x, y, w, h, sea=False):
     im, d = canvas(256, 340, "#000")
     for j in range(340):
         t = j / 340
         c = [int(a * (1 - t) + b * t) for a, b in zip(*sky_colors())]
         d.line((0, j, 256, j), fill=tuple(c))
-    if place["view"] == "night":
-        r = random.Random(x)
-        for _ in range(26):
-            q, j = r.randint(4, 250), r.randint(4, 190)
-            d.ellipse((q - 3, j - 3, q + 3, j + 3), fill="#eef2ff")
-        d.ellipse((168, 40, 212, 84), fill="#faf4de")
-    for px, pr in ((40, 70), (130, 50), (215, 80)):
-        d.ellipse((px - pr, 270 - pr * 0.4, px + pr, 270 + pr * 1.8), fill="#1b2b34" if place["view"] in ("rain", "city") else "#2f4438")
-    if place["view"] == "rain":
+    outside = place["view"] in ("dusk", "storm", "city")
+    if not outside:
+        for px, pr in ((40, 70), (130, 50), (215, 80)):
+            d.ellipse((px - pr, 270 - pr * 0.4, px + pr, 270 + pr * 1.8), fill="#2f4438")
+    else:
+        im = outlook(x + origin[0], y + origin[1], w, h)
+        d = ImageDraw.Draw(im)
+    if place["view"] == "storm":
         r = random.Random(int(x * 10))
-        for _ in range(5):  # someone else is at home
-            q, j = r.randint(10, 240), r.randint(236, 300)
-            d.rectangle((q, j, q + 9, j + 13), fill="#ffcf7e")
-        for _ in range(70):
-            q, j, k = r.randint(0, 256), r.randint(0, 330), r.randint(6, 26)
-            d.line((q, j, q - 2, j + k), fill="#a9c0e2", width=1)
+        for _ in range(int(60 * w * h)):  # drops still running down
+            q, j, k = r.randint(0, im.width), r.randint(0, im.height), r.randint(4, 18)
+            d.line((q, j, q - 1, j + k), fill="#fff0d6", width=1)
     pane(x, y, w, h)
     if sea:
         d.rectangle((0, 214, 256, 340), fill="#5f8f96")
@@ -233,7 +261,7 @@ def window(x, y, w, h, sea=False):
             q, j = r.randint(0, 230), 226 + i * 8
             d.line((q, j, q + r.randint(12, 40), j), fill="#c9c0a6", width=2)
     name = "view%.1f%.1f" % (x + origin[0], y + origin[1])
-    panel(w, h, (x, y, 0.035), flat(name, im.filter(ImageFilter.GaussianBlur(1.5 if sea or place["view"] == "rain" else 3)), 0.1, 0.9))
+    panel(w, h, (x, y, 0.035), flat(name, im.filter(ImageFilter.GaussianBlur(1.5 if sea else 0.7 if outside else 3)), 0.1, 0.9))
     m = paint("#e6d9bd", 0.4, 0.25)
     for dx, sx, sy, dy in ((-w / 2, 0.08, h + 0.1, 0), (w / 2, 0.08, h + 0.1, 0), (0, 0.04, h, 0), (0, w, 0.04, h * 0.18)):
         box((sx, sy, 0.07), (x + dx, y + dy, 0.05), m, 0.012)

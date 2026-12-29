@@ -15,55 +15,6 @@ def branch(points, r, mat=None, seg=9):
     pipe(points, r, mat or C.bark(), seg)
 
 
-def foliage(c, size, n, seed, light="#5f7f3c", dark="#2c4526", big=0.2):
-    """A cloud of leaves round a dark heart."""
-    r = random.Random(seed)
-    pillow(tuple(s * 1.62 for s in size), c, leaf("#2c3f22", "#18261a"), square=0.9, n=12, lump=0.22)
-    v, f = [], []
-    for i in range(n):
-        y = 1 - 2 * (i + 0.5) / n
-        a = i * 2.39996 + r.uniform(-0.3, 0.3)
-        k = math.sqrt(max(0, 1 - y * y))
-        d = Vector((math.cos(a) * k, y, math.sin(a) * k))
-        if d.z < -0.35:
-            continue  # nobody sees the back
-        lift = r.uniform(0.82, 1.12)
-        p = Vector((c[0] + d.x * size[0] * lift, c[1] + d.y * size[1] * lift, c[2] + d.z * size[2] * lift))
-        s = big * r.uniform(0.7, 1.3)
-        out = (d + Vector((r.uniform(-0.7, 0.7), r.uniform(-0.3, 0.8), r.uniform(-0.1, 0.8)))).normalized()
-        along = out.cross(Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-1, 1)))).normalized()
-        side = out.cross(along)
-        b = len(v)
-        for q in (p - along * s, p - side * s * 0.5 + out * s * 0.1, p + along * s, p + side * s * 0.5 + out * s * 0.1):
-            v.append(tuple(q))
-        f.append((b, b + 1, b + 2, b + 3))
-    mesh(v, f, leaf(light, dark), smooth=False, closed=False)
-
-
-def pine(x, z, h, seed, y=-0.1):
-    """A conifer: drooping, ragged skirts of needles."""
-    r = random.Random(seed)
-    rod((x, y, z), (x, y + h * 0.9, z), 0.035 * h ** 0.8, C.bark(), 8)
-    tiers, seg = 9, 26
-    m = leaf("#4a6f4e", "#1f3a2e")
-    for i in range(tiers):
-        t = i / tiers
-        top = y + h * (0.24 + 0.76 * (t + 1.25 / tiers))
-        low = y + h * (0.13 + 0.76 * t)
-        wide = h * 0.21 * (1 - t) ** 0.85 + 0.05
-        v, f = [(x, min(top, y + h * 1.03), z)], []
-        for ring, (k, drop) in enumerate(((0.42, 0.45), (1.0, 1.0))):
-            for j in range(seg):
-                a = j * math.tau / seg + i * 0.7
-                q = wide * k * ((1.12 if j % 2 else 0.74) if ring else 1.0) * r.uniform(0.9, 1.1)
-                yy = top + (low - top) * drop - (0.05 * h * 0.12 if ring and j % 2 else 0)
-                v.append((x + q * math.cos(a), yy, z + q * math.sin(a)))
-        for j in range(seg):
-            n = (j + 1) % seg
-            f += [(0, 1 + n, 1 + j), (1 + j, 1 + n, 1 + seg + n, 1 + seg + j)]
-        mesh(v, f, m, smooth=False, closed=False)
-
-
 def tuft(x, z, s, r, m, y=-0.03, n=16):
     for _ in range(int(n * s)):
         a, h = r.uniform(0, math.tau), r.uniform(0.16, 0.36) * s
@@ -471,7 +422,10 @@ def woods():
     box((0.03, 0.62, depth), (0.015, y + 0.31, mid), low, 0.004)
     # --- Walls between the rooms and the open air
     for level, a in ((0, kit._mats["boards_van"]), (1, planks_)):
-        yy, out = level * C.H, body if level == 0 else planks_
+        yy, out = level * C.H, cream if level == 0 else planks_
+        if level == 0:
+            box((0.1, 0.95, C.LANE - C.BACK + 0.004), (6.055, yy + 0.475, (C.LANE + C.BACK) / 2), body, 0.004)
+            box((0.112, 0.05, C.LANE - C.BACK + 0.008), (6.055, yy + 0.98, (C.LANE + C.BACK) / 2), chrome, 0.01)
         for x, m in ((5.965, a), (6.05, out)):
             box((0.09, high, C.LANE - C.BACK), (x, yy + high / 2, (C.LANE + C.BACK) / 2), m, 0.004)
             box((0.09, high - 2.25, C.FRONT - C.LANE), (x, yy + (high + 2.25) / 2, mid + (C.LANE - C.BACK) / 2), m, 0.004)
@@ -499,23 +453,15 @@ def woods():
         branch([(tx + 0.3 * math.cos(a), 0.3, tz + 0.3 * math.sin(a)), (tx + 0.85 * math.cos(a), 0.05, tz + 0.5 * math.sin(a)), (tx + 1.3 * math.cos(a), -0.12, tz + 0.7 * math.sin(a))], [0.24, 0.14, 0.05], seg=12)
     top = 2 * C.H + 0.1
     branch([(tx, top - 0.42, -1.75), (tx + 0.02, top + 0.1, -1.77), (tx + 0.1, top + 1.0, -1.9), (tx + 0.4, top + 2.6, -2.2)], [0.66, 0.61, 0.46, 0.28], seg=20)
-    for pts, w in (([(7.3, top + 0.5, -1.9), (8.7, top + 0.9, -2.1), (10.6, top + 1.0, -2.4), (12.4, top + 1.5, -2.7)], [0.26, 0.2, 0.13, 0.06]),
-                   ([(7.3, top + 1.0, -1.9), (6.2, top + 1.9, -2.2), (4.6, top + 2.4, -2.4)], [0.22, 0.15, 0.07]),
-                   ([(7.4, top + 1.5, -2.0), (8.6, top + 2.2, -2.2), (9.6, top + 3.0, -2.5)], [0.2, 0.13, 0.06])):
-        branch(pts, w, seg=12)
-    for i, (x, yy, z, s) in enumerate(((8.9, 1.55, -2.5, 1.0), (10.6, 1.5, -2.7, 1.05), (12.4, 1.75, -2.9, 1.0), (7.4, 2.6, -2.5, 1.2), (5.4, 2.75, -2.8, 1.0), (9.6, 2.9, -2.9, 1.15), (3.8, 2.75, -3.1, 0.85), (11.6, 2.75, -3.2, 1.0))):
-        foliage((x, top + yy, z), (1.25 * s, 0.72 * s, 0.85 * s), int(330 * s), 30 + i)
     # A second tree at the end of the lookout
     branch([(17.95, -0.8, -3.2), (18.0, 3.0, -3.1), (18.2, 6.0, -3.2), (18.7, 8.4, -3.4)], [0.36, 0.27, 0.22, 0.1], seg=16)
-    branch([(18.15, 5.6, -3.2), (17.0, 6.5, -3.1), (15.8, 6.9, -3.0)], [0.14, 0.1, 0.05])
-    branch([(18.2, 6.0, -3.2), (19.5, 6.9, -3.3), (20.6, 7.2, -3.4)], [0.14, 0.09, 0.05])
-    for i, (x, yy, z, s) in enumerate(((15.7, 7.15, -3.2, 0.95), (17.2, 7.45, -3.3, 1.0), (19.0, 7.9, -3.5, 1.1), (20.6, 7.4, -3.5, 0.95))):
-        foliage((x, yy, z), (1.2 * s, 0.68 * s, 0.8 * s), int(300 * s), 50 + i)
 
     # --- Forest floor, shore and lake
     n = Nodes("meadow")
     fine = n.noise(26, 6, shift=False)
-    c = n.mix(n.ramp(n.noise(0.8, 5, shift=False), [(0.3, lin("#33472a")), (0.55, lin("#4f6636")), (0.75, lin("#6b6a40"))]), n.ramp(fine, [(0.3, (0.5, 0.52, 0.5, 1)), (0.68, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
+    c = n.mix(n.ramp(n.noise(0.8, 5, shift=False), [(0.3, lin("#3f5a30")), (0.55, lin("#64803f")), (0.75, lin("#8a8a4a"))]), n.ramp(fine, [(0.3, (0.5, 0.52, 0.5, 1)), (0.68, (1, 1, 1, 1))]), 1.0, "MULTIPLY")
+    path = n.ramp(n.noise(0.42, 4, (0.6, 1.5, 1), 0.5, False), [(0.5, (0, 0, 0, 1)), (0.6, (0.85,) * 3 + (1,))])
+    c = n.mix(c, n.mix(lin("#7a5f42"), lin("#a3835c"), fine), path)
     n.bump(fine, 0.8, 0.05)
     meadow = n.done(c, 0.97, spec=0.1)
 
@@ -527,7 +473,7 @@ def woods():
     n = Nodes("lakewater")
     ripple = n.noise(5, 3, (0.35, 1.6, 1), shift=False)
     n.bump(ripple, 0.35, 0.05)
-    water = n.done(n.ramp(ripple, [(0.3, lin("#122a3a")), (0.7, lin("#25475a"))]), 0.12, 0.0, 0.8)
+    water = n.done(n.ramp(ripple, [(0.3, lin("#2c3560")), (0.7, lin("#6a5a86"))]), 0.12, 0.0, 0.8)
     sheet(lambda u, v: (13.2 + 26 * u, -0.42, 13 - 16.4 * v), 30, 24, water)
     for x, z, s in ((16.2, 4.2, 1.0), (16.9, 3.5, 0.7), (21.6, 1.4, 1.0), (22.5, 2.3, 0.8), (21.0, -3.4, 0.9), (19.2, -4.4, 1.0)):
         pad = [(0.24 * s * math.cos(a), 0.24 * s * math.sin(a)) for a in [0.25 + (math.tau - 0.5) * i / 20 for i in range(21)]] + [(0, 0)]
@@ -545,11 +491,8 @@ def woods():
         fern(x, z, s, r)
     for x, z, s in ((-4.2, 3.0, 0.5), (13.4, 3.3, 0.45), (13.9, 2.4, 0.3), (9.3, 3.4, 0.25), (13.6, -3.6, 0.5)):
         pillow((s * 1.5, s * 0.9, s * 1.1), (x, 0.0, z), paint("#6f6d68", 0.9, 0.45), (0, r.uniform(0, 3), 0), 0.75, 14, 0.18)
-    # Pines behind the camp, thinning out towards the lake
-    for x, z, h in ((-5.5, -3.5, 8.5), (-3.4, -5.2, 10.0), (-7.5, -6, 11), (6.5, -5.4, 8.6), (8.3, -4.6, 6.6), (9.9, -6.2, 9.4), (11.4, -4.9, 7.2), (13.0, -6.5, 8.8), (14.2, -8.0, 7.0), (-1.2, -6.5, 11.5), (2.2, -6.8, 11.5), (4.6, -6.2, 10.6)):
-        pine(x, z, h, int(x * 10) + 200)
-    # Moonlight on the trees behind
-    area((14, 9, 2), (9, 2.5, -6), 900, (16, 5), "#9fb8f5")
+    # What is left of the glow, on the ground behind
+    area((15, 7, 1), (8, 0.5, -5), 700, (12, 5), "#ff9a80")
     # The trail home: stepping boards on to the right
     m = wood("#8c7050", "#54402b", "z")
     for i in range(30):
@@ -560,76 +503,135 @@ def woods():
 
 
 def backdrop(path):
-    """Moonrise over the lake: stars, mountains, a line of firs."""
-    from scipy.ndimage import gaussian_filter, zoom
-    w, h, shore = 4096, 1536, 1050
-    ys = np.arange(h)
+    """The last light over the lake: the sun has just gone behind the peaks,
+    the first stars are out, and mist lies on the water."""
+    import skies as S
+    shore, glow_at = 1050, (2500, 985)
     g = np.random.default_rng(5)
-    noise = lambda n, octaves, fall: sum(zoom(g.normal(size=(n * 2 ** k, n * 2 ** k)), (h / (n * 2 ** k), w / (n * 2 ** k)), order=3) / fall ** k for k in range(octaves))
-    img = np.zeros((h, w, 3))
-    stops = [(0, (13, 20, 52)), (380, (24, 40, 88)), (720, (46, 78, 124)), (930, (92, 128, 156)), (shore, (150, 172, 178))]
-    for c in range(3):
-        img[..., c] = np.interp(ys, [s[0] for s in stops], [s[1][c] for s in stops])[:, None]
-    X, Y = np.meshgrid(np.arange(w), ys)
-    # The milky way, then stars
-    lane = np.exp(-((Y - 330 - (X - 1500) * 0.16) / 130.0) ** 2)
-    cloud = np.clip(gaussian_filter(noise(6, 6, 1.6), 3) * 0.35 + 0.55, 0, 1.3)
-    img += (lane * cloud)[..., None] * np.array((40, 44, 66))
-    stars = np.zeros((h, w))
-    n = 3400
-    sx, sy = g.integers(2, w - 2, n), (g.beta(1, 1.7, n) * 960).astype(int) + 2
-    stars[sy, sx] = g.pareto(2.2, n).clip(0.12, 5)
-    spark = np.clip(gaussian_filter(stars, 0.8) * 5.0 + gaussian_filter(np.where(stars > 1.6, stars, 0), 3.0) * 14, 0, 1.0)
-    fade = np.clip((960 - ys) / 500, 0, 1)[:, None]
-    img += (spark * fade)[..., None] * np.array((226, 232, 255))
-    # Moon
-    mx, my = 2925, 790
-    dist = np.hypot(X - mx, Y - my)
-    img += (np.exp(-dist / 190) * 0.5 + np.exp(-dist / 620) * 0.22)[..., None] * np.array((176, 190, 206))
-    face = np.clip((58 - dist) / 2.5, 0, 1)[..., None]
-    seas = np.clip(gaussian_filter(noise(24, 3, 1.5), 4) * 0.22, 0, 0.28)[..., None]
-    img = img * (1 - face) + np.array((250, 244, 222)) * (1 - seas) * face
-    # Thin cloud lit from behind
-    veil = np.clip(gaussian_filter(noise(5, 5, 1.8), (3, 14)) * 0.34 - 0.12, 0, 0.42) * np.exp(-((Y - 640) / 190.0) ** 2)
-    img = img * (1 - veil[..., None]) + np.array((168, 186, 204)) * veil[..., None]
-    # Three ridges, each darker, the last one bristling with firs
-    xs = np.arange(w)
-    def ridge(base, high, seed, detail):
-        q = np.random.default_rng(seed)
-        out = sum(high / (k + 1) ** 1.25 * np.sin((xs - 445) * (k + 1) * 0.0021 + q.uniform(0, 6.3)) for k in range(detail))
-        return base - np.abs(out) * 0.75
-    for base, high, col, seed, detail in ((930, 210, (96, 126, 152), 2, 14), (985, 130, (62, 92, 116), 6, 12)):
-        line = ridge(base, high, seed, detail)[None, :]
-        a = np.clip((Y - line) / 2.0, 0, 1) * (Y < shore)
-        haze = np.clip((Y - line) / 190, 0, 1)[..., None]
-        img = img * (1 - a[..., None]) + (np.array(col) * (1 - haze * 0.45) + np.array((150, 172, 182)) * haze * 0.45) * a[..., None]
-    q = np.random.default_rng(9)
-    firs = np.full(w, 1000.0)
-    for _ in range(620):
-        c, tall = q.uniform(0, w), q.uniform(40, 118) * (0.62 + 0.38 * abs(math.sin(_ * 1.7)))
-        half = tall * q.uniform(0.2, 0.28)
-        i0, i1 = max(0, int(c - half)), min(w, int(c + half))
-        t = np.abs(np.arange(i0, i1) - c) / half
-        jag = 0.12 * ((t * 7) % 1.0)
-        firs[i0:i1] = np.minimum(firs[i0:i1], 1046 - tall * np.clip(1 - t + jag, 0, 1) - 14 * np.sin(c * 0.002) ** 2)
-    a = np.clip((Y - firs[None, :]) / 1.6, 0, 1) * (Y < shore)
-    img = img * (1 - a[..., None]) + np.array((26, 46, 60)) * a[..., None]
-    # The lake holds the whole picture upside down, with a path of moonlight
-    depth = ys[ys >= shore] - shore
-    src = np.clip(shore - 1 - (depth * 1.25).astype(int), 0, h - 1)
-    ripple = zoom(g.normal(size=(h // 5, w // 30)), (5.1, w / (w // 30)), order=1)[:h, :w]
-    low = img[src].copy()
-    shift = (ripple[shore:shore + len(depth)] * (2 + depth[:, None] * 0.05)).astype(int)
-    low = np.take_along_axis(low, np.clip(X[shore:] + shift, 0, w - 1)[..., None].repeat(3, 2), 1)
-    low = low * 0.72 + np.array((20, 40, 62)) * 0.28
-    near = np.exp(-((X[shore:] - mx) / (40 + depth[:, None] * 0.35)) ** 2) * np.exp(-depth[:, None] / 420)
-    glint = np.clip(ripple[shore:shore + len(depth)] * 0.8 + near * 1.1 - 0.45, 0, 1) * near
-    low = low + glint[..., None] * np.array((104, 108, 100))
-    mist = np.exp(-np.abs(Y - shore) / 26.0)[..., None] * 0.35
-    img[shore:] = low
-    img = img * (1 - mist) + np.array((158, 180, 190)) * mist
-    im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.7))
-    im.save(path, quality=90)
+    img = S.blend([(0, (22, 30, 78)), (300, (46, 50, 112)), (560, (104, 78, 142)), (760, (190, 104, 140)), (900, (244, 146, 118)), (990, (255, 190, 122)), (shore, (255, 208, 146))])
+    img = S.stars(img, 5, 620, 1500, 0.75)
+    img, veil = S.clouds(img, g, glow_at, (255, 158, 122), (92, 70, 128), -0.35, (250, 940), 3, 15, 0.85, 3, 50)
+    img = S.orb(img, glow_at, 0, (255, 240, 200), (255, 206, 138), 330, 0.7)
+    img = S.rays(img, (2500, 1060), (255, 200, 160), 4, 0.09, 1100, (-3.0, -0.14))
+    img = S.orb(img, (1470, 420), 34, (250, 244, 232), (190, 176, 214), 90, 0.35)
+    img = S.lay(img, S.range_(12, 1040, 235, (212, 122, 130), (74, 68, 132), None, 0.42, (240, 160, 136)))
+    img = S.lay(img, S.range_(31, 1050, 120, (124, 82, 116), (46, 52, 100), None, 0.36, (200, 134, 142), 6))
+    img = S.mist(img, 1010, (244, 186, 160), 0.42, 26, 8)
+    img = S.firs(img, 9, shore, 82, (38, 46, 72), (128, 96, 116))
+    img, ripple = S.water(img, shore, (44, 62, 108), 0.86, 3)
+    img = S.glitter(img, shore, glow_at[0], (255, 218, 164), ripple, 90, 0.75)
+    img = S.mist(img, shore + 2, (250, 204, 178), 0.5, 11, 6)
+    S.save(img, path)
+
+
+# --- Painted once, leaf by leaf (see vista.py) ------------------------------
+
+LOW_SUN = (-1.0, -0.2, 0.32)  # from behind the lake, over on the right
+
+
+def _dusk(warm=5.0, cool=1.5):
+    import vista
+    vista.sun(LOW_SUN, warm * 2.6, "#ff9a62", 0.04)
+    vista.sun((-0.8, -0.35, -0.8), cool * 1.5, "#e8a08c", 0.4)
+    vista.sun((0.35, -0.55, -1.0), cool * 1.7, "#8fa4e6", 0.6)
+
+
+def forest(scale, samples):
+    """Spruces behind the camp in two rows, the far one sunk in blue air."""
+    import vista
+    x0, x1, y0, y1, px = -15.0, 17.0, -0.9, 12.1, 84 * scale
+    kinds = [vista.fir(k, 10.0, w) for k, w in ((1, 0.2), (2, 0.17), (3, 0.23), (4, 0.19))]
+    r = random.Random(8)
+
+    def row(spots):
+        for i, (x, z, h) in enumerate(spots):
+            k = h / 10.0
+            vista.place(kinds[i % 4], (x, -0.5, z), r.uniform(0, 6.3), k)
+            vista.trunk((x, -0.5, z), h * 0.97, 0.026 * h)
+    far = [(-14.6 + i * 1.32 + r.uniform(-0.35, 0.35), -9 + r.uniform(-1.5, 1.5), r.uniform(6.4, 10.4) * (1.0 if i < 18 else 0.86)) for i in range(22)]
+    row(far)
+    _dusk(3.2, 1.2)
+    back = vista.shoot(x0, x1, y0, y1, px, samples, ("#7f78b8", 1.0))
+    rows = np.linspace(0.42, 0.72, len(back))
+    vista.haze(back, "#7f7aa8", rows)
+    kit_clear()
+    kinds = [vista.fir(k, 10.0, w) for k, w in ((5, 0.2), (6, 0.18), (7, 0.22), (8, 0.2))]
+    row([(-13.2, -5, 10.6), (-10.4, -4, 9.0), (-7.6, -5.5, 11.6), (-4.9, -4, 9.4), (-2.6, -5, 11.4), (0.6, -6, 11.8), (3.3, -5, 11.2), (6.2, -5.6, 9.6), (8.35, -4.4, 7.0), (10.1, -5.5, 9.3), (11.75, -4.5, 6.9), (13.4, -5.4, 8.2), (15.0, -6, 5.6)])
+    # Bracken and saplings at their feet
+    g = random.Random(2)
+    small = vista.fir(9, 10.0, 0.27)
+    for _ in range(16):
+        x, k = g.uniform(-13, 15), g.uniform(0.11, 0.24)
+        vista.place(small, (x, -0.35, -3.4 + g.uniform(-0.3, 0.3)), g.uniform(0, 6), k)
+    vista.blades([(g.uniform(-15, 15.5), -0.45, -3.4 + g.uniform(-0.6, 0.6), 60, 0.16, g.uniform(1.0, 2.2)) for _ in range(150)], 3, ("#4f6a35", "#6f8040", "#8a8a4c"), width=0.009)
+    _dusk(5.2, 1.7)
+    near = vista.shoot(x0, x1, y0, y1, px, samples, ("#8088c8", 1.25))
+    return over(near, back)
+
+
+def kit_clear():
+    import kit
+    kit.reset()
+    kit.begin("vista")
+
+
+def over(a, b):
+    """One picture with clear parts laid on another."""
+    k, q = a[..., 3:], b[..., 3:]
+    full = k + q * (1 - k)
+    out = np.empty_like(a)
+    out[..., :3] = (a[..., :3] * k + b[..., :3] * q * (1 - k)) / np.maximum(full, 1e-4)
+    out[..., 3:] = full
+    return out
+
+
+def crown(scale, samples):
+    """The leaves of the old tree over the camp, and of the one by the lake."""
+    import vista
+    top = 2 * C.H + 0.1
+    tips = []
+    for i, (pts, w) in enumerate((([(7.3, top + 0.4, 0), (8.7, top + 0.85, 0.1), (10.6, top + 1.0, 0), (12.6, top + 1.45, 0)], [0.24, 0.18, 0.12, 0.05]),
+                                  ([(7.3, top + 0.9, 0), (6.2, top + 1.9, 0), (4.4, top + 2.4, 0)], [0.22, 0.14, 0.06]),
+                                  ([(7.4, top + 1.4, 0), (8.6, top + 2.2, 0), (10.0, top + 3.1, 0)], [0.2, 0.13, 0.05]),
+                                  ([(18.1, 5.4, 0), (17.0, 6.4, 0), (15.5, 6.9, 0)], [0.14, 0.1, 0.04]),
+                                  ([(18.2, 5.8, 0), (19.5, 6.8, 0), (21.0, 7.2, 0)], [0.14, 0.09, 0.04]),
+                                  ([(18.2, 6.0, 0), (18.4, 7.2, 0), (18.9, 8.4, 0)], [0.17, 0.12, 0.05]))):
+        tips += vista.limb(pts, w, 11 + i, 3, 2)
+    r = random.Random(4)
+    blobs = [(x, y + 0.1, z + r.uniform(-0.3, 0.3), *(q * r.uniform(0.32, 0.5) for q in (1.3, 0.8, 1.1))) for x, y, z in tips]
+    # Two wide domes, flat below, filled with bunches of every size
+    for mx, my, w, h, n in ((8.3, top + 1.35, 5.6, 2.5, 120), (18.4, 6.7, 3.5, 2.2, 62)):
+        for _ in range(n):
+            a, k = r.uniform(0, math.pi), r.uniform(0.25, 1.0) ** 0.5
+            q = r.uniform(0.34, 0.8) * (1.12 - 0.4 * k)
+            x = mx + math.cos(a) * w * k * r.uniform(0.9, 1.06)
+            y = my + math.sin(a) ** 0.8 * h * k * (0.82 + 0.18 * math.sin(x * 2.3))
+            blobs.append((x, y, r.uniform(-0.9, 0.7), q * 1.25, q * 0.72, q))
+    vista.place(vista.leaves("oak", blobs, 3600, 0.066, ("#557a38", "#7a9a44", "#3f6030", "#9aa548"), 5))
+    _dusk(6.0, 1.9)
+    return vista.shoot(1.5, 23.0, 5.0, 11.4, 100 * scale, samples, ("#8a88c8", 1.2))
+
+
+def verge(scale, samples):
+    """Long grass and wild flowers along the front."""
+    import vista
+    r = random.Random(12)
+    spots = []
+    for _ in range(330):
+        x = r.uniform(-14, 13.9)
+        thick = 0.5 + 0.5 * math.sin(x * 0.9) * math.sin(x * 0.37 + 1)
+        spots.append((x, -0.28, r.uniform(-0.25, 0.25), int(30 + 70 * thick), 0.1 + 0.08 * thick, 0.55 + 0.75 * thick))
+    vista.blades(spots, 6, ("#5f7a38", "#7f8f45", "#4a6431", "#a39a58"), (0.14, 0.42), 0.006)
+    heads = []
+    for _ in range(17):
+        x, n = r.uniform(-13, 13), r.randint(3, 14)
+        heads += [(x + r.gauss(0, 0.34), r.uniform(-0.08, 0.17), 0.3) for _ in range(n)]
+    vista.flowers(heads, 7, ("#f0e6d8", "#e9b6d0", "#b79ae0", "#f2cf5e"), 0.034)
+    _dusk(5.0, 2.2)
+    return vista.shoot(-14, 14, -0.35, 0.4, 100 * scale, samples, ("#8a90c4", 1.1))
+
+
+VISTAS = {"forest": forest, "crown": crown, "verge": verge}
 
 
 def build():

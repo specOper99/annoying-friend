@@ -94,12 +94,7 @@ def build():
     # Skylight in the slope
     k = 0.52
     at = (3.72, KNEE + rise * k, C.BACK + run * k + 0.09)
-    dusk, dr = canvas(200, 160, "#5a6c93")
-    for i in range(160):
-        dr.line((0, i, 200, i), fill=tuple(int(a + (b - a) * i / 160) for a, b in zip((58, 80, 122), (190, 150, 140))))
-    dr.ellipse((132, 26, 162, 56), fill="#f6ecd0")
-    for x, y in ((30, 30), (70, 54), (100, 22), (48, 84)):
-        dr.ellipse((x, y, x + 4, y + 4), fill="#f6ecd0")
+    dusk = C.outlook(at[0], at[1], 0.78, 0.6, 260)
     panel(0.78, 0.6, at, flat("attic_sky", dusk, 0.2, 0.9), (lean, 0, 0))
     up = lambda h: (at[1] + math.cos(lean) * h, at[2] + math.sin(lean) * h)
     for h in (-0.32, 0.32):

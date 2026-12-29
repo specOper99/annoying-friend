@@ -19,8 +19,8 @@ def coat(x, y, z, w, h, mat):
 
 def build():
     C.shell("hall", 13, 20, 0,
-            wallpaper=printed("wp_hall", damask("#7c8452", "#969c66", "#72794a"), (0.4, 0.6), 0.8),
-            dado=wood("#7a4526", "#45260f", "y"), floor_mat=("#9a6236", "#5e3519"))
+            wallpaper=printed("wp_hall", damask("#c9a860", "#dcc080", "#c09d54"), (0.4, 0.6), 0.8),
+            dado=paint(*C.DADO["hall"]), floor_mat=("#9a6236", "#5e3519"))
     begin("hall")
     brass = metal("#b98d45")
     # Coat hooks by the door

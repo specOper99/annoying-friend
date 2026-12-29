@@ -79,7 +79,14 @@ only what has to move:
 - `data/moods.json` holds, for each place, the colours of the light on people,
   lamp beams (`pendants`), haloes (`glows`), flickering lamps (`live`) and the
   weather. It is separate from the level files, because changing those makes
-  saved days in progress unusable.
+  saved days in progress unusable. `layers` places trees, rooftops and grass
+  between the sky and the set, and says how much they sway; `smoke` lists
+  chimneys.
+- `art/vista.py` models what is in those layers leaf by leaf and tile by tile,
+  lights it like the set and keeps it as a picture. Each place lists its own in
+  `VISTAS`, next to its `backdrop` (`art/skies.py` has the clouds, stars,
+  mountains and water). The windows show the same pictures, so run
+  `python art/vista.py <place>` before `python art/bake.py <place>`.
 - Each storey has its own sun and render layer, so shadows stay on their floor.
 - The prop you are about to use gets an outline: `outline_mask.gdshader` marks
   it in the stencil buffer and `outline.gdshader` draws round it.
@@ -101,7 +108,7 @@ A level is a file in `data/levels` plus a set of baked rooms in
    Prank spots need ids no other level uses, since the prank book is shared.
    A spot with `lantern` can be blown out to make the room it names dark for a
    while, `wet` marks water to fall into (`soft` makes it foam balls), and
-   `night` turns on the moonlight. A spot with `dial` turns the machine it names
+   `night` lights the fireflies and sparks. A spot with `dial` turns the machine it names
    up to full power for a while: that needs a prank with the item `power` on the
    machine, drowns out footsteps in the room, and makes any other prank waiting
    in the machine worth more.
