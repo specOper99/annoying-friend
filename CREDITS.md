@@ -13,6 +13,12 @@ Mixed by `art/sounds.py` from recordings in the public domain (CC0 1.0):
 The nonsense everybody talks is made with [Flite](http://cmuflite.org) and its
 voices, by Carnegie Mellon University.
 
+## Unpacking
+
+`web/xz.js` is [xz-decompress](https://github.com/httptoolkit/xz-decompress) 0.2.3,
+based on xzwasm by Steve Sanderson, with walloc by Igalia (all MIT) and xz-embedded
+by Lasse Collin and Igor Pavlov (public domain).
+
 ## Lettering
 
 Titan One, Caveat Brush and Fredoka, under the SIL Open Font License (see `fonts`).

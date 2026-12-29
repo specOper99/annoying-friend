@@ -44,10 +44,16 @@ var air_db := 0.0
 var unheard: Array[AudioStream] = [] # not yet handed to the browser
 var local: Array[String] = [] # names that belong to the level on stage
 var tab_watcher: JavaScriptObject
+## In a browser the sounds arrive while the title is already up.
+var arriving := LevelPack.new("sounds", "res://assets/sounds/tap.wav")
+var retry_in := 8.0
 
 
 func _ready() -> void:
-	_collect("res://assets/sounds")
+	if arriving.state == LevelPack.READY:
+		_collect("res://assets/sounds")
+	else:
+		arriving.start()
 	for i in VOICES:
 		voices.append(_voice())
 	air = AudioStreamPlayer.new()
@@ -93,7 +99,14 @@ func enter(place: String) -> void:
 	local = []
 	if place != "house":
 		local = _collect("res://assets/" + place)
-	air.stream = sounds.get("air", sounds.air_house)[0]
+	_start_air()
+
+
+func _start_air() -> void:
+	var here: Array = sounds.get("air", sounds.get("air_house", []))
+	if here.is_empty():
+		return # still on its way
+	air.stream = here[0]
 	air.stream.loop = true
 	air.volume_db = HUSHED
 	air.play()
@@ -155,6 +168,17 @@ func hum(called: String, at := Vector3.INF, db := 0.0, pitch := 1.0) -> void:
 
 ## Once a frame. `running` is off while the game is paused.
 func tick(delta: float, running: bool) -> void:
+	if arriving.state == LevelPack.LOADING:
+		arriving.poll()
+		if arriving.state == LevelPack.READY:
+			_collect("res://assets/sounds")
+			if not air.playing:
+				_start_air()
+	elif arriving.state == LevelPack.FAILED:
+		retry_in -= delta
+		if retry_in <= 0.0:
+			retry_in = 8.0
+			arriving.start()
 	if running:
 		for i in range(waiting.size() - 1, -1, -1):
 			var one := waiting[i]

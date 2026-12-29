@@ -29,6 +29,7 @@ progress::-moz-progress-bar { background: #f2b544; border-radius: 5px; }
 <progress id="bar" max="1" value="0"></progress>
 </div>
 <div id="turn">Turn your phone sideways for a better view</div>
+<script src="xz.js"></script>
 <script src="$GODOT_URL"></script>
 <script>
 {
@@ -42,30 +43,62 @@ progress::-moz-progress-bar { background: #f2b544; border-radius: 5px; }
 		note.textContent = 'The game could not start: ' + (err && err.message || err);
 	};
 
-	// The engine ships gzipped as engine.bin (see tools/export_web.sh). Hand it
-	// to the loader unpacked when it asks for the .wasm file.
+	// Everything large is squeezed with xz (see tools/export_web.sh), and only
+	// unpacked here. A download runs on by itself, whether or not anybody is ready
+	// to unpack it: the unpacker takes them one at a time.
+	const SIZES = {}; /* set by tools/export_web.sh */
+	const STALLED = 30000;
 	const realFetch = window.fetch.bind(window);
-	window.fetch = async (request, options) => {
-		const url = String(request && request.url || request);
-		if (!url.endsWith('.wasm')) {
-			return realFetch(request, options);
-		}
-		const reply = await realFetch(url.replace(/[^/]*\.wasm$/, 'engine.bin'), options);
+	const get = async (name, progress, broke) => {
+		const stop = new AbortController();
+		let timer;
+		const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), STALLED); };
+		alive();
+		const reply = await realFetch(name, { signal: stop.signal });
 		if (!reply.ok) {
-			throw new Error('engine download failed (' + reply.status + ')');
+			clearTimeout(timer);
+			throw new Error(name + ': status ' + reply.status);
 		}
+		const reader = reply.body.getReader();
 		let got = 0;
-		const count = new TransformStream({
-			transform(chunk, out) {
-				got += chunk.length;
-				bar.value = Math.min(1, got / window.ENGINE_BYTES);
-				out.enqueue(chunk);
+		const arriving = new ReadableStream({
+			async start(out) {
+				try {
+					for (;;) {
+						const { done, value } = await reader.read();
+						if (done) break;
+						alive();
+						got += value.length;
+						progress(got / SIZES[name]);
+						out.enqueue(value);
+					}
+					if (got !== SIZES[name]) throw new Error(name + ' ended early');
+					out.close();
+				} catch (err) {
+					out.error(err);
+					broke(err); // the unpacker does not always pass it on
+				}
+				clearTimeout(timer);
 			},
 		});
-		const body = reply.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip'));
-		return new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
+		return new window['xz-decompress'].XzReadableStream(arriving);
 	};
-	window.ENGINE_BYTES = 1e7; /* set by tools/export_web.sh */
+
+	// Hand the engine its two files unpacked when it asks for them.
+	const first = { 'index.wasm': 0, 'index.pck': 0 };
+	window.fetch = async (request, options) => {
+		const name = String(request && request.url || request).split('/').pop();
+		if (!(name in first)) {
+			return realFetch(request, options);
+		}
+		const file = name === 'index.wasm' ? 'engine.bin' : name;
+		const body = await get(file, (part) => {
+			first[name] = part * SIZES[file];
+			bar.value = (first['index.wasm'] + first['index.pck']) / (SIZES['engine.bin'] + SIZES['index.pck']);
+			if (part >= 1 && name === 'index.pck') window.gameParts.start('sounds');
+		}, () => fail(new Error('the download broke off. Reload the page to try again.')));
+		return new Response(body, { headers: { 'Content-Type': name === 'index.wasm' ? 'application/wasm' : 'application/octet-stream' } });
+	};
 
 	// Progress is one JSON text, written by scripts/progress.gd. It lives in this
 	// browser and, on claude.ai, also in the player's own private document there,
@@ -127,39 +160,23 @@ progress::-moz-progress-bar { background: #f2b544; border-radius: 5px; }
 		}
 	})().catch((err) => console.warn('No progress from the account:', err));
 
-	// The art of every level but the first, asked for by scripts/level_pack.gd.
+	// What the first download leaves out, asked for by scripts/level_pack.gd.
 	const parts = {};
-	const STALLED = 30000;
 	window.gameParts = {
 		start(name) {
+			if (parts[name] && parts[name].state !== 'failed') return true;
 			const part = parts[name] = { state: 0, bytes: null };
 			(async () => {
-				const stop = new AbortController();
-				let timer;
-				const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), STALLED); };
-				alive();
 				try {
-					const reply = await realFetch(name + '.pck', { signal: stop.signal });
-					if (!reply.ok) throw new Error('status ' + reply.status);
-					const size = window.PART_BYTES[name] || 1e7;
-					const chunks = [];
-					let got = 0;
-					const reader = reply.body.getReader();
-					for (;;) {
-						const { done, value } = await reader.read();
-						if (done) break;
-						alive();
-						chunks.push(value);
-						got += value.length;
-						part.state = Math.min(1, got / size);
-					}
-					part.bytes = await new Blob(chunks).arrayBuffer();
+					part.bytes = await new Promise((whole, broke) => {
+						get(name + '.pck', (done) => { part.state = Math.min(1, done); }, broke)
+							.then((body) => new Response(body).arrayBuffer()).then(whole, broke);
+					});
 					part.state = 'ready';
 				} catch (err) {
 					console.warn('Could not fetch ' + name + ':', err);
 					part.state = 'failed';
 				}
-				clearTimeout(timer);
 			})();
 			return true;
 		},
@@ -170,7 +187,6 @@ progress::-moz-progress-bar { background: #f2b544; border-radius: 5px; }
 			return bytes;
 		},
 	};
-	window.PART_BYTES = {}; /* set by tools/export_web.sh */
 
 	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
 	if (missing.length) {

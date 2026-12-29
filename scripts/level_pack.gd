@@ -1,19 +1,25 @@
 class_name LevelPack
 extends RefCounted
-## The art of a level that is not part of the first download. In a browser it is
-## fetched by web/shell.html on request; everywhere else it is already there.
+## A part of the game that the first download leaves out: the art of a level, or
+## the sounds. In a browser web/shell.html fetches it on request; everywhere else
+## it is already there.
 
 enum { MISSING, LOADING, READY, FAILED }
 
-var level: LevelData
+var called: String # the name of its file
 var state := MISSING
 var done := 0.0 # how much has arrived, 0 to 1
 
 
-func _init(for_level: LevelData) -> void:
-	level = for_level
-	if ResourceLoader.exists("res://assets/%s/backdrop.webp" % level.raw.get("place", "house")):
+## `proof` is a file that is there once the part is.
+func _init(its_name: String, proof: String) -> void:
+	called = its_name
+	if ResourceLoader.exists(proof):
 		state = READY
+
+
+static func of(level: LevelData) -> LevelPack:
+	return LevelPack.new(level.raw.id, "res://assets/%s/backdrop.webp" % level.raw.get("place", "house"))
 
 
 ## Everyone in a level, by the name of their model.
@@ -46,9 +52,9 @@ func poll() -> void:
 
 func _mount() -> bool:
 	var parts := JavaScriptBridge.get_interface("gameParts")
-	var bytes := JavaScriptBridge.js_buffer_to_packed_byte_array(parts.take(level.raw.id))
+	var bytes := JavaScriptBridge.js_buffer_to_packed_byte_array(parts.take(called))
 	# In memory only: the browser's own cache keeps the download.
-	var path := OS.get_temp_dir().path_join(level.raw.id + ".pck")
+	var path := OS.get_temp_dir().path_join(called + ".pck")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null or not file.store_buffer(bytes):
 		return false
@@ -59,4 +65,4 @@ func _mount() -> bool:
 func _ask(what: String) -> Variant:
 	if not OS.has_feature("web"):
 		return null
-	return JavaScriptBridge.eval("window.gameParts ? window.gameParts.%s(%s) : null" % [what, JSON.stringify(level.raw.id)], true)
+	return JavaScriptBridge.eval("window.gameParts ? window.gameParts.%s(%s) : null" % [what, JSON.stringify(called)], true)

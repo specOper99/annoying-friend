@@ -68,7 +68,7 @@ func _ready() -> void:
 	for path: String in LEVELS:
 		var one := LevelData.load_file(path)
 		levels[one.raw.id] = one
-		packs[one.raw.id] = LevelPack.new(one)
+		packs[one.raw.id] = LevelPack.of(one)
 	_build_stage()
 	hud = Hud.new()
 	add_child(hud)

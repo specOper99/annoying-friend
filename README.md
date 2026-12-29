@@ -160,5 +160,16 @@ A level is a file in `data/levels` plus a set of baked rooms in
    Godot stores the textures three times as large.
 3. Add the file to `LEVELS` in `scripts/main.gd`.
 4. List its art in `exclude_filter` in `export_presets.cfg`. Only the first level
-   comes with the game; `tools/export_web.sh` packs each of the others into
-   `<level id>.pck`, which the browser fetches when the level is picked.
+   comes with the game; the others are fetched when somebody picks them.
+
+## Keeping it small
+
+`tools/export_web.sh` builds what the browser loads: `engine.bin` and `index.pck`
+for the title screen and the first level, `sounds.pck` while the title is up, and
+one `<level id>.pck` for each other level. It prints how large each one is.
+
+- `tools/pack.gd` sorts the files. Pictures go in as `art/` made them, because
+  the imported ones are half as large again; `scripts/view/picture_loader.gd` does
+  the rest of the import on arrival, and `tests/pictures.gd` checks that both look
+  the same. Models are rounded to an eighth of a millimetre.
+- `xz` then squeezes each part, and `web/shell.html` unpacks it with `web/xz.js`.
