@@ -16,7 +16,9 @@
   "results": { "gold": "Baz has cancelled your membership!", "won": "Baz needs a rest day", "lost": "Baz has signed you both up for a year" },
   "time_limit": 330,
   "lives": 3,
-  "medals": { "bronze": 110, "silver": 300, "gold": 600 },
+  "nerves": { "walk": 1.65, "chase": 3.05, "notice": 1.0, "hearing": 2.6, "search": 2.5, "fume": 18 },
+  "was": [2831308330],
+  "medals": { "bronze": 110, "silver": 270, "gold": 470 },
   "bounds": [0.4, 19.6],
   "rooms": [
     { "id": "lockers",  "name": "Locker room",  "floor": 0, "x": [0, 5.5] },
@@ -107,7 +109,7 @@
     { "item": "net",     "spot": "bar_floor",   "name": "Nothing but Baz",   "category": "tangled",  "trigger": "walk", "points": 25, "react": "net",      "time": 4.5, "line": "Is this the CLIMBING class?" }
   ],
   "bystanders": [
-    { "id": "tiny", "name": "Tiny", "model": "tiny", "resident": true, "person": true, "start": [0, 12.7], "speed": 1.2, "trips_on": ["slip", "sticky", "tangled", "powdery"], "penalty": 25, "witness": 10,
+    { "id": "tiny", "name": "Tiny", "model": "tiny", "resident": true, "person": true, "start": [0, 12.7], "speed": 1.2, "trips_on": ["slip", "sticky", "tangled", "powdery"], "penalty": 20, "witness": 10,
       "witness_line": "Bro. BRO!", "hit_line": "My GAINS!", "chat_line": "Bro, that's a pencil.", "yell": "RAAAAAAGH!",
       "startle": { "text": "Cheer Tiny on (loud!)", "stay": 3.5, "cooldown": 35, "line": "Who's lifting louder than ME?" },
       "route": [
@@ -116,14 +118,14 @@
         { "at": [0, 15.2], "stay": 12, "pose": "idle", "line": "One kale. Hold the everything." },
         { "at": [0, 12.7], "stay": 20, "pose": "press" }
       ] },
-    { "id": "pearl", "name": "Nana Pearl", "model": "pearl", "resident": true, "person": true, "start": [1, 7.0], "speed": 1.3, "trips_on": ["slip", "sticky", "tangled", "powdery"], "penalty": 40, "witness": 10,
+    { "id": "pearl", "name": "Nana Pearl", "model": "pearl", "resident": true, "person": true, "start": [1, 7.0], "speed": 1.3, "trips_on": ["slip", "sticky", "tangled", "powdery"], "penalty": 25, "witness": 10,
       "witness_line": "Marvellous! Do it again!", "hit_line": "Oof! My good hip!", "chat_line": "Knees UP, young man!",
       "route": [
         { "at": [1, 7.0], "stay": 24, "pose": "aerobics" },
         { "at": [1, 17.4], "stay": 18, "pose": "aerobics", "line": "And stretch! And two! And three!" },
         { "at": [1, 13.6], "stay": 14, "pose": "aerobics" }
       ] },
-    { "id": "coach", "name": "Coach Dee", "model": "coach", "speed": 1.5, "arrives": [60, 190], "trips_on": ["slip", "sticky", "tangled", "powdery"], "penalty": 40, "witness": 15,
+    { "id": "coach", "name": "Coach Dee", "model": "coach", "speed": 1.5, "arrives": [60, 190], "trips_on": ["slip", "sticky", "tangled", "powdery"], "penalty": 35, "witness": 15,
       "coming": "Coach Dee is doing her rounds. Clear the floors, or give her a show!", "busy": "is doing her rounds",
       "bell_line": "Looking STRONG, everybody!", "chat_line": "Did you wipe that down?", "witness_line": "THAT's going in the newsletter!", "hit_line": "Coach down!", "leave_line": "Hydrate!",
       "route": [

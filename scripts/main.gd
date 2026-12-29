@@ -681,7 +681,7 @@ func _show_baz(delta: float) -> void:
 		lift = -0.7 + baz_view.drop * CharacterView.SIZE # up to his waist
 	baz_lift = lerpf(baz_lift, lift, minf(1.0, delta * 9.0))
 	_place(baz_view, sim.baz, sim.baz_pos() + Vector2(0, baz_lift), depth, delta)
-	baz_view.temper = sim.fuming / GameSim.FUME_TIME
+	baz_view.temper = sim.fuming / sim.nerve("fume")
 	baz_view.show_pose(pose, sim.baz.facing, delta)
 	_show_sight()
 

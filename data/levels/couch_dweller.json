@@ -3,8 +3,10 @@
   "title": "Day 94 on the Couch",
   "intro": "Baz came to stay for two nights. That was three months ago.",
   "time_limit": 330,
-  "lives": 3,
-  "medals": { "bronze": 80, "silver": 180, "gold": 360 },
+  "lives": 4,
+  "nerves": { "walk": 1.55, "chase": 2.7, "notice": 1.4, "hearing": 2.2, "search": 2.0, "fume": 22 },
+  "was": [1815806293],
+  "medals": { "bronze": 80, "silver": 180, "gold": 310 },
   "bounds": [0.4, 19.6],
   "floor_bounds": { "2": [0.4, 5.6] },
   "rooms": [
@@ -89,7 +91,7 @@
     { "item": "soap",       "spot": "doormat",     "name": "Unwelcome mat",       "category": "slip",   "trigger": "walk", "points": 25, "react": "slip",  "time": 3.0, "line": "The PIZZA!" }
   ],
   "bystanders": [
-    { "id": "cat", "name": "Biscuit", "resident": true, "flap": true, "start": [0, 8.0], "speed": 1.2, "trips_on": ["slip"], "penalty": 15,
+    { "id": "cat", "name": "Biscuit", "resident": true, "flap": true, "start": [0, 8.0], "speed": 1.2, "trips_on": ["slip"], "penalty": 10,
       "hit_line": "Mrrrow!",
       "startle": { "text": "Startle Biscuit (loud!)", "stay": 3.5, "cooldown": 30, "line": "Biscuit? What was that?" },
       "route": [
@@ -99,14 +101,14 @@
         { "at": [1, 16.4], "stay": 24, "pose": "loaf" },
         { "at": [1, 8.3], "stay": 24, "pose": "sit" }
       ] },
-    { "id": "landlady", "name": "Mrs. Crumb", "speed": 1.35, "arrives": [55, 165], "trips_on": ["slip", "sticky", "messy"], "penalty": 40, "witness": 15,
+    { "id": "landlady", "name": "Mrs. Crumb", "speed": 1.35, "arrives": [55, 165], "trips_on": ["slip", "sticky", "messy"], "penalty": 25, "witness": 15,
       "bell_line": "Inspection! Only me!", "chat_line": "And who might YOU be, young man?", "witness_line": "Well, I NEVER!", "hit_line": "This is going in the report!", "leave_line": "I'll be back.",
       "route": [
         { "at": [0, 15.6], "stay": 4, "pose": "inspect", "line": "Hmm. Dusty." },
         { "at": [0, 8.9], "stay": 7, "pose": "inspect", "line": "Is that couch... occupied?" },
         { "at": [1, 14.3], "stay": 6, "pose": "inspect", "line": "I'm writing this down." }
       ] },
-    { "id": "driver", "name": "Pip", "speed": 2.2, "trips_on": ["slip", "sticky", "messy"], "penalty": 25, "witness": 10,
+    { "id": "driver", "name": "Pip", "speed": 2.2, "trips_on": ["slip", "sticky", "messy"], "penalty": 20, "witness": 10,
       "door": [0, 19.55], "patience": 13, "served_line": "Moon Pizza! Enjoy!", "witness_line": "Ha! Best delivery ever!", "hit_line": "The pepperoni!", "leave_line": "Bye now!",
       "route": [ { "at": [0, 16.2], "stay": 3.5, "pose": "carry", "line": "Hello? Pizza?" } ] }
   ],

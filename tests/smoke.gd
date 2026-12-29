@@ -37,7 +37,7 @@ func _run() -> void:
 	print("Bystanders involved: ", seen.keys())
 	print("Smoke run finished: ", main.sim.result)
 	var ok: bool = main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
-	ok = await _watch(main, 7) and ok
+	ok = await _watch(main) and ok
 	# Come back later: the record is there, and so is a day left halfway.
 	main.set_physics_process(true)
 	main._begin()
@@ -46,13 +46,14 @@ func _run() -> void:
 		await process_frame
 	main._press(KEY_ESCAPE)
 	main._to_title()
+	var found: int = main.progress.pranks.size()
 	var left: float = main.sim.time_left
 	var score: int = main.progress.best("couch_dweller").score
 	main.free()
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
-	var kept: bool = main.progress.best("couch_dweller").score == score and score > 0 and main.progress.pranks.size() == 7
+	var kept: bool = main.progress.best("couch_dweller").score == score and score > 0 and main.progress.pranks.size() == found and found >= 5
 	kept = kept and main.level.raw.id == "couch_dweller"
 	main._continue()
 	kept = kept and main.sim.pockets == {"glue": 2} and is_equal_approx(main.sim.time_left, left)
@@ -73,7 +74,7 @@ func _run() -> void:
 		await process_frame
 	print("Seaside finished: ", main.sim.result)
 	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
-	ok = await _watch(main, 8) and ok
+	ok = await _watch(main) and ok
 	kept = kept and main.progress.best("seaside").medal == "gold" and main.progress.open_day(main.levels.couch_dweller) != null
 	# And a night in the woods.
 	main._to_title()
@@ -87,7 +88,7 @@ func _run() -> void:
 		await process_frame
 	print("Camp finished: ", main.sim.result)
 	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.won
-	ok = await _watch(main, 8) and ok
+	ok = await _watch(main) and ok
 	kept = kept and main.progress.best("camp").medal == main.sim.result.medal and main.progress.best("seaside").medal == "gold"
 	# Then a day at the gym.
 	main._to_title()
@@ -101,7 +102,7 @@ func _run() -> void:
 		await process_frame
 	print("Gym finished: ", main.sim.result)
 	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
-	ok = await _watch(main, main.sim.result.best_chain) and ok
+	ok = await _watch(main) and ok
 	kept = kept and main.progress.best("gym").medal == "gold" and main.progress.best("camp").medal != ""
 	# And a night on the train.
 	main._to_title()
@@ -115,7 +116,7 @@ func _run() -> void:
 		await process_frame
 	print("Train finished: ", main.sim.result)
 	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
-	ok = await _watch(main, main.sim.result.best_chain) and ok
+	ok = await _watch(main) and ok
 	kept = kept and main.progress.best("train").medal == "gold" and main.progress.best("gym").medal == "gold"
 	# And a week on safari.
 	main._to_title()
@@ -129,7 +130,7 @@ func _run() -> void:
 		await process_frame
 	print("Safari finished: ", main.sim.result)
 	ok = ok and main.mode == main.Mode.RESULT and main.sim.result.medal == "gold"
-	ok = await _watch(main, main.sim.result.best_chain) and ok
+	ok = await _watch(main) and ok
 	kept = kept and main.progress.best("safari").medal == "gold" and main.progress.best("train").medal == "gold"
 	main.hud.show_book(main.progress)
 	print("All levels kept: ", kept)
@@ -164,7 +165,7 @@ func _learn(main: Node) -> bool:
 
 
 ## Watches the highlights from the results, which must change nothing.
-func _watch(main: Node, pranks: int) -> bool:
+func _watch(main: Node) -> bool:
 	var day: GameSim = main.sim
 	var before: String = main.progress.to_text()
 	main.hud.highlights_pressed.emit()
@@ -179,4 +180,4 @@ func _watch(main: Node, pranks: int) -> bool:
 	main.set_physics_process(false)
 	shown.erase("")
 	print("Highlights: %d pranks in %d s" % [shown.size(), frames / 60])
-	return shown.size() == pranks and main.mode == main.Mode.RESULT and main.sim == day and main.progress.to_text() == before
+	return shown.size() == int(day.result.best_chain) and main.mode == main.Mode.RESULT and main.sim == day and main.progress.to_text() == before

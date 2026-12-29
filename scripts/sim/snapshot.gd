@@ -23,7 +23,8 @@ static func take(sim: GameSim) -> Dictionary:
 ## or was taken under other rules (an older version of the level, say).
 static func restore(level: LevelData, saved: Dictionary) -> GameSim:
 	var sim := GameSim.new(level)
-	if saved.get("rules") != _fingerprint(sim):
+	var older: bool = saved.get("rules") != _fingerprint(sim)
+	if older and not _is_kin(level, saved.get("rules")):
 		return null
 	var parts: Array = [[sim, saved.get("sim")], [sim.player, saved.get("player")], [sim.baz, saved.get("baz")]]
 	for group: Array in [["doors", sim.doors], ["bystanders", sim.bystanders], ["actors", sim.bystanders.map(func(who: Bystander) -> Actor: return who.actor)]]:
@@ -35,7 +36,15 @@ static func restore(level: LevelData, saved: Dictionary) -> GameSim:
 	for part: Array in parts:
 		if not _write(part[0], part[1]):
 			return null
+	if older:
+		sim.lives += int(level.raw.lives) - 3 # every level had three then
 	return sim
+
+
+## A level that was only re-balanced lists what it used to be under "was", so
+## that a day somebody began before that can go on.
+static func _is_kin(level: LevelData, rules: Variant) -> bool:
+	return rules is int and level.raw.get("was", []).any(func(old: float) -> bool: return int(old) == rules)
 
 
 ## As text, for a JSON file.

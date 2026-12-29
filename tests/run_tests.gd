@@ -146,8 +146,8 @@ func test_sight_hiding_and_capture() -> void:
 	sim.player.place(0, 9.0)
 	sim.step(DT, {})
 	check(sim.state == GameSim.Baz.NOTICE, "seen in front of him")
-	run_for(sim, 3.0)
-	check(sim.lives == 2 and sim.times_caught == 1, "standing still gets you caught")
+	run_for(sim, 3.5)
+	check(sim.lives == 3 and sim.times_caught == 1, "standing still gets you caught")
 	sim = new_sim()
 	sim.baz.place(0, 11.0)
 	sim.player.place(0, 12.2)
@@ -200,7 +200,7 @@ func test_chase_can_be_escaped_by_ladder() -> void:
 			input = {"climb": 1} if sim.player.x < 0.7 else {"move": -1.0}
 		sim.step(DT, input)
 	check(sim.times_spotted == 1 and sim.times_caught == 0, "spotted but got away")
-	check(sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE], "he goes back to his day")
+	check(run_until(sim, func() -> bool: return sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE], 3.0), "he goes back to his day")
 
 
 func test_pets_and_visitors_set_off_floor_traps() -> void:
@@ -373,8 +373,8 @@ func test_hideout_is_out_of_reach() -> void:
 	check(sim.times_spotted >= 1 and sim.times_caught == 0, "he saw you go but cannot follow")
 	run_for(sim, 10.0, {"move": 1.0})
 	check(sim.player.x == 5.6 and sim.player.room_id() == "attic", "it has walls")
-	run_for(sim, 3.0)
-	check(sim.lives == 3 and sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE], "he gets on with his day")
+	run_for(sim, 5.0)
+	check(sim.lives == 4 and sim.state in [GameSim.Baz.WALK, GameSim.Baz.USE], "he gets on with his day")
 
 
 func test_periscope_pipe_and_trunk() -> void:
@@ -815,7 +815,7 @@ func test_a_crowd_makes_it_better() -> void:
 	pearl.step = 1
 	pearl.mood = Bystander.Mood.WALK
 	run_for(sim, 1.0)
-	check(pearl.mood == Bystander.Mood.HURT and sim.score == 0, "but tripping Pearl costs dearly")
+	check(pearl.mood == Bystander.Mood.HURT and sim.score == 10, "but tripping Pearl costs dearly")
 	run_for(sim, 4.0)
 	check(pearl.present(), "she is back on her feet")
 
@@ -1127,6 +1127,38 @@ func test_she_soaks_whoever_comes_first() -> void:
 	other._complete_action({"kind": "call", "spot": "bucket_veranda"})
 	run_for(other, 8.0)
 	check(other.trunk_at() == "bucket_veranda" and other.score == 0, "but never you")
+
+
+## Days begun before the levels were balanced: only numbers changed since, so
+## people can finish them.
+func test_older_days_go_on() -> void:
+	var days: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/old_days.json"))
+	check(days.size() == 6, "one for every level")
+	for id: String in days:
+		var level := LevelData.load_file("res://data/levels/%s.json" % id)
+		var sim := Snapshot.restore(level, Snapshot.unpack(days[id].day))
+		check(sim != null and sim.score == int(days[id].score), "%s opens" % id)
+		if sim == null:
+			continue
+		check(sim.lives <= int(level.raw.lives) and (id != "seaside" or sim.lives == 4), "%s has its hearts" % id)
+		sim.player.place(0, sim.level.raw.player_start[1])
+		run_for(sim, 20.0)
+		check(sim.time_left < 212.0 and Snapshot.restore(level, Snapshot.take(sim)) != null, "%s goes on" % id)
+	var other := LevelData.load_file(LEVEL)
+	check(Snapshot.restore(other, Snapshot.unpack(days.camp.day)) == null, "but not in another house")
+
+
+## See tools/balance.gd for how hard the levels really are.
+func test_every_level_asks_more_than_the_last() -> void:
+	var before: Dictionary = {}
+	for path: String in [LEVEL, SEASIDE, CAMP, GYM, TRAIN, SAFARI]:
+		var sim := GameSim.new(LevelData.load_file(path))
+		var now := {"lives": -sim.lives, "bronze": sim.level.raw.medals.bronze}
+		for what: String in GameSim.NERVES:
+			now[what] = sim.nerve(what) * (-1.0 if what in ["notice", "fume"] else 1.0)
+		for what: String in before:
+			check(now[what] >= before[what], "%s: %s" % [path.get_file(), what])
+		before = now
 
 
 func test_safari_can_be_won_with_gold() -> void:

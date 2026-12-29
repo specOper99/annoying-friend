@@ -167,6 +167,32 @@ A level is a file in `data/levels` plus a set of baked rooms in
 4. List its art in `exclude_filter` in `export_presets.cfg`. Only the first level
    comes with the game; the others are fetched when somebody picks them.
 
+### How hard a level is
+
+Under `nerves` a level says how alert Baz is: how fast he walks and runs, how
+long he gasps before he comes after you, how far away he hears you, how long he
+looks for you, and how long he stays furious. What it leaves out is in `NERVES`
+in `scripts/sim/game_sim.gd`. `lives`, `medals` and what an accident costs
+(`penalty`) do the rest. No level may be milder than the one before it.
+
+`tools/balance.gd` measures the outcome. It lets a crowd of beginners, regulars
+and experts play a level without a plan (`tests/person.gd`), each noticing
+things late and misjudging in their own way, and says how they did:
+
+    godot --headless --path . --script res://tools/balance.gd -- train 60 regular chase=3.6 gold=580
+
+This is how many of 60 to 150 finished with a medal when it was last tuned:
+
+| | House | Seaside | Camp | Gym | Train | Safari |
+|---|---|---|---|---|---|---|
+| Beginners | 84% | 70% | 45% | 44% | 35% | 16% |
+| Regulars | 99% | 92% | 94% | 74% | 74% | 56% |
+| Experts | 100% | 99% | 95% | 77% | 92% | 78% |
+
+Changing a level file ends the days people have in progress there. If only
+numbers changed, add the old fingerprint (`rules` in `Snapshot.take`) to the
+level's `was`, and a day in `tests/old_days.json`, and they can finish them.
+
 ## Keeping it small
 
 `tools/export_web.sh` builds what the browser loads: `engine.bin` and `index.pck`

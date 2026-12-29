@@ -14,8 +14,10 @@
   },
   "results": { "gold": "Baz is taking the early bus home!", "won": "Baz is missing his couch", "lost": "Baz has booked a second week" },
   "time_limit": 330,
-  "lives": 3,
-  "medals": { "bronze": 90, "silver": 220, "gold": 420 },
+  "lives": 4,
+  "nerves": { "walk": 1.6, "chase": 2.75, "notice": 1.35, "hearing": 2.3, "search": 2.2, "fume": 20 },
+  "was": [889702813],
+  "medals": { "bronze": 90, "silver": 220, "gold": 430 },
   "bounds": [0.4, 19.6],
   "rooms": [
     { "id": "galley",   "name": "Galley",    "floor": 0, "x": [0, 6.5] },
@@ -101,7 +103,7 @@
     { "item": "soot",    "spot": "scope",        "name": "Eye of the pirate",   "category": "smudged",  "trigger": "use",  "points": 25, "react": "soot",     "time": 3.5, "line": "Who turned off the SEA?" }
   ],
   "bystanders": [
-    { "id": "gull", "name": "Chips", "model": "gull", "resident": true, "flap": true, "start": [0, 15.3], "speed": 1.0, "trips_on": ["slip", "tangled"], "penalty": 15,
+    { "id": "gull", "name": "Chips", "model": "gull", "resident": true, "flap": true, "start": [0, 15.3], "speed": 1.0, "trips_on": ["slip", "tangled"], "penalty": 10,
       "hit_line": "Kra-AAK!", "yell": "SKRAAAWK!",
       "startle": { "text": "Startle Chips (loud!)", "stay": 3.5, "cooldown": 30, "line": "Oi! Hands off my chips, bird!" },
       "route": [
@@ -110,7 +112,7 @@
         { "at": [0, 11.9], "stay": 12, "pose": "peck" },
         { "at": [0, 17.2], "stay": 20, "pose": "loaf" }
       ] },
-    { "id": "lifeguard", "name": "Kai", "model": "lifeguard", "speed": 1.5, "arrives": [50, 170], "trips_on": ["slip", "sticky", "tangled"], "penalty": 40, "witness": 15,
+    { "id": "lifeguard", "name": "Kai", "model": "lifeguard", "speed": 1.5, "arrives": [50, 170], "trips_on": ["slip", "sticky", "tangled"], "penalty": 30, "witness": 15,
       "coming": "Kai the lifeguard is on the way. Clear the floors, or put on a show!", "busy": "is on patrol",
       "bell_line": "Safety patrol! Nobody panic!", "chat_line": "Sir, is that hat regulation?", "witness_line": "I trained for this. Not THIS.", "hit_line": "Man down! It's ME!", "leave_line": "Stay hydrated!",
       "route": [

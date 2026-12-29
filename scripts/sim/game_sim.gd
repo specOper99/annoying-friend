@@ -12,19 +12,18 @@ const PLAYER_WALK := 3.0
 const PLAYER_SNEAK := 1.5
 const SLIDE := 7.0 # down a chute
 const THROW_TIME := 1.1
-const BAZ_WALK := 1.7
-const BAZ_CHASE := 3.25
+## How alert Baz is, unless the level says otherwise under "nerves": how fast he
+## walks and runs, seconds before he sets off after you, how far away he hears
+## you walk, how long he looks around once he has lost you, and how long he
+## stays too angry to think, which is what chains are made of.
+const NERVES := {"walk": 1.7, "chase": 3.25, "notice": 0.7, "hearing": 3.0, "search": 2.5, "fume": 18.0}
 const SEARCH_TIME := 0.7
 const RIG_TIME := 1.4
 const DISTRACT_TIME := 0.8
-const HEARING := 3.0
 const SLEEP_HEARING := 1.6
 const DOORWAY_SIGHT := 2.5
 const LINK_SIGHT := 4.0
 const CATCH_RANGE := 0.65
-const NOTICE_TIME := 0.7
-const LOOK_AROUND_TIME := 2.5
-const FUME_TIME := 18.0
 const MAX_MULTIPLIER := 3.0
 const POCKETS := 6
 const UNRIG_TIME := 0.9
@@ -734,6 +733,10 @@ func _step_elephant(who: Bystander) -> void:
 
 # --- Baz ------------------------------------------------------------------
 
+func nerve(what: String) -> float:
+	return level.raw.get("nerves", NERVES).get(what, NERVES[what])
+
+
 func _set_state(new_state: Baz, duration := 0.0) -> void:
 	state = new_state
 	state_time = duration
@@ -766,7 +769,8 @@ func _step_baz(dt: float) -> void:
 	if state in [Baz.WALK, Baz.USE, Baz.SUSPICIOUS, Baz.SEARCH, Baz.CHECK, Baz.CHAT]:
 		if can_see_player():
 			times_spotted += 1
-			_set_state(Baz.NOTICE, NOTICE_TIME)
+			_set_state(Baz.NOTICE, nerve("notice"))
+			unseen_time = 0.0
 			_remember_player()
 			_face(player.pos().x)
 			event.emit("spotted", {})
@@ -782,7 +786,7 @@ func _step_baz(dt: float) -> void:
 		Baz.WALK:
 			var spot: Dictionary = level.spots[task.spot]
 			var before := baz.x
-			var arrived := baz.travel(int(spot.floor), task.get("x", spot.x), BAZ_WALK * dt)
+			var arrived := baz.travel(int(spot.floor), task.get("x", spot.x), nerve("walk") * dt)
 			if _held_up(baz, before, dt):
 				return
 			if _crossed_trap(before):
@@ -802,8 +806,10 @@ func _step_baz(dt: float) -> void:
 			if can_see_player():
 				_remember_player()
 				_face(player.pos().x)
-			if state_time == 0.0:
 				unseen_time = 0.0
+			else:
+				unseen_time += dt # gone while he was still gasping
+			if state_time == 0.0:
 				_set_state(Baz.CHASE)
 		Baz.CHASE:
 			_chase(dt)
@@ -914,7 +920,7 @@ func _trigger(prank: Dictionary) -> void:
 	rigged.erase(prank.spot)
 	chain += 1
 	best_chain = maxi(best_chain, chain)
-	fuming = FUME_TIME
+	fuming = nerve("fume")
 	wary[prank.category] = true
 	var before := medal()
 	var boosted: bool = prank.item != "power" and is_running(prank.spot)
@@ -1021,7 +1027,7 @@ func _hears_player() -> bool:
 		return false
 	if player.floor_index == 2 and baz.floor_index == 1:
 		return squirrels == 0.0 and not _task_flag("blind") and absf(player.x - baz.x) < OVERHEAD
-	var radius := SLEEP_HEARING if _task_flag("blind") else HEARING
+	var radius := SLEEP_HEARING if _task_flag("blind") else nerve("hearing")
 	return player.floor_index == baz.floor_index and player.room_id() == baz.room_id() \
 		and absf(player.x - baz.x) < radius
 
@@ -1058,13 +1064,13 @@ func _chase(dt: float) -> void:
 		_catch()
 		return
 	var before := baz.x
-	var arrived := baz.travel(last_seen.floor, last_seen.x, BAZ_CHASE * dt)
+	var arrived := baz.travel(last_seen.floor, last_seen.x, nerve("chase") * dt)
 	if _held_up(baz, before, dt):
 		return
 	if _crossed_trap(before):
 		return
 	if arrived and not can_see_player():
-		_set_state(Baz.SEARCH, LOOK_AROUND_TIME)
+		_set_state(Baz.SEARCH, nerve("search"))
 		event.emit("searching", {})
 
 

@@ -397,7 +397,7 @@ func refresh(sim: GameSim, delta: float) -> void:
 		words = "Fuming! Next prank scores x%s" % str(minf(GameSim.MAX_MULTIPLIER, 1.0 + 0.5 * sim.chain))
 	elif not sim.wary.is_empty():
 		words = "Wary of: " + ", ".join(sim.wary.keys())
-	meter.follow(sim.score, sim.fuming / GameSim.FUME_TIME, words, delta)
+	meter.follow(sim.score, sim.fuming / sim.nerve("fume"), words, delta)
 	baz_now.text = "Baz: " + _baz_status(sim)
 	baz_next.text = "Next: " + sim.next_label()
 	visitor.text = _visitor_status(sim)

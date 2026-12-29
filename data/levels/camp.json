@@ -17,7 +17,9 @@
   "results": { "gold": "Baz is hitchhiking home!", "won": "Baz wants to go indoors", "lost": "Baz has started a scout troop" },
   "time_limit": 330,
   "lives": 3,
-  "medals": { "bronze": 90, "silver": 240, "gold": 480 },
+  "nerves": { "walk": 1.65, "chase": 2.95, "notice": 1.05, "hearing": 2.5, "search": 2.4, "fume": 19 },
+  "was": [3551846295],
+  "medals": { "bronze": 100, "silver": 270, "gold": 500 },
   "bounds": [0.4, 19.6],
   "floor_bounds": { "1": [0.4, 17.6] },
   "rooms": [
@@ -112,7 +114,7 @@
         { "at": [1, 9.0], "stay": 22, "pose": "loaf" },
         { "at": [0, 6.9], "stay": 18, "pose": "loaf" }
       ] },
-    { "id": "ranger", "name": "Ranger Fern", "model": "ranger", "speed": 1.4, "arrives": [50, 170], "trips_on": ["slip", "sticky", "tangled", "messy"], "penalty": 40, "witness": 15,
+    { "id": "ranger", "name": "Ranger Fern", "model": "ranger", "speed": 1.4, "arrives": [50, 170], "trips_on": ["slip", "sticky", "tangled", "messy"], "penalty": 35, "witness": 15,
       "coming": "Ranger Fern is on her way. Clear the paths, or give her a show!", "busy": "is on patrol",
       "bell_line": "Evening! Campfire check!", "chat_line": "Are those badges... home-made?", "witness_line": "THAT's going in the logbook!", "hit_line": "Ranger down!", "leave_line": "Mind the bears!",
       "route": [

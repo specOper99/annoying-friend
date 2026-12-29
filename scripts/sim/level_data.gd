@@ -92,6 +92,9 @@ func validate() -> Array[String]:
 		if spot.has("trunk") and (find_prank("trunk", spot.id).is_empty() or not raw.bystanders.any(func(w: Dictionary) -> bool:
 				return w.route.any(func(stop: Dictionary) -> bool: return stop.get("window", "") == spot.id))):
 			problems.append("nobody ever puts a trunk in %s" % spot.id)
+	for what: String in raw.get("nerves", {}):
+		if not GameSim.NERVES.has(what):
+			problems.append("Baz has no such nerve as %s" % what)
 	for task: Dictionary in raw.routine:
 		if not spots.has(task.spot):
 			problems.append("routine visits unknown spot %s" % task.spot)

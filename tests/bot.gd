@@ -2,12 +2,12 @@ extends RefCounted
 ## Plays a level through the same inputs a person has: a list of errands, done
 ## in order, while steering clear of Baz. Used to prove levels are winnable.
 
-## A day at home that ends in gold, with a chain of seven.
+## A day at home that ends in gold.
 const HOME_PLAN := [
-	["desk", "search"], ["cabinet", "search"], ["shower", "rig"], ["trunk", "search"], ["bath_door", "rig"],
-	["cupboard", "search"], ["sink", "rig"], ["shelf", "search"], ["couch", "rig"],
-	["basket", "rig"], ["stair_top", "rig"], ["toybox", "search"], ["craft"], ["bed", "rig"],
-	["laptop", "distract"],
+	["cabinet", "search"], ["couch", "rig"], ["trunk", "search"], ["desk", "search"], ["bath_door", "rig"], ["shower", "rig"],
+	["cupboard", "search"], ["sink", "rig"], ["shelf", "search"], ["couch", "rig"], ["basket", "rig"], ["sink", "rig"],
+	["laptop", "distract"], ["stair_top", "rig"], ["fridge", "rig"], ["craft"], ["fridge", "rig"], ["bed", "rig"], ["bed", "rig"],
+	["bath_door", "rig"], ["sink", "rig"], ["toybox", "search"],
 ]
 
 ## A day at the seaside that ends in gold.
@@ -36,21 +36,25 @@ const GYM_PLAN := [
 
 ## A night on the train that ends in gold.
 const TRAIN_PLAN := [
-	["shoeshine", "search"], ["van_floor", "rig"], ["stargazer", "rig"], ["writingdesk", "search"], ["knitting", "search"],
-	["basin", "rig"], ["linen", "rig"], ["cord_wash", "pull", "berth"], ["sideboard", "search"], ["larderbox", "search"], ["wedcake", "rig"], ["diner_aisle", "rig"],
-	["lounge_rug", "rig"], ["wingchair", "rig"], ["lounge_door", "rig"], ["snowdrift", "search"], ["berth", "rig"], ["cord_wash", "pull", "trolley"],
-	["showerstall", "until", "stargazer"], ["spicerack", "search"], ["supper", "rig"], ["diner_aisle", "rig"], ["cord_van", "pull", "basin"],
-	["cord_van", "pull", "supper"], ["cord_van", "pull", "yourcase"],
+	["writingdesk", "search"], ["shoeshine", "search"], ["van_floor", "rig"], ["knitting", "search"], ["basin", "rig"],
+	["sleeper_door", "rig"], ["basin", "rig"], ["lounge_rug", "rig"], ["linen", "rig"], ["cord_wash", "pull", "berth"],
+	["lounge_door", "rig"], ["sideboard", "search"], ["cord_van", "pull", "basin"], ["linen", "rig"], ["larderbox", "search"],
+	["wedcake", "rig"], ["lounge_rug", "rig"], ["diner_aisle", "rig"], ["wingchair", "rig"], ["lounge_door", "rig"], ["sleeper_door", "rig"],
+	["snowdrift", "search"], ["berth", "rig"], ["sleeper_door", "rig"], ["cord_wash", "pull", "trolley"], ["cord_wash", "pull", "basin"],
+	["cord_van", "pull", "yourcase"], ["lounge_door", "rig"], ["showerstall", "until", "stargazer"], ["diner_aisle", "rig"],
+	["spicerack", "search"], ["cord_van", "pull", "basin"], ["lounge_rug", "rig"], ["diner_aisle", "rig"], ["linen", "rig"],
+	["cord_van", "pull", "supper"],
 ]
 
 ## An afternoon at the lodge that ends in gold.
 const SAFARI_PLAN := [
-	["bootscraper", "search"], ["bucket_veranda", "call", "buffet"], ["toolbench", "search"], ["bucket_hatch", "rig"], ["pantryshelf", "search"],
-	["bucket_veranda", "rig"], ["shed_floor", "rig"], ["stewpot", "rig"], ["breadbin", "search"], ["jeep", "rig"],
-	["washstand", "search"], ["haybale", "rig"], ["craft"], ["netbed", "rig"], ["shed_door", "rig"],
-	["tent_door", "rig"], ["bucket_hatch", "call", "stewpot"], ["bucket_hatch", "call", "stewpot"], ["bucket_bath", "rig"], ["travelchest", "search"],
-	["lilypond", "rig"], ["beehive", "search"], ["tripod", "rig"], ["cook_floor", "rig"], ["terrarium", "search"],
-	["fanchair", "rig"], ["lounge_floor", "rig"], ["bucket_veranda", "call", "buffet"],
+	["bootscraper", "search"], ["stewpot", "rig"], ["bucket_veranda", "call", "buffet"], ["toolbench", "search"], ["washstand", "search"],
+	["bucket_veranda", "rig"], ["pantryshelf", "search"], ["bucket_hatch", "rig"], ["breadbin", "search"], ["stewpot", "rig"],
+	["shed_floor", "rig"], ["haybale", "rig"], ["netbed", "rig"], ["coppertub", "rig"], ["jeep", "rig"], ["craft"], ["bucket_hatch", "rig"],
+	["cook_door", "rig"], ["lilypond", "rig"], ["shed_door", "rig"], ["tent_door", "rig"], ["bucket_hatch", "rig"],
+	["bucket_hatch", "call", "stewpot"], ["tent_door", "rig"], ["stewpot", "rig"], ["bucket_hatch", "call", "stewpot"],
+	["bucket_bath", "rig"], ["travelchest", "search"], ["beehive", "search"], ["bucket_veranda", "rig"], ["cook_floor", "rig"],
+	["fanchair", "rig"], ["bucket_hatch", "rig"], ["bucket_veranda", "call", "buffet"], ["lilypond", "rig"], ["terrarium", "search"],
 ]
 
 var sim: GameSim
@@ -113,7 +117,7 @@ func input() -> Dictionary:
 ## Turning a machine up only pays off shortly before he gets to it.
 func _due(machine: String, soonest := 1.0, latest := GameSim.POWER_TIME - 4.0) -> bool:
 	var spot: Dictionary = sim.level.spots[machine]
-	var wait := sim.level.route_cost(sim.baz.floor_index, sim.baz.x, int(spot.floor), spot.x, false) / GameSim.BAZ_WALK
+	var wait := sim.level.route_cost(sim.baz.floor_index, sim.baz.x, int(spot.floor), spot.x, false) / sim.nerve("walk")
 	var routine: Array = sim.level.raw.routine
 	if sim.task.spot != machine:
 		if sim.state != GameSim.Baz.USE or routine[(sim.routine_index + 1) % routine.size()].spot != machine:

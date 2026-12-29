@@ -245,12 +245,12 @@ func _panels() -> void:
 	for panel: Control in [hud.clock_panel, hud.meter, hud.plan, hud.pocket_panel, hud.craft, hud.toast_box, hud.pip]:
 		_check(panel.is_visible_in_tree() and screen.encloses(panel.get_global_rect()), "%s is on the screen" % panel)
 	_check(hud.pockets[0].count.visible and not hud.pockets[1].count.visible, "only two or more are counted")
-	sim.lives = 2
+	sim.lives = 3
 	await _frames(60)
-	_check(hud.lost == [0.0, 0.0, 1.0], "a heart is lost")
+	_check(hud.lost == [0.0, 0.0, 0.0, 1.0], "a heart is lost")
 	main._begin()
 	await _frames(3)
-	_check(hud.lost == [0.0, 0.0, 0.0], "and back the next day")
+	_check(hud.lost == [0.0, 0.0, 0.0, 0.0], "and back the next day")
 	hud.spoken = hud.prompt.get_rect().grow(5.0)
 	hud._step_aside(hud.prompt)
 	_check(not hud.prompt.get_rect().intersects(hud.spoken), "the prompt lets him finish")
