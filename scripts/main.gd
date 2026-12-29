@@ -34,6 +34,7 @@ var player_view: CharacterView
 var baz_view: CharacterView
 var hud: Hud
 var sfx: Sfx
+var foley: Foley
 var camera: Camera3D
 var close_up: Camera3D
 var sight: MeshInstance3D
@@ -49,7 +50,6 @@ var pip_left := 0.0
 var wide_shot := false
 var pressed: Dictionary = {}
 var progress := Progress.new()
-var rumble_in := 0.0 # seconds until a machine at full power is heard again
 var save_in := Progress.EVERY # seconds until the day is saved again
 var look_in := 0.0 # seconds until the next look for a copy from the account
 var lesson: Lesson # only during the tutorial
@@ -97,6 +97,7 @@ func _ready() -> void:
 	hud.pip_view.add_child(close_up)
 	sfx = Sfx.new()
 	add_child(sfx)
+	foley = Foley.new(self, sfx)
 	add_child(mouse)
 	mouse.setup(self)
 	progress.load_saved()
@@ -219,6 +220,7 @@ func _build_level(data: LevelData) -> void:
 		extras[info.id] = view
 		extra_speech[info.id] = _speech_label(stage)
 	hud.use_level(level)
+	sfx.enter(level.raw.get("place", "house"))
 	_use(GameSim.new(level))
 
 
@@ -250,6 +252,7 @@ func _use(new_sim: GameSim) -> void:
 
 ## Nothing from the scene before carries over into the next.
 func _clean_up() -> void:
+	sfx.quiet_down()
 	mouse.reset()
 	baz_view.tint_left = 0.0
 	baz_view.take_off()
@@ -484,14 +487,13 @@ func _process(delta: float) -> void:
 		_film_camera(delta)
 	else:
 		_move_camera(delta)
+	sfx.ear = Vector3(film_focus.x if mode == Mode.REPLAY else camera_at.x, baz_view.position.y if mode == Mode.REPLAY else player_view.position.y, 0)
+	sfx.softer = {Mode.TITLE: -5.0, Mode.PAUSE: -10.0, Mode.RESULT: -6.0}.get(mode, 0.0)
+	sfx.tick(delta, mode != Mode.PAUSE)
 
 
 func _animate(delta: float) -> void:
 	house.refresh(sim, delta, mode == Mode.REPLAY)
-	rumble_in -= delta
-	if rumble_in <= 0.0 and mode in [Mode.PLAY, Mode.REPLAY] and level.raw.rooms.any(func(room: Dictionary) -> bool: return sim.is_loud(room.id)):
-		rumble_in = 0.45
-		sfx.play("rumble")
 	mouse.refresh(delta)
 	house.pointed = mouse.choice
 	hud.prompt_at = _prompt_point()
@@ -504,6 +506,7 @@ func _animate(delta: float) -> void:
 	_show_player(delta)
 	_show_baz(delta)
 	_show_bystanders(delta)
+	foley.watch(mode in [Mode.PLAY, Mode.REPLAY])
 	debris.walk([player_view, baz_view] + extras.values())
 	speech_left = maxf(0.0, speech_left - delta)
 	speech.visible = speech_left > 0.0 and mode != Mode.REPLAY
@@ -609,10 +612,6 @@ func _show_player(delta: float) -> void:
 		player_view.visible = fmod(sim.safe_time, 0.24) > 0.08
 	_place(player_view, p, at, depth, delta)
 	player_view.show_pose(pose, p.facing, delta)
-	# A footstep is heard when a foot comes down.
-	if player_view.feet.landed and p.moving and not sim.sneaking and pose == "walk" and mode == Mode.PLAY:
-		sfx.play("step")
-	player_view.feet.landed = false
 
 
 func _place(view: Node3D, who: Actor, at: Vector2, depth: float, delta: float) -> void:
@@ -737,7 +736,9 @@ func _show_bystanders(delta: float) -> void:
 	house.swing_door(door_open, delta)
 
 
-func _bystander_says(who: Bystander, text: String, seconds := 2.4) -> void:
+func _bystander_says(who: Bystander, text: String, seconds := 2.4, aloud := true) -> void:
+	if aloud:
+		foley.someone_says(who, text)
 	var id: String = who.data.id
 	extra_speech[id].text = text
 	extra_left[id] = seconds
@@ -811,117 +812,85 @@ func _jolt(at: Vector3, strength: float) -> void:
 	shake = maxf(shake, strength * near)
 
 
-func _speak(text: String, seconds := 2.6) -> void:
+## `voice` is how it sounds, if it is more than talk; "none" if something else does.
+func _speak(text: String, seconds := 2.6, voice := "") -> void:
+	if voice != "none":
+		foley.baz_says(text, voice)
 	speech.text = text
 	speech_left = seconds
 	baz_view.talking = minf(seconds, 0.4 + text.length() * 0.05)
 
 
 func _on_sim_event(kind: String, data: Dictionary) -> void:
+	foley.hear(kind, data)
 	match kind:
 		"found":
 			hud.say("Found: " + level.raw.items[data.item].name)
-			sfx.play("pop")
 			house.bump(data.spot)
 		"rigged":
 			hud.say("Rigged: " + data.prank.name, Hud.PINK)
-			sfx.play("rig")
 			house.bump(data.spot)
 		"crafted":
 			hud.say("Mixed: " + level.raw.items[data.item].name, Hud.GOLD)
-			sfx.play("craft")
 		"distract":
 			hud.say("Set. He'll hear it soon.")
-			sfx.play({"pipe": "moan", "kettle": "steam", "icebell": "bell", "howl": "howl", "bitebell": "bell"}.get(data.spot, level.spots[data.spot].distraction.get("sound", "pop")))
 			house.bump(data.spot)
 		"snuffed":
 			hud.say("Lights out! He can't see you in here, or your traps.")
-			sfx.play("snuff")
 			house.bump(data.spot)
 			var lantern: Dictionary = level.spots[data.spot]
 			Mk.puff(self, Vector3(lantern.x + 0.2, lantern.floor * H + 1.7, lantern.z + 0.2), Color("8d93a8"), 10)
 		"relit":
-			sfx.play("relit")
 			house.bump(data.spot)
 		"powered":
 			hud.say("FULL POWER! Nobody can hear you in here now.", Hud.GOLD, 3.0)
-			sfx.play("power")
 			house.bump(data.machine)
 		"unpowered":
-			sfx.play("calm")
 			house.bump(data.machine)
 		"lured":
-			_speak(data.line)
-			sfx.play("bell")
-		"door":
-			if not data.quiet:
-				# Baz's own doors creak lower, so you can tell he is coming.
-				sfx.play("creak", {"player": 1.25, "baz": 0.8}.get(data.opened_by, 1.0))
-		"door_shut":
-			sfx.play("latch")
+			_speak(data.line, 2.6, "none")
 		"braked":
 			hud.say("SCREEEECH! Everybody hold on to something!", Hud.GOLD, 2.6)
-			sfx.play("screech")
-			sfx.play("thud", 0.7)
 			house.bump(data.spot)
 			shake = 1.0
 			for id: String in ["trolley", "supper", "yourcase", "knitting"]:
 				house.bump(id)
 		"tunnel_soon":
-			sfx.play("whistle")
 			hud.say("Tunnel! On the roof? Lie flat. Anywhere else: nobody sees or hears a thing.", Hud.CREAM, 4.5)
 		"tunnel":
-			sfx.play("snuff", 0.6)
 			_jolt(Vector3(camera_at.x, 0, 0), 0.35)
-		"daylight":
-			sfx.play("relit")
 		"wedged":
 			hud.say("Wedged. That will hold him up for a bit.")
-			sfx.play("rig")
 		"door_stuck":
-			sfx.play("thud")
 			if data.actor == sim.baz:
-				_speak("Oi! Since when does this STICK?", 2.2)
+				_speak("Oi! Since when does this STICK?", 2.2, "baz_rant")
 			else:
 				for who in sim.bystanders:
 					if who.actor == data.actor:
 						_bystander_says(who, "This door needs fixing!")
-		"door_forced":
-			sfx.play("thud", 0.8)
-		"spy":
-			sfx.play("pop")
 		"unspy":
 			if pip_left <= 0.0:
 				hud.hide_pip()
-		"slide":
-			sfx.play("slide")
 		"slid":
-			sfx.play("thud", 1.3)
 			Mk.puff(self, Vector3(sim.player.pos().x, 0.7, -0.6), Color("e8dcc0"), 14)
-		"hide", "unhide":
-			sfx.play("hide")
 		"use":
 			if data.task.has("line"):
 				_speak(data.task.line)
 		"suspicious":
-			_speak(level.say("overhead", "Squirrels in the roof. AGAIN.") if data.overhead else "Hm? Who's there?", 1.8)
-			sfx.play("huh")
+			_speak(level.say("overhead", "Squirrels in the roof. AGAIN.") if data.overhead else "Hm? Who's there?", 1.8, "baz_hm")
 		"checking":
-			_speak("Wait... I know this one.", 1.8)
-			sfx.play("huh")
+			_speak("Wait... I know this one.", 1.8, "baz_hm")
 		"disarmed":
-			_speak("Ha! Not again!")
+			_speak("Ha! Not again!", 2.6, "baz_ha")
 			hud.say("He spotted it. Try a new kind of trick, or get him fuming first.", Hud.CREAM, 3.5)
 		"spotted":
-			_speak("HEY! What are you doing?!", 1.6)
-			sfx.play("alert")
+			_speak("HEY! What are you doing?!", 1.6, "baz_hey")
 		"gave_up":
 			_speak(level.say("gave_up", "Must've been the pipes."))
 		"caught":
-			_speak(level.say("gotcha", "Gotcha! Let me tell you about my dream..."), 3.0)
+			_speak(level.say("gotcha", "Gotcha! Let me tell you about my dream..."), 3.0, "baz_ha")
 			mouse.reset()
 			hud.say("Caught!", Hud.PINK)
-			sfx.play("caught")
 		"prank":
 			_play_prank(data)
 			if mode == Mode.PLAY and lesson == null:
@@ -931,19 +900,15 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 				save_in = 0.0
 		"unrigged":
 			hud.say("Took back: " + level.raw.items[data.item].name)
-			sfx.play("pop")
 		"visit_soon":
 			hud.say(data.who.data.get("coming", "%s is on her way to inspect. Clear the floors, or give her a show!" % data.who.data.name), Hud.GOLD, 4.5)
-			sfx.play("huh")
 		"visit":
-			_bystander_says(data.who, data.who.data.bell_line, 3.0)
-			sfx.play("bell")
+			_bystander_says(data.who, data.who.data.bell_line, 3.0, false)
 		"stop":
 			if data.stop.has("line"):
 				_bystander_says(data.who, data.stop.line)
 		"served":
 			_bystander_says(data.who, data.who.data.served_line)
-			sfx.play("pop")
 		"visit_over":
 			_bystander_says(data.who, data.who.data.leave_line)
 		"chat":
@@ -954,34 +919,29 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 				if sim.state == GameSim.Baz.CHAT:
 					_speak(level.say("alibi", "I'm... the plumber."), 1.9))
 		"startled":
-			_bystander_says(data.who, data.who.data.get("yell", "MRROWWW!"), 1.4)
-			sfx.play(_cry(data.who))
+			_bystander_says(data.who, data.who.data.get("yell", "MRROWWW!"), 1.4, false)
 		"witness":
 			gasp_left[data.who.data.id] = 2.6
-			_bystander_says(data.who, data.who.data.witness_line)
+			_bystander_says(data.who, data.who.data.witness_line, 2.4, false)
 			hud.say("%s saw that! +%d" % [data.who.data.name, data.points], Hud.GOLD, 3.0)
 		"bystander_hit":
-			_bystander_says(data.who, data.who.data.hit_line)
+			_bystander_says(data.who, data.who.data.hit_line, 2.4, false)
 			var cost := "  -%d" % data.lost if data.lost > 0 else ""
 			hud.say("Oh no, not %s!%s" % [data.who.data.name, cost], Hud.PINK, 3.5)
-			sfx.play("slip" if extras[data.who.data.id] is CharacterView else _cry(data.who))
 			Mk.puff(self, Vector3(data.who.actor.pos().x, data.who.actor.pos().y + 0.2, 0.3), Color("fff3b0"), 14)
 		"landed":
 			var wet: bool = level.spots[data.spot].get("wet", false)
 			if level.spots[data.spot].get("cake", false):
-				sfx.play("cake")
 				house.bump(data.spot)
 				_jolt(_at_baz(0.0), 1.0)
 				return
 			if level.spots[data.spot].get("soft", false):
 				# A bin of foam balls: they go everywhere
-				sfx.play("boing")
 				house.bump(data.spot)
 				var clean: bool = level.raw.place == "train" # sheets, not balls
 				debris.burst("sheet" if clean else "foam", _at_baz(0.75) + Vector3(0, 0, -0.9), 24 if clean else 46, ["fbf6ec", "e9dfce", "f4e4d2"] if clean else ["b8402c", "3f8083", "d9a036", "e9dfc6"], 3.4)
 				_jolt(_at_baz(0.0), 0.8)
 				return
-			sfx.play("splash" if wet else "thud")
 			house.bump(data.spot)
 			_jolt(_at_baz(0.0), 0.7 if wet else 1.0)
 			if wet:
@@ -991,7 +951,6 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			var leave: Dictionary = level.raw.get("leave", {"early": "Leave by the front door, or push for more.", "gold": "Slip out the front door!"})
 			var text := "%s reached! " % str(data.medal).capitalize()
 			hud.say(text + leave["gold" if data.medal == "gold" else "early"], Hud.MEDALS[data.medal], 4.5)
-			sfx.play("craft")
 		"finished" when mode == Mode.PLAY:
 			mode = Mode.RESULT
 			hud.hide_pip()
@@ -1005,10 +964,6 @@ func _on_sim_event(kind: String, data: Dictionary) -> void:
 			hud.show_result(data, new_best, new_pranks, not tape.best.is_empty())
 
 
-func _cry(who: Bystander) -> String:
-	return {"gull": "squawk", "raccoon": "chitter", "tiny": "roar"}.get(who.data.get("model", ""), "yowl")
-
-
 func _at_baz(height: float) -> Vector3:
 	var at := sim.baz_pos()
 	return Vector3(at.x, at.y + height, 0.2)
@@ -1016,8 +971,7 @@ func _at_baz(height: float) -> Vector3:
 
 func _play_prank(data: Dictionary) -> void:
 	var prank: Dictionary = data.prank
-	_speak(prank.line, 3.0)
-	sfx.play(prank.react)
+	_speak(prank.line, 3.0, "none")
 	baz_view.wear(prank.react, prank.time + {"nip": -0.2, "net": -0.2}.get(prank.react, 9.0))
 	var points := "+%d" % data.gained
 	if data.get("boosted", false):

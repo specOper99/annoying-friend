@@ -1,121 +1,202 @@
 class_name Sfx
 extends Node
-## Cartoon sound effects synthesised at start-up, so there are no audio files.
+## Plays the recordings that art/sounds.py makes. Sounds with a place on the
+## stage come from the left or the right of whoever listens, and get fainter
+## the further away they are. What goes on and on is a hum: ask for it every
+## frame, and it fades away by itself once you stop asking.
 
-const RATE := 22050
+const VOICES := 20
+const HUSHED := -60.0
+## Decibels below what the file holds. The files are all equally loud.
+const USUAL := -7.0
+const MIX := {
+	"tick": -17.0, "tap": -11.0, "paper": -13.0, "stamp": -6.0, "pop": -13.0, "second": -15.0, "alarm": -11.0,
+	"step_wood": -15.0, "step_carpet": -19.0, "step_tile": -17.0, "step_grass": -16.0, "step_snow": -16.0, "rung": -15.0,
+	"rummage": -13.0, "found": -11.0, "craft": -9.0, "hide": -13.0, "unhide": -13.0, "slide": -9.0, "order": -11.0,
+	"rig": -11.0, "rig_goo": -10.0, "rig_powder": -11.0, "rig_pour": -10.0, "rig_rattle": -11.0,
+	"door": -10.0, "shut": -15.0, "wedge": -9.0, "jammed": -7.0, "burst": -5.0, "knock": -9.0, "doorbell": -11.0, "shopbell": -13.0, "handbell": -13.0,
+	"snuff": -9.0, "relit": -13.0, "power": -10.0, "calm": -11.0, "screech": -7.0, "whistle": -6.0, "kettle": -13.0, "blare": -11.0, "howl": -9.0, "moan": -8.0, "gargle": -9.0,
+	"thud": -3.0, "burn": -7.0, "stuck": -7.0, "splat": -5.0, "splash": -5.0, "cake": -4.0, "puff": -6.0, "marbles": -13.0, "bucket": -12.0, "shards": -14.0, "balls": -14.0,
+	"baz_short": -11.0, "baz_long": -11.0, "baz_hm": -9.0, "baz_rant": -8.0, "baz_hey": -6.0, "baz_yell": -6.0, "baz_whoa": -6.0, "baz_strain": -8.0,
+	"man_short": -13.0, "man_long": -13.0, "woman_short": -13.0, "woman_long": -13.0,
+	"cheer": -9.0, "medal": -8.0, "deflate": -8.0,
+	# Hums
+	"air": -21.0, "clock": -25.0, "fire": -21.0, "lap": -21.0, "machine": -15.0, "telly": -24.0, "phone": -15.0, "sleep": -13.0,
+	"eat": -15.0, "brush": -19.0, "shower": -19.0, "rub": -19.0, "fish": -17.0, "jog": -19.0, "curl": -15.0, "steam": -21.0, "belt": -17.0,
+	"drink": -14.0, "slurp": -14.0, "rummage_on": -15.0, "soak": -16.0,
+}
 
+## What happens stands out from what is always there by this much more.
+const FORWARD := 5.0
+
+## Everything there is: name -> its takes.
 var sounds: Dictionary = {}
-var voices: Array[AudioStreamPlayer] = []
+## Where the listener stands on the stage.
+var ear := Vector3.ZERO
+## Turns everything that goes on and on down: behind a menu, say.
+var softer := 0.0
+var voices: Array[AudioStreamPlayer2D] = []
+var hums: Dictionary = {} # name -> {player, db, asked}
+var last_take: Dictionary = {}
+var waiting: Array[Dictionary] = [] # sounds that come a moment later
+var air: AudioStreamPlayer
+var air_db := 0.0
+var unheard: Array[AudioStream] = [] # not yet handed to the browser
+var local: Array[String] = [] # names that belong to the level on stage
+var tab_watcher: JavaScriptObject
 
 
 func _ready() -> void:
-	sounds = {
-		"step": _tone(110, 60, 0.05, 0.12, 0.5),
-		"tick": _tone(520, 380, 0.03, 0.07, 0.35), # the menus
-		"tap": _tone(240, 130, 0.07, 0.35, 0.3),
-		"paper": _tone(900, 500, 0.2, 0.13, 0.95),
-		"stamp": _tone(170, 45, 0.2, 0.8, 0.45),
-		"pop": _tone(420, 900, 0.09, 0.4),
-		"rig": _tone(300, 200, 0.12, 0.35, 0.4),
-		"craft": _tone(250, 1100, 0.22, 0.35),
-		"hide": _tone(500, 180, 0.15, 0.25, 0.6),
-		"alert": _tone(900, 1350, 0.22, 0.45),
-		"huh": _tone(190, 280, 0.22, 0.4, 0.0, 18.0),
-		"caught": _tone(420, 70, 0.6, 0.5, 0.1, 9.0),
-		"bell": _tone(1250, 1240, 0.7, 0.35),
-		"burn": _tone(500, 1500, 0.7, 0.35, 0.3, 22.0),
-		"stuck": _tone(130, 520, 0.6, 0.4, 0.1, 28.0),
-		"splat": _tone(260, 50, 0.25, 0.6, 0.7),
-		"blue": _tone(700, 300, 0.6, 0.4, 0.2, 14.0),
-		"puff": _tone(180, 60, 0.45, 0.6, 0.95),
-		"slip": _tone(1500, 220, 0.65, 0.4),
-		"creak": _tone(230, 390, 0.42, 0.3, 0.12, 34.0),
-		"latch": _tone(190, 90, 0.07, 0.3, 0.45),
-		"moan": _tone(150, 95, 1.3, 0.55, 0.08, 5.0),
-		"itch": _tone(620, 820, 0.7, 0.35, 0.35, 26.0),
-		"yowl": _tone(520, 980, 0.55, 0.45, 0.12, 11.0),
-		"nip": _tone(880, 1600, 0.45, 0.45, 0.05, 20.0),
-		"net": _tone(420, 90, 0.5, 0.4, 0.45, 16.0),
-		"freeze": _tone(1700, 1250, 0.8, 0.3, 0.1, 30.0),
-		"feathers": _tone(480, 760, 0.7, 0.45, 0.2, 9.0),
-		"kelp": _tone(150, 330, 0.55, 0.5, 0.4, 13.0),
-		"soot": _tone(340, 70, 0.4, 0.45, 0.6),
-		"slide": _tone(700, 160, 0.5, 0.35, 0.55),
-		"squawk": _tone(1150, 720, 0.5, 0.45, 0.25, 15.0),
-		"steam": _tone(1500, 2300, 1.2, 0.3, 0.5),
-		"howl": _tone(300, 560, 1.5, 0.5, 0.03, 4.0),
-		"chitter": _tone(760, 560, 0.5, 0.4, 0.3, 24.0),
-		"snuff": _tone(420, 90, 0.35, 0.35, 0.85),
-		"relit": _tone(200, 700, 0.3, 0.25, 0.5),
-		"splash": _tone(420, 90, 0.7, 0.6, 0.9),
-		"glow": _tone(300, 900, 0.9, 0.35, 0.05, 17.0),
-		"rumble": _tone(68, 74, 0.55, 0.42, 0.22, 26.0),
-		"power": _tone(70, 620, 0.7, 0.45, 0.15, 24.0),
-		"calm": _tone(420, 60, 0.7, 0.3, 0.15, 18.0),
-		"wobble": _tone(210, 260, 1.1, 0.45, 0.1, 19.0),
-		"smoothie": _tone(620, 90, 0.6, 0.6, 0.65, 8.0),
-		"float": _tone(260, 1050, 1.5, 0.35, 0.04, 6.0),
-		"boing": _tone(170, 480, 0.45, 0.5, 0.05, 13.0),
-		"roar": _tone(210, 120, 0.8, 0.65, 0.3, 21.0),
-		"soup": _tone(180, 520, 0.6, 0.5, 0.35, 12.0),
-		"cake": _tone(320, 60, 0.6, 0.65, 0.75, 7.0),
-		"screech": _tone(2100, 760, 1.3, 0.5, 0.35, 31.0),
-		"whistle": _whistle(),
-		"clack": _tone(150, 70, 0.045, 0.22, 0.55),
-		"thud": _tone(130, 40, 0.3, 0.8, 0.35),
-	}
-	for i in 8:
-		var voice := AudioStreamPlayer.new()
-		add_child(voice)
-		voices.append(voice)
+	_collect("res://assets/sounds")
+	for i in VOICES:
+		voices.append(_voice())
+	air = AudioStreamPlayer.new()
+	add_child(air)
+	if OS.has_feature("web"):
+		# Rain in a tab nobody looks at would be a nuisance.
+		tab_watcher = JavaScriptBridge.create_callback(func(_event: Array) -> void:
+			AudioServer.set_bus_volume_db(0, -80.0 if JavaScriptBridge.eval("document.hidden") else 0.0))
+		JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", tab_watcher)
 
 
-func play(sound: String, pitch := 1.0) -> void:
+func _voice() -> AudioStreamPlayer2D:
+	var one := AudioStreamPlayer2D.new()
+	one.max_distance = 100000.0 # how loud it is gets decided here
+	one.attenuation = 0.0
+	one.panning_strength = 1.4
+	add_child(one)
+	return one
+
+
+func _collect(folder: String) -> Array[String]:
+	var names: Array[String] = []
+	for file in ResourceLoader.list_directory(folder):
+		if file.get_extension() not in ["ogg", "wav"]:
+			continue
+		var stream: AudioStream = load(folder.path_join(file))
+		var called := file.get_basename()
+		if called.get_slice("_", called.get_slice_count("_") - 1).is_valid_int():
+			called = called.left(called.rfind("_"))
+		if not sounds.has(called):
+			sounds[called] = []
+			names.append(called)
+		sounds[called].append(stream)
+		unheard.append(stream)
+	return names
+
+
+## A new stage: its own sounds in place of those of the last one.
+func enter(place: String) -> void:
+	for called in local:
+		sounds.erase(called)
+	quiet_down()
+	local = []
+	if place != "house":
+		local = _collect("res://assets/" + place)
+	air.stream = sounds.get("air", sounds.air_house)[0]
+	air.stream.loop = true
+	air.volume_db = HUSHED
+	air.play()
+
+
+## Stops everything that belongs to what was going on.
+func quiet_down() -> void:
+	waiting.clear()
 	for voice in voices:
-		if not voice.playing:
-			voice.stream = sounds[sound]
-			voice.pitch_scale = pitch * randf_range(0.94, 1.06)
-			voice.play()
-			return
+		voice.stop()
+	for called: String in hums:
+		hums[called].player.queue_free()
+	hums.clear()
 
 
-## A steam whistle: three pipes that never quite agree, twice.
-func _whistle() -> AudioStreamWAV:
-	var count := int(1.7 * RATE)
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	for i in count:
-		var t := float(i) / RATE
-		var blow := smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.3, 0.42, t)) + smoothstep(0.55, 0.62, t) * (1.0 - smoothstep(1.2, 1.7, t))
-		var wave := 0.0
-		for pipe: float in [523.0, 622.0, 740.0]:
-			wave += sin(TAU * pipe * (t + 0.0006 * sin(t * 19.0))) / 3.0
-		wave = lerpf(wave, randf_range(-1.0, 1.0), 0.16)
-		bytes.encode_s16(i * 2, int(clampf(wave * blow * 0.3, -1.0, 1.0) * 32767))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = RATE
-	stream.data = bytes
-	return stream
+## `at` is on the stage; without it the sound is right in front of you.
+func play(called: String, pitch := 1.0, at := Vector3.INF, db := 0.0, spread := 0.05) -> void:
+	if not sounds.has(called):
+		return
+	var how_loud: float = MIX.get(called, USUAL) + FORWARD + db + _loss(at)
+	if how_loud < -46.0:
+		return
+	var voice := voices[0]
+	for one in voices:
+		if not one.playing:
+			voice = one
+			break
+		if one.get_meta("since", 0) < voice.get_meta("since", 0):
+			voice = one # nobody free: the oldest gives way
+	voice.stream = _take(called)
+	voice.pitch_scale = pitch * randf_range(1.0 - spread, 1.0 + spread)
+	voice.volume_db = how_loud
+	voice.position = _side(at)
+	voice.set_meta("since", Time.get_ticks_msec())
+	voice.set_meta("called", called)
+	voice.play()
 
 
-## A pitch slide from `from` to `to` Hz, optionally noisy or wobbling.
-func _tone(from: float, to: float, seconds: float, volume: float, noise := 0.0, wobble := 0.0) -> AudioStreamWAV:
-	var count := int(seconds * RATE)
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	var phase := 0.0
-	for i in count:
-		var k := float(i) / count
-		var pitch := lerpf(from, to, k)
-		if wobble > 0.0:
-			pitch *= 1.0 + 0.15 * sin(TAU * wobble * k * seconds)
-		phase += TAU * pitch / RATE
-		var wave := lerpf(sin(phase) + 0.3 * sin(phase * 2.0), randf_range(-1.0, 1.0), noise)
-		var envelope := minf(1.0, k * 30.0) * pow(1.0 - k, 1.4)
-		bytes.encode_s16(i * 2, int(clampf(wave * envelope * volume * 0.7, -1.0, 1.0) * 32767))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = RATE
-	stream.data = bytes
-	return stream
+func later(wait: float, called: String, pitch := 1.0, at := Vector3.INF, db := 0.0) -> void:
+	waiting.append({"left": wait, "called": called, "pitch": pitch, "at": at, "db": db})
+
+
+func hum(called: String, at := Vector3.INF, db := 0.0, pitch := 1.0) -> void:
+	if not sounds.has(called):
+		return
+	if not hums.has(called):
+		var player := _voice()
+		player.stream = sounds[called][0]
+		player.stream.loop = true
+		player.volume_db = HUSHED
+		player.pitch_scale = pitch
+		player.position = _side(at)
+		player.play()
+		hums[called] = {"player": player, "level": 0.0}
+	hums[called].asked = true
+	hums[called].db = MIX.get(called, USUAL) + db + _loss(at)
+	hums[called].player.position = _side(at)
+
+
+## Once a frame. `running` is off while the game is paused.
+func tick(delta: float, running: bool) -> void:
+	if running:
+		for i in range(waiting.size() - 1, -1, -1):
+			var one := waiting[i]
+			one.left -= delta
+			if one.left <= 0.0:
+				waiting.remove_at(i)
+				play(one.called, one.pitch, one.at, one.db)
+	air.volume_db = lerpf(air.volume_db, MIX.air + air_db + softer, 1.0 - exp(-2.2 * delta))
+	for called: String in hums.keys():
+		var one: Dictionary = hums[called]
+		one.level = move_toward(one.level, 1.0 if one.get("asked", false) else 0.0, delta * 5.0)
+		one.asked = false
+		one.player.volume_db = one.db + softer + linear_to_db(maxf(0.001, one.level))
+		if one.level <= 0.0:
+			one.player.queue_free()
+			hums.erase(called)
+	# A browser has to unpack each sound once. Doing that ahead of time, one a
+	# frame, keeps the first prank from stuttering.
+	if not unheard.is_empty():
+		var stream: AudioStream = unheard.pop_back()
+		if OS.has_feature("web") and not AudioServer.is_stream_registered_as_sample(stream):
+			AudioServer.register_stream_as_sample(stream)
+
+
+## Never the same take twice running.
+func _take(called: String) -> AudioStream:
+	var takes: Array = sounds[called]
+	var pick := randi() % takes.size()
+	if takes.size() > 1 and pick == last_take.get(called, -1):
+		pick = (pick + 1) % takes.size()
+	last_take[called] = pick
+	return takes[pick]
+
+
+func _loss(at: Vector3) -> float:
+	if at == Vector3.INF:
+		return 0.0
+	var away := Vector2(at.x - ear.x, (at.y - ear.y) * 1.3).length()
+	return -1.7 * maxf(0.0, away - 3.0)
+
+
+func _side(at: Vector3) -> Vector2:
+	var screen := get_viewport().get_visible_rect().size
+	var turn := 0.0 if at == Vector3.INF else clampf((at.x - ear.x) / 9.0, -1.0, 1.0)
+	return screen * Vector2(0.5 + 0.5 * turn, 0.5)

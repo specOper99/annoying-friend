@@ -114,6 +114,23 @@ button and `Postcard` a place on the title screen. `Sure?` on a plate asks for a
 second click before a day is thrown away. Titles are in Titan One, everything
 handwritten in Caveat Brush (both under the Open Font License, in `fonts`).
 
+## Sound
+
+`art/sounds.py` cuts and mixes every sound from free recordings, and its first
+lines say which (`CREDITS.md` too). Run `python art/sounds.py <name ...>` after a
+change; with `SOUND_OUT` set it writes somewhere else first. There is no music,
+only sound effects.
+
+- `scripts/view/foley.gd` decides what is heard when: it gets the same events as
+  the rest of the game, and watches feet, poses and the clock.
+- `scripts/view/sfx.gd` plays it: `play` once, `hum` for as long as you keep
+  asking every frame, `air` for the place itself. `MIX` holds how loud each is.
+- A sound with a place on the stage has a side and a distance.
+- What belongs to one place lies with its pictures (`assets/camp/howl.ogg`) and
+  is downloaded with that level.
+
+`tests/sounds.gd` checks that nothing in any level is left without a sound.
+
 ## Levels
 
 A level is a file in `data/levels` plus a set of baked rooms in

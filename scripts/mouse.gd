@@ -118,7 +118,7 @@ func _send(sneak: bool) -> void:
 		next = Errand.to_floor(level, place[0], place[1])
 	next.sneak = sneak
 	errand = next
-	main.sfx.play("step")
+	main.sfx.play("tick")
 
 
 ## What the click asks for in this step of the day.
