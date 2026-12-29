@@ -48,6 +48,7 @@ func _cards() -> void:
 
 func _run() -> void:
 	var hud: Dictionary = load("res://scripts/view/hud.gd").get_script_constant_map()
+	hud.merge(load("res://scripts/view/menus.gd").get_script_constant_map())
 	var wide: int = hud.FACE
 	var sheet := Image.create_empty(wide * hud.MOODS.size(), wide * hud.LOOKS.size(), false, Image.FORMAT_RGBA8)
 	var stage := _studio(Vector2i(wide, wide) * 3)
@@ -82,7 +83,7 @@ func _run() -> void:
 
 ## Baz against a blurred view of each place, for the end of the day.
 func _snaps() -> void:
-	var looks: Dictionary = load("res://scripts/view/hud.gd").get_script_constant_map()
+	var looks: Dictionary = load("res://scripts/view/menus.gd").get_script_constant_map()
 	var places := ["couch_dweller", "seaside", "camp", "gym", "train"]
 	var sheet := Image.create_empty(SNAP.x * ENDINGS.size(), SNAP.y * places.size(), false, Image.FORMAT_RGB8)
 	var stage := _studio(SNAP * 2, 1.35)

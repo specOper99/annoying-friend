@@ -1,5 +1,5 @@
 class_name Stationery
-## The menus are things you could pick up: enamel buttons, paper, postcards.
+## The menus and panels are things you could pick up: enamel, paper, postcards.
 ## Their pictures come from art/menus.py; here they are put together.
 
 const ART := "res://assets/menus/%s.webp"
@@ -69,21 +69,33 @@ static func stretch(one: NinePatchRect, to: Vector2) -> void:
 
 
 ## A key from a keyboard, with its name on it.
-static func key(parent: Node, name: String) -> Control:
+static func key(parent: Node, name: String, tall := 46.0) -> Control:
 	var cap := Control.new()
-	var wide := maxf(46.0, font("loud").get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 30.0)
-	cap.custom_minimum_size = Vector2(wide, 46)
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cap.custom_minimum_size.y = tall
 	parent.add_child(cap)
-	var face := stretched("cap", 30)
-	stretch(face, Vector2(wide, 46))
-	cap.add_child(face)
-	var letter := text(cap, name, 15, Color("5a3426"), "loud")
+	cap.add_child(stretched("cap", 30))
+	var letter := text(cap, "", 1, Color("5a3426"), "loud")
 	letter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	letter.offset_bottom = -4
+	letter.offset_bottom = -tall * 0.09
 	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rename_key(cap, name)
 	return cap
+
+
+static func rename_key(cap: Control, name: String) -> void:
+	var letter: Label = cap.get_child(1)
+	if letter.text == name:
+		return
+	letter.text = name
+	var tall := cap.custom_minimum_size.y
+	var big := int(tall * (0.46 if name.length() == 1 else 0.38))
+	letter.add_theme_font_size_override("font_size", big)
+	var wide := maxf(tall, font("loud").get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x + tall * 0.6)
+	cap.custom_minimum_size.x = wide
+	stretch(cap.get_child(0), Vector2(wide, tall))
 
 
 ## Puts something down on the screen: it comes in a little big and crooked.

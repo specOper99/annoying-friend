@@ -224,7 +224,9 @@ func _build_level(data: LevelData) -> void:
 
 func _speech_label(parent: Node3D) -> Label3D:
 	var label := Label3D.new()
-	label.font_size = 56
+	label.font = Stationery.font("hand")
+	label.font_size = 68
+	label.line_spacing = -8
 	label.outline_size = 18
 	label.pixel_size = 0.0052
 	label.outline_modulate = Hud.INK
@@ -493,6 +495,7 @@ func _animate(delta: float) -> void:
 	mouse.refresh(delta)
 	house.pointed = mouse.choice
 	hud.prompt_at = _prompt_point()
+	hud.spoken = _spoken()
 	hud.pointed = mouse.choice
 	hud.mouse = mouse.used
 	hud.refresh(sim, delta)
@@ -533,6 +536,17 @@ func _show_periscope() -> void:
 func _baz_on_right() -> bool:
 	var goal: Vector2 = level.spots[sim.reaction.throw_to].x * Vector2.RIGHT if sim.state == GameSim.Baz.THROWN else sim.baz_pos()
 	return camera.unproject_position(Vector3(goal.x, 0, 0)).x > get_viewport().get_visible_rect().size.x * 0.6
+
+
+## What Baz's words cover on the screen.
+func _spoken() -> Rect2:
+	if not speech.visible or speech.text == "":
+		return Rect2()
+	var box := speech.get_aabb()
+	var foot := camera.unproject_position(speech.position + Vector3(0, box.position.y, 0))
+	var a_metre := foot.distance_to(camera.unproject_position(speech.position + Vector3(0, box.position.y - 1.0, 0)))
+	var span := Vector2(box.size.x, box.size.y) * a_metre
+	return Rect2(foot - Vector2(span.x / 2.0, span.y), span)
 
 
 ## Just above whatever the action button is about.

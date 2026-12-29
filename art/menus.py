@@ -1,5 +1,5 @@
-"""What the menus are made of: a title you could knock on, postcards, a
-clipboard, a scrapbook. Modelled and lit like the rooms, kept as pictures:
+"""What the menus and panels are made of: a title you could knock on, a
+clipboard, a scrapbook, an alarm clock, a thermometer. Modelled and lit like the rooms, kept as pictures:
 
     python art/menus.py [names,..] [scale] [samples]
 
@@ -111,9 +111,27 @@ def drop(a, px, down, soft, dark, aside=0.02):
     """Lays the thing's shadow on whatever is behind it."""
     k = a[..., 3]
     sh = shift(gaussian_filter(k, soft * px, mode="constant"), (down * px, aside * px), order=1) * dark
+    sh = np.maximum(0, sh - 0.012)
     over = k + sh * (1 - k)
-    rgb = np.where(over[..., None] > 0, (a[..., :3] * k[..., None] + np.array((0.06, 0.025, 0.06)) * (sh * (1 - k))[..., None]) / np.maximum(over, 1e-4)[..., None], 0)
+    rgb = np.where(over[..., None] > 0.004, (a[..., :3] * k[..., None] + np.array((0.06, 0.025, 0.06)) * (sh * (1 - k))[..., None]) / np.maximum(over, 1e-4)[..., None], np.array((0.06, 0.025, 0.06)))
     return np.dstack([rgb, over])
+
+
+def save(a, path):
+    """Not vista.keep: that would colour the shadow like the thing itself."""
+    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(path, quality=88, method=6, alpha_quality=90, exact=True)
+
+
+def ring(profile, at, mat, seg=72):
+    """Like lathe, facing us, but open in the middle."""
+    pts, faces, n = [], [], len(profile)
+    for r, z in profile:
+        pts += [(r * math.cos(math.tau * i / seg), r * math.sin(math.tau * i / seg), z) for i in range(seg)]
+    for j in range(n):
+        for i in range(seg):
+            a, b, c, d = j * seg + i, j * seg + (i + 1) % seg, (j + 1) % n * seg + (i + 1) % seg, (j + 1) % n * seg + i
+            faces.append((a, b, c, d))
+    return mesh(pts, faces, mat, at)
 
 
 @kit._cached
@@ -273,10 +291,122 @@ def medal(color, dark, shine):
     return make
 
 
+# --- On the screen during play ---------------------------------------------
+
+def thermo(px, n):
+    """How annoyed he is, on an enamel sign. The game fills the tube, which
+    runs from x 0.62 to 4.42 at y 0.43."""
+    slab(4.7, 0.82, 0.12, 0.2, (2.45, 0.51, -0.1), gloss("#7a2c26", 0.35, 0.1), 0.04)
+    slab(4.6, 0.72, 0.12, 0.16, (2.45, 0.51, -0.03), gloss("#f1d9a6", 0.28, 0.12), 0.05)
+    brass = metal("#d9a753", 0.28)
+    slab(3.96, 0.27, 0.08, 0.13, (2.5, 0.43, 0.04), brass, 0.035)
+    slab(3.86, 0.17, 0.08, 0.08, (2.52, 0.43, 0.055), gloss("#4a1f20", 0.5), 0.02)
+    lathe([(0.001, 0.0), (0.21, 0.0), (0.22, 0.05), (0.19, 0.08), (0.001, 0.08)], (0.47, 0.43, 0.05), brass, 40, (math.pi / 2, 0, 0))
+    pillow((0.32, 0.32, 0.3), (0.47, 0.43, 0.14), gloss("#e2391f", 0.08, 0.02), square=1.0, n=28)
+    for x in (0.27, 4.63):
+        for y in (0.76, 0.26):
+            lathe([(0.001, 0.03), (0.025, 0.025), (0.035, 0.0)], (x, y, 0.03), brass, 20, (math.pi / 2, 0, 0))
+    evening()
+    return drop(vista.shoot(0, 4.9, 0, 1.0, px, n, ("#d2ccf2", 0.8)), px, 0.05, 0.05, 0.5, 0.02)
+
+
+def clock(px, n):
+    """An alarm clock without hands: the game draws what is left of the day on
+    its face, which has its middle at (0.6, 0.53)."""
+    at, brass, red = (0.6, 0.53), metal("#e0ad55", 0.22), gloss("#dd452a", 0.18, 0.05)
+    for s in (-1, 1):
+        rod((at[0] + s * 0.22, at[1] - 0.3, -0.05), (at[0] + s * 0.36, at[1] - 0.47, -0.02), 0.035, brass, 14)
+        c, d = math.cos(0.62), math.sin(0.62)
+        bell = [(0.001, 0.15), (0.08, 0.142), (0.14, 0.11), (0.172, 0.06), (0.18, 0.0), (0.165, 0.0), (0.001, 0.02)]
+        rod((at[0], at[1], -0.1), (at[0] + s * d * 0.5, at[1] + c * 0.5, -0.1), 0.02, brass, 10)
+        lathe(bell, (at[0] + s * d * 0.445, at[1] + c * 0.445, -0.06), brass, 40, (0, 0, -s * 0.62))
+    rod((at[0], at[1] + 0.35, -0.08), (at[0], at[1] + 0.52, -0.08), 0.014, brass, 10)
+    pillow((0.09, 0.07, 0.07), (at[0], at[1] + 0.53, -0.08), brass, square=0.8, n=14)
+    lathe([(0.001, -0.2), (0.38, -0.2), (0.42, -0.1), (0.42, 0.06), (0.4, 0.1), (0.35, 0.1), (0.34, 0.03), (0.001, 0.03)], (at[0], at[1], 0), red, 64, (math.pi / 2, 0, 0))
+    ring([(0.335, 0.02), (0.345, 0.1), (0.36, 0.115), (0.375, 0.1), (0.38, 0.05)], (at[0], at[1], 0), brass)
+    lathe([(0.001, 0.0), (0.34, 0.0), (0.34, 0.045), (0.001, 0.045)], (at[0], at[1], 0), paper("#ead9ae", 0.02, 0.05), 64, (math.pi / 2, 0, 0))
+    for i in range(12):
+        a, long = i * math.tau / 12, 0.05 if i % 3 == 0 else 0.025
+        box((0.02 if i % 3 == 0 else 0.012, long, 0.006), (at[0] + math.sin(a) * (0.32 - long / 2), at[1] + math.cos(a) * (0.32 - long / 2), 0.05), gloss("#4a2a20", 0.6), 0.002, (0, 0, -a))
+    evening(1.05)
+    return drop(vista.shoot(0, 1.2, 0, 1.2, px, n, ("#d8cce8", 0.9)), px, 0.03, 0.04, 0.5, 0.02)
+
+
+def frame(px, n):
+    """The round frame of Baz's portrait. The hole is 0.74 across."""
+    ring([(0.375, -0.08), (0.37, 0.05), (0.385, 0.075), (0.402, 0.06), (0.402, -0.08)], (0.55, 0.57, 0), metal("#e9bc66", 0.2))
+    ring([(0.395, -0.08), (0.4, 0.09), (0.44, 0.13), (0.485, 0.1), (0.5, 0.03), (0.5, -0.08)], (0.55, 0.57, 0), wood("#a5622f", "#6b3819", "x", 0.3, 1.6))
+    evening(1.1)
+    return drop(vista.shoot(0, 1.1, 0, 1.1, px, n, ("#d8cce8", 0.9)), px, 0.03, 0.04, 0.55, 0.02)
+
+
+def heart(px, n):
+    pts = []
+    for i in range(48):
+        t = -math.tau * i / 48
+        pts.append((0.0085 * 16 * math.sin(t) ** 3, 0.0085 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))))
+    prism(pts, 0.1, (0.17, 0.185, 0), gloss("#c9281c", 0.1, 0.02), 0.06)
+    evening(0.85)
+    return drop(vista.shoot(0, 0.34, 0, 0.34, px, n, ("#d8cce8", 0.9)), px, 0.012, 0.012, 0.4, 0.0)
+
+
+def pockets(px, n):
+    """A leather roll with six canvas pockets, 0.7 apart from x 0.6, y 0.6."""
+    hide = cloth("#7b4129", "#673321", 60, 0.55, 0.1)
+    slab(4.5, 0.98, 0.09, 0.14, (2.35, 0.6, -0.08), hide, 0.035)
+    thread, canvas, brass = gloss("#f0d8a4", 0.7), cloth("#dcb67f", "#cda56c", 150, 0.95, 0.2), metal("#e0ad55", 0.25)
+    def stitch(x0, y0, x1, y1):
+        long = math.hypot(x1 - x0, y1 - y0)
+        k = max(2, round(long / 0.055))
+        turn = math.atan2(y1 - y0, x1 - x0)
+        for i in range(k):
+            f = (i + 0.5) / k
+            pillow((0.034, 0.013, 0.013), (x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, 0.0), thread, (0, 0, turn), 0.6, 8)
+    stitch(0.2, 1.045, 4.5, 1.045)
+    stitch(0.2, 0.155, 4.5, 0.155)
+    for i in range(6):
+        x = 0.6 + i * 0.7
+        slab(0.64, 0.72, 0.05, 0.09, (x, 0.6, -0.025), canvas, 0.024)
+        pillow((0.6, 0.66, 0.09), (x, 0.58, -0.015), canvas, square=0.22, n=24, lump=0.0)
+        slab(0.655, 0.1, 0.05, 0.03, (x, 0.915, 0.02), cloth("#a5532f", "#8f4527", 90, 0.7, 0.15), 0.02)
+        for s in (-1, 1):
+            lathe([(0.001, 0.022), (0.02, 0.018), (0.028, 0.0)], (x + s * 0.27, 0.915, 0.045), brass, 20, (math.pi / 2, 0, 0))
+    evening()
+    return drop(vista.shoot(0, 4.7, 0, 1.2, px, n, ("#d2ccf2", 0.8)), px, 0.05, 0.05, 0.5, 0.02)
+
+
+def scrap(color, seed):
+    def make(px, n):
+        """A slip of paper; the game stretches its middle to any size."""
+        leafs(1.9, 1.3, (1.05, 0.79, 0), paper(color, 0.03, 0.04), 0, 0.012, 0.0, seed)
+        evening(0.92)
+        return drop(vista.shoot(0, 2.1, 0, 1.5, px, n, ("#d2ccf2", 0.85)), px, 0.035, 0.04, 0.5, 0.0)
+    return make
+
+
+def tack(px, n):
+    pin((0.28, 0.32, 0.0))
+    evening()
+    return drop(vista.shoot(0, 0.6, 0, 0.6, px, n, ("#c9c4f0", 0.8)), px, 0.05, 0.035, 0.45, 0.04)
+
+
+def knob(color, rim):
+    def make(px, n):
+        """A round button for a thumb."""
+        lathe([(0.001, -0.12), (0.58, -0.12), (0.62, -0.06), (0.62, 0.02), (0.58, 0.06), (0.001, 0.06)], (0.7, 0.72, 0), gloss(rim, 0.35, 0.05), 72, (math.pi / 2, 0, 0))
+        lathe([(0.55, 0.0), (0.55, 0.12), (0.52, 0.17), (0.46, 0.18), (0.3, 0.15), (0.001, 0.14)], (0.7, 0.75, 0), gloss(color, 0.22, 0.03), 72, (math.pi / 2, 0, 0))
+        evening(1.05)
+        return drop(vista.shoot(0, 1.4, 0, 1.4, px, n, ("#d2ccf2", 0.8)), px, 0.04, 0.04, 0.5, 0.0)
+    return make
+
+
 ALL = {
     "logo": (logo, 150), "note": (note, 150), "board": (board, 140), "book": (book, 140), "card": (card, 150), "snap": (snap, 150),
     "gold_plate": (plate("#f6b53c", "#7a3a22"), 150), "red_plate": (plate("#e4502e", "#5e2030"), 150), "cream_plate": (plate("#f4dfb2", "#8a5a3a"), 150),
     "cap": (cap, 150), "peg": (peg, 150), "tape": (strip, 150),
+    "thermo": (thermo, 150), "clock": (clock, 170), "frame": (frame, 170), "heart": (heart, 200), "pockets": (pockets, 150),
+    "slip": (scrap("#efe8c2", 11), 150), "memo": (scrap("#efcf74", 12), 150), "tack": (tack, 150),
+    "knob": (knob("#f4dfb2", "#8a5a3a"), 150), "red_knob": (knob("#cf3f24", "#5e2030"), 150),
     "gold": (medal("#ffc24a", "#ffd77e", 0.2), 150), "silver": (medal("#d5dbe6", "#f2f5fb", 0.2), 150), "bronze": (medal("#d4824a", "#eda873", 0.24), 150),
 }
 
@@ -291,7 +421,7 @@ def main():
         kit.reset()
         kit.begin("menus")
         make, px = ALL[name]
-        vista.keep(make(int(px * scale), samples), os.path.join(out, name + ".webp"), 88)
+        save(make(int(px * scale), samples), os.path.join(out, name + ".webp"))
         print("made", name, flush=True)
 
 

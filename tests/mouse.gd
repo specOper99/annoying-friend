@@ -29,6 +29,7 @@ func _run() -> void:
 	await _lesson()
 	await _home()
 	await _menus()
+	await _panels()
 	for id: String in main.levels:
 		await _everything(id)
 	DirAccess.remove_absolute(Progress.file_path)
@@ -206,7 +207,7 @@ func _menus() -> void:
 	_check(not main.progress.quiet and not AudioServer.is_bus_mute(0), "and on again")
 	main._begin()
 	await _frames(60)
-	_tap(Vector2(205, 44))
+	_tap(Vector2(300, 58))
 	await _frames(40)
 	_check(main.mode == main.Mode.PAUSE, "a finger can pause")
 	var before: float = main.sim.time_left
@@ -224,6 +225,35 @@ func _menus() -> void:
 	await _until(func() -> bool: return main.level.raw.id != main.home, 600)
 	_check(main.hud.on_title and main.level.raw.id == "seaside", "the next place is the seaside")
 	main.hud.touch.active = false
+
+
+## The panels stay on the screen, whatever they say, and clear of Baz's words.
+func _panels() -> void:
+	main._open_level(main.levels.keys()[0])
+	main._begin()
+	var hud: Hud = main.hud
+	var sim: GameSim = main.sim
+	var screen := Rect2(Vector2(-12, -12), hud.play.size + Vector2(24, 24))
+	sim.safe_time = 60.0
+	sim.player.place(1, 4.0)
+	sim.baz.place(0, sim.level.spots.couch.x)
+	sim.pockets = {"glue": 2, "flour": 1, "balloon": 1}
+	await _frames(5)
+	_check(hud.craft.visible, "it offers to mix")
+	sim._trigger(sim.level.find_prank("glue", "couch"))
+	await _frames(30)
+	for panel: Control in [hud.clock_panel, hud.meter, hud.plan, hud.pocket_panel, hud.craft, hud.toast_box, hud.pip]:
+		_check(panel.is_visible_in_tree() and screen.encloses(panel.get_global_rect()), "%s is on the screen" % panel)
+	_check(hud.pockets[0].count.visible and not hud.pockets[1].count.visible, "only two or more are counted")
+	sim.lives = 2
+	await _frames(60)
+	_check(hud.lost == [0.0, 0.0, 1.0], "a heart is lost")
+	main._begin()
+	await _frames(3)
+	_check(hud.lost == [0.0, 0.0, 0.0], "and back the next day")
+	hud.spoken = hud.prompt.get_rect().grow(5.0)
+	hud._step_aside(hud.prompt)
+	_check(not hud.prompt.get_rect().intersects(hud.spoken), "the prompt lets him finish")
 
 
 func _everything(id: String) -> void:

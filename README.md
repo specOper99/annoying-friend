@@ -107,7 +107,9 @@ pictures of Baz in them: `-- snaps` how he looks at the end of a day in each
 place, `-- sleeper` the one asleep on the logo.
 
 `scripts/view/menus.gd` lays the screens out, and `Hud` adds what is on the
-screen during play. `Stationery` has the fonts, ink and paper; `Plate` is a
+screen during play. `art/menus.py` makes those
+things too: `AlarmClock` is the day, `Meter` the thermometer, and a `Slip` is
+paper that fits what is written on it. `Stationery` has the fonts, ink and paper; `Plate` is a
 button and `Postcard` a place on the title screen. `Sure?` on a plate asks for a
 second click before a day is thrown away. Titles are in Titan One, everything
 handwritten in Caveat Brush (both under the Open Font License, in `fonts`).

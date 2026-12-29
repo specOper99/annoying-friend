@@ -23,7 +23,7 @@ func _buttons() -> Dictionary:
 		"up": Vector3(195, h - 230, 46), "down": Vector3(195, h - 120, 46),
 		"act": Vector3(w - 105, h - 145, 66), "sneak": Vector3(w - 245, h - 105, 46),
 		"mix": Vector3(w - 225, h - 215, 40),
-		"pause": Vector3(205, 44, 32), # beside the clock
+		"pause": Vector3(300, 58, 34), # beside the clock
 	}
 
 
@@ -75,18 +75,19 @@ func take_tap(button: String) -> bool:
 func _draw() -> void:
 	if not active:
 		return
-	var font := get_theme_default_font()
+	var font := Stationery.font("loud")
 	var buttons := _buttons()
 	var names := {"act": "Act", "sneak": "Sneak", "mix": "Mix"}
 	var ways := {"left": PI, "right": 0.0, "up": -PI / 2, "down": PI / 2}
 	for id: String in buttons:
 		var b: Vector3 = buttons[id]
-		var at := Vector2(b.x, b.y)
 		var lit := down(id) or (id == "sneak" and sneak_on)
-		var ink := Hud.INK if lit else Hud.CREAM
-		draw_circle(at + Vector2(0, 3), b.z, Color(0, 0, 0, 0.25), true, -1.0, true)
-		draw_circle(at, b.z, Color(Hud.GOLD, 0.9) if lit else Color(Hud.GLASS, 0.6), true, -1.0, true)
-		draw_arc(at, b.z - 1, 0, TAU, 48, Color(1, 0.86, 0.62, 0.5 if id != "act" else 0.95), 2.0 if id != "act" else 3.0, true)
+		# The picture is 1.4 wide and the button in it 1.24.
+		var wide := b.z * 2.0 * 1.4 / 1.24 * (0.95 if lit else 1.0)
+		var at := Vector2(b.x, b.y + (3.0 if lit else 0.0))
+		var tint := Color(1.0, 0.82, 0.45) if lit and id != "act" else Color(1.12, 1.1, 1.05) if lit else Color.WHITE
+		draw_texture_rect(preload("res://assets/menus/red_knob.webp") if id == "act" else preload("res://assets/menus/knob.webp"), Rect2(at - Vector2(wide, wide) * Vector2(0.5, 0.465), Vector2(wide, wide)), false, Color(tint, 1.0 if lit else 0.86))
+		var ink := Color("fff0cc") if id == "act" else Color("5a3426")
 		if ways.has(id):
 			var tip := PackedVector2Array()
 			for point: Vector2 in [Vector2(0.4, 0), Vector2(-0.22, -0.36), Vector2(-0.22, 0.36)]:
@@ -96,4 +97,4 @@ func _draw() -> void:
 			for side: float in [-1.0, 1.0]:
 				draw_rect(Rect2(at + Vector2(side * 7.0 - 3.5, -11), Vector2(7, 22)), ink)
 		else:
-			draw_string(font, at + Vector2(-b.z, 7), names[id], HORIZONTAL_ALIGNMENT_CENTER, b.z * 2, 24 if id == "act" else 18, ink)
+			draw_string(font, at + Vector2(-b.z, 8), names[id], HORIZONTAL_ALIGNMENT_CENTER, b.z * 2, 28 if id == "act" else 20, ink)

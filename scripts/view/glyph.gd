@@ -1,7 +1,6 @@
 class_name Glyph
 extends Control
-## Small drawn symbols: a clock that empties, a heart, a medal, a star, and the
-## parts of a mouse.
+## Small drawn symbols: a star, and the parts of a mouse.
 
 var kind: String
 var value := 1.0
@@ -15,12 +14,6 @@ func _init(what: String, wide: float) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
-static func medal(name: String, wide: float) -> Glyph:
-	var one := Glyph.new("medal", wide)
-	one.show_value(1.0, Hud.MEDALS[name])
-	return one
-
-
 func show_value(new_value: float, color: Color) -> void:
 	if absf(new_value - value) > 0.001 or color != tone:
 		value = new_value
@@ -28,39 +21,10 @@ func show_value(new_value: float, color: Color) -> void:
 		queue_redraw()
 
 
-static func draw_medal(on: CanvasItem, at: Vector2, r: float, color: Color, won: bool) -> void:
-	on.draw_circle(at, r, Color("22141099") if not won else color.darkened(0.45), true, -1.0, true)
-	on.draw_circle(at, r * 0.8, color if won else color.darkened(0.35), true, -1.0, true)
-	on.draw_circle(at, r * 0.58, color.lightened(0.25) if won else color.darkened(0.2), true, -1.0, true)
-	var star := PackedVector2Array()
-	for i in 10:
-		var a := -PI / 2 + i * TAU / 10
-		star.append(at + Vector2(cos(a), sin(a)) * r * (0.5 if i % 2 == 0 else 0.22))
-	on.draw_colored_polygon(star, color.darkened(0.45) if won else color.darkened(0.55))
-
-
 func _draw() -> void:
 	var c := size / 2
 	var r := custom_minimum_size.x / 2
 	match kind:
-		"medal":
-			draw_medal(self, c, r, tone, true)
-		"clock":
-			draw_circle(c, r, Color(1, 0.9, 0.8, 0.12), true, -1.0, true)
-			var wedge := PackedVector2Array([c])
-			for i in 41:
-				var a := -PI / 2 - TAU * value * i / 40.0
-				wedge.append(c + Vector2(cos(a), sin(a)) * (r - 4))
-			if value > 0.01:
-				draw_colored_polygon(wedge, Color(tone, 0.85))
-			draw_arc(c, r - 1, 0, TAU, 40, Color(Hud.CREAM, 0.8), 2.0, true)
-			draw_circle(c, 3.0, Hud.INK, true, -1.0, true)
-		"heart":
-			var shape := PackedVector2Array()
-			for i in 28:
-				var t := TAU * i / 28.0
-				shape.append(c + Vector2(16 * pow(sin(t), 3), -(13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t))) * r / 16.0)
-			draw_colored_polygon(shape, tone if value > 0.5 else Color(1, 0.9, 0.8, 0.14))
 		"star":
 			var points := PackedVector2Array()
 			for i in 10:
