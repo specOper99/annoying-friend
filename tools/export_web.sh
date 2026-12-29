@@ -11,6 +11,12 @@ touch build/.gdignore
 gzip -9 -n -c "$out/index.wasm" > "$out/engine.bin"
 rm "$out/index.wasm"
 sed -i.bak "s/ENGINE_BYTES = 1e7/ENGINE_BYTES = $(wc -c < "$out/engine.bin" | tr -d ' ')/" "$out/index.html"
+python3 - "$out/index.html" <<'END' # too long for sed's command line
+import base64, sys
+page = open(sys.argv[1]).read()
+logo = base64.b64encode(open("assets/menus/logo.webp", "rb").read()).decode()
+open(sys.argv[1], "w").write(page.replace("LOADING_LOGO", logo))
+END
 sed -i.bak "s|LOADING_PICTURE|$(base64 < web/loading.webp | tr -d '\n')|" "$out/index.html"
 parts=""
 for part in "$out"/*.pck; do

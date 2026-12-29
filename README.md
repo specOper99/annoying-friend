@@ -98,6 +98,20 @@ Pictures for the screen: `python art/icons.py` renders the items, and
 `-- cards` it takes the postcards of the levels instead. A new item needs a
 model in `art/icons.py`.
 
+## Menus
+
+The menus are made of things: a clipboard, a scrapbook, postcards on a string.
+`python art/menus.py all 1 64` models them, lights them like the levels and
+keeps the pictures in `assets/menus`. Two options of `tools/faces.gd` take the
+pictures of Baz in them: `-- snaps` how he looks at the end of a day in each
+place, `-- sleeper` the one asleep on the logo.
+
+`scripts/view/menus.gd` lays the screens out, and `Hud` adds what is on the
+screen during play. `Stationery` has the fonts, ink and paper; `Plate` is a
+button and `Postcard` a place on the title screen. `Sure?` on a plate asks for a
+second click before a day is thrown away. Titles are in Titan One, everything
+handwritten in Caveat Brush (both under the Open Font License, in `fonts`).
+
 ## Levels
 
 A level is a file in `data/levels` plus a set of baked rooms in

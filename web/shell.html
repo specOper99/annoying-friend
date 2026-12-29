@@ -11,8 +11,7 @@ canvas { display: block; outline: none; }
 #wait { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: clamp(20px, 6vw, 64px); box-sizing: border-box; background: #140c12; }
 #wait::before { content: ""; position: absolute; inset: -30px; background: url(data:image/webp;base64,LOADING_PICTURE) center / cover; filter: blur(7px) brightness(.62); }
 #wait > * { position: relative; }
-#wait h1 { margin: 0 0 6px; font-size: clamp(44px, 9vw, 92px); line-height: .86; color: #fbeed3; text-shadow: 0 5px 0 rgb(0 0 0 / .35); }
-#wait h1 span { display: block; font-size: .63em; color: #f2b544; }
+#wait img { width: min(72vw, 480px, 88vh); margin: 0 0 6px -12px; }
 #wait p { margin: 0; max-width: 40ch; text-shadow: 0 1px 3px rgb(0 0 0 / .7); }
 progress { width: min(420px, 100%); height: 10px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: rgb(255 230 200 / .22); }
 progress::-webkit-progress-bar { background: rgb(255 230 200 / .22); }
@@ -25,7 +24,7 @@ progress::-moz-progress-bar { background: #f2b544; border-radius: 5px; }
 <body>
 <canvas id="canvas" tabindex="0">Your browser does not support the canvas tag.</canvas>
 <div id="wait">
-<h1><span>Annoying</span>Friend</h1>
+<img src="data:image/webp;base64,LOADING_LOGO" alt="Annoying Friend">
 <p id="note">Baz is getting comfortable…</p>
 <progress id="bar" max="1" value="0"></progress>
 </div>

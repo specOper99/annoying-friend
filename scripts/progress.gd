@@ -13,6 +13,7 @@ var levels: Dictionary = {} # level id -> {score, medal, chain, days}
 var pranks: Dictionary = {} # "spot:item" -> times landed
 var days: Dictionary = {} # level id -> {day, left, score, at}; see keep_day()
 var learned := false # finished the tutorial
+var quiet := false # the sound is off, on this device
 var works := true # false once a save has failed
 
 
@@ -87,7 +88,7 @@ func last_level() -> String:
 # --- Reading and writing ---------------------------------------------------
 
 func to_text() -> String:
-	return JSON.stringify({"version": 2, "levels": levels, "pranks": pranks, "days": days, "learned": learned})
+	return JSON.stringify({"version": 2, "levels": levels, "pranks": pranks, "days": days, "learned": learned, "quiet": quiet})
 
 
 ## Adds what another copy knows. Nothing earned is ever lost, whichever copy is
@@ -136,10 +137,14 @@ func _whole(value: Variant) -> int:
 
 
 func load_saved() -> void:
+	var text := ""
 	if OS.has_feature("web"):
-		merge_text(str(JavaScriptBridge.eval("window.gameSave ? window.gameSave.read() : ''", true)))
+		text = str(JavaScriptBridge.eval("window.gameSave ? window.gameSave.read() : ''", true))
 	elif FileAccess.file_exists(file_path):
-		merge_text(FileAccess.get_file_as_string(file_path))
+		text = FileAccess.get_file_as_string(file_path)
+	merge_text(text)
+	var parser := JSON.new() # only what this device saved says whether it is quiet
+	quiet = parser.parse(text) == OK and parser.data is Dictionary and parser.data.get("quiet") == true
 
 
 ## A copy from the player's account may turn up late. True when one was merged.

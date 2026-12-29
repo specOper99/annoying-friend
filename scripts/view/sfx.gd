@@ -11,6 +11,10 @@ var voices: Array[AudioStreamPlayer] = []
 func _ready() -> void:
 	sounds = {
 		"step": _tone(110, 60, 0.05, 0.12, 0.5),
+		"tick": _tone(520, 380, 0.03, 0.07, 0.35), # the menus
+		"tap": _tone(240, 130, 0.07, 0.35, 0.3),
+		"paper": _tone(900, 500, 0.2, 0.13, 0.95),
+		"stamp": _tone(170, 45, 0.2, 0.8, 0.45),
 		"pop": _tone(420, 900, 0.09, 0.4),
 		"rig": _tone(300, 200, 0.12, 0.35, 0.4),
 		"craft": _tone(250, 1100, 0.22, 0.35),

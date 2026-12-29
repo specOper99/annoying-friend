@@ -493,6 +493,19 @@ func test_progress_keeps_the_best_and_merges() -> void:
 	for text: String in ["", "[]", "{", '{"levels":{"x":4},"pranks":[1],"days":{"x":{"day":4,"at":"now"},"y":7}}', '{"levels":{"x":{"score":"9","medal":"platinum"}}}']:
 		a.merge_text(text)
 	check(a.to_text() == before, "junk changes nothing")
+	# The sound stays off on this device, whatever another one says.
+	var usual := Progress.file_path
+	Progress.file_path = "user://test_quiet.json"
+	a.quiet = true
+	a.save()
+	var again := Progress.new()
+	again.load_saved()
+	check(again.quiet, "the sound stays off")
+	again.quiet = false
+	again.merge_text(a.to_text())
+	check(not again.quiet, "another device does not switch it")
+	DirAccess.remove_absolute(Progress.file_path)
+	Progress.file_path = usual
 
 
 func test_time_runs_out() -> void:

@@ -2,6 +2,8 @@ class_name TouchPad
 extends Control
 ## On-screen buttons, shown only once a finger touches the screen.
 
+signal paused
+
 var held: Dictionary = {} # touch index -> button name
 var tapped: Dictionary = {} # buttons pressed since last read
 var sneak_on := false
@@ -21,6 +23,7 @@ func _buttons() -> Dictionary:
 		"up": Vector3(195, h - 230, 46), "down": Vector3(195, h - 120, 46),
 		"act": Vector3(w - 105, h - 145, 66), "sneak": Vector3(w - 245, h - 105, 46),
 		"mix": Vector3(w - 225, h - 215, 40),
+		"pause": Vector3(205, 44, 32), # beside the clock
 	}
 
 
@@ -29,6 +32,12 @@ func _input(input_event: InputEvent) -> void:
 		held.clear()
 		return
 	if input_event is InputEventScreenTouch:
+		if input_event.pressed and _at(input_event.position) == "pause":
+			active = true
+			held.clear()
+			get_viewport().set_input_as_handled()
+			paused.emit()
+			return
 		active = true
 		queue_redraw()
 		held.erase(input_event.index)
@@ -83,5 +92,8 @@ func _draw() -> void:
 			for point: Vector2 in [Vector2(0.4, 0), Vector2(-0.22, -0.36), Vector2(-0.22, 0.36)]:
 				tip.append(at + point.rotated(ways[id]) * b.z)
 			draw_colored_polygon(tip, ink)
+		elif id == "pause":
+			for side: float in [-1.0, 1.0]:
+				draw_rect(Rect2(at + Vector2(side * 7.0 - 3.5, -11), Vector2(7, 22)), ink)
 		else:
 			draw_string(font, at + Vector2(-b.z, 7), names[id], HORIZONTAL_ALIGNMENT_CENTER, b.z * 2, 24 if id == "act" else 18, ink)

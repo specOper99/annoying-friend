@@ -82,6 +82,12 @@ func _ready() -> void:
 	hud.highlights_pressed.connect(_watch)
 	hud.skip_pressed.connect(_end_film)
 	hud.book_pressed.connect(func() -> void: hud.show_book(progress))
+	hud.touch.paused.connect(func() -> void: _press(KEY_ESCAPE))
+	hud.sounded.connect(func(sound: String) -> void: sfx.play(sound))
+	hud.sound_switched.connect(func() -> void:
+		progress.quiet = not progress.quiet
+		progress.save()
+		_hush())
 	hud.resume_pressed.connect(func() -> void:
 		mode = Mode.PLAY
 		hud.close_menu())
@@ -94,11 +100,17 @@ func _ready() -> void:
 	add_child(mouse)
 	mouse.setup(self)
 	progress.load_saved()
+	_hush()
 	var last := progress.last_level()
 	_open_level(levels.keys()[0] if not levels.has(last) or packs[last].state != LevelPack.READY else last)
 	_to_title()
 	if levels.has(last) and last != level.raw.id:
 		_pick(last)
+
+
+func _hush() -> void:
+	hud.quiet = progress.quiet
+	AudioServer.set_bus_mute(0, progress.quiet)
 
 
 func _build_stage() -> void:
@@ -339,6 +351,8 @@ func _press(key: Key) -> void:
 				hud.close_menu()
 			elif mode == Mode.REPLAY:
 				_end_film()
+			elif not hud.on_title: # the scrapbook, or the end of a day
+				_to_title()
 
 
 func _any_key(keys: Array) -> bool:

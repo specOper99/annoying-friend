@@ -28,6 +28,7 @@ func _run() -> void:
 	await process_frame
 	await _lesson()
 	await _home()
+	await _menus()
 	for id: String in main.levels:
 		await _everything(id)
 	DirAccess.remove_absolute(Progress.file_path)
@@ -166,6 +167,65 @@ func _home() -> void:
 
 
 ## Every spot must answer to a click on it, close by and from afar.
+## The button that says this, wherever it is on the screen.
+func _button(words: String) -> Button:
+	for one: Button in main.hud.menu.find_children("*", "Button", true, false):
+		if not one.is_queued_for_deletion() and (one.text == words or one.get("caption") != null and one.caption.text == words):
+			return one
+	return null
+
+
+func _choose(words: String) -> void:
+	var one := _button(words)
+	_check(one != null, "there is a button '%s'" % words)
+	if one != null:
+		_click(one.get_global_transform_with_canvas() * (one.size / 2.0))
+	await _frames(40)
+
+
+func _tap(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.position = at
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _menus() -> void:
+	main._to_title()
+	await _frames(40)
+	await _choose("Prank book")
+	await _choose(main.levels.train.raw.title)
+	_check(main.hud.menu.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "0 of 20 found"), "the tabs turn to another place")
+	main._press(KEY_ESCAPE)
+	await _frames(40)
+	_check(main.hud.on_title, "Esc puts the book away")
+	await _choose("Sound: on")
+	_check(main.progress.quiet and AudioServer.is_bus_mute(0) and _button("Sound: off") != null, "the sound goes off")
+	await _choose("Sound: off")
+	_check(not main.progress.quiet and not AudioServer.is_bus_mute(0), "and on again")
+	main._begin()
+	await _frames(60)
+	_tap(Vector2(205, 44))
+	await _frames(40)
+	_check(main.mode == main.Mode.PAUSE, "a finger can pause")
+	var before: float = main.sim.time_left
+	await _choose("Start over")
+	_check(main.mode == main.Mode.PAUSE and _button("Sure?") != null, "starting over asks first")
+	await _choose("Sure?")
+	_check(main.mode == main.Mode.PLAY and main.sim.time_left > before, "and then does")
+	main._press(KEY_ESCAPE)
+	await _frames(40)
+	await _choose("Save and leave")
+	_check(_button("Continue") != null, "the day waits on the title screen")
+	main.hud.show_result({"reason": "left", "won": true, "medal": "gold", "score": 428, "best_chain": 7, "spotted": 0, "caught": 0, "pranks": 7, "witnesses": 1, "lost": 0}, true, [])
+	await _frames(60)
+	await _choose("Next place")
+	await _until(func() -> bool: return main.level.raw.id != main.home, 600)
+	_check(main.hud.on_title and main.level.raw.id == "seaside", "the next place is the seaside")
+	main.hud.touch.active = false
+
+
 func _everything(id: String) -> void:
 	main._to_title()
 	main._open_level(id)
