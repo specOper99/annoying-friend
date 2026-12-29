@@ -89,7 +89,6 @@ func _room_material(texture: Texture2D, shaded := true) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = ROOM
 	m.set_shader_parameter("picture", texture)
-	m.set_shader_parameter("film", mood.get("film", false))
 	m.set_shader_parameter("shade", Color.WHITE)
 	if shaded:
 		m.set_shader_parameter("shadow", Vector3(mood.shadow[0], mood.shadow[1], mood.shadow[2]))
@@ -166,6 +165,26 @@ func _build_backdrop() -> void:
 		paint.set_shader_parameter("water", Vector2(mood.water[0], mood.water[1]))
 	var sky := Mk.add(self, quad, Vector3(10, 9.6, -16), paint)
 	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for one: Dictionary in mood.get("layers", []):
+		_layer(one)
+
+
+## Trees, rooftops and grass: pictures that stand between the sky and the set,
+## or right in front of it. `x` and `y` are what they cover, in metres.
+func _layer(one: Dictionary) -> void:
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(absf(one.x[1] - one.x[0]), one.y[1] - one.y[0])
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://shaders/layer.gdshader")
+	paint.set_shader_parameter("picture", load(art + one.picture + ".webp"))
+	paint.set_shader_parameter("size", sheet.size)
+	paint.set_shader_parameter("sway", one.get("sway", 0.0))
+	paint.set_shader_parameter("hangs", one.get("hangs", false))
+	paint.set_shader_parameter("flicker", one.get("flicker", 0.0))
+	paint.render_priority = one.get("order", -2) # before lamps, smoke and rain
+	var node := Mk.add(self, sheet, Vector3((one.x[0] + one.x[1]) / 2.0, (one.y[0] + one.y[1]) / 2.0, one.z), paint)
+	node.scale.x = signf(one.x[1] - one.x[0]) # from right to left: the other way round
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Only the characters react to these; the rooms are already lit.
@@ -260,6 +279,8 @@ func _build_air() -> void:
 		dust.initial_velocity_max = 0.07
 	for one: Array in mood.glows:
 		_beam(Vector3(one[0], one[1], one[2] + 0.1), Vector2.ONE * one[3], str(one[4]), 0.4, 1)
+	for at: Array in mood.get("smoke", []):
+		_smoke(Vector3(at[0], at[1], at[2]))
 	if mood.weather == "sun":
 		# The last light catching the ripples
 		var glints := _specks(Color(1.0, 0.8, 0.55), 40, 0.022, 0.9)
@@ -271,19 +292,49 @@ func _build_air() -> void:
 			quad.size = Vector2(60, 24)
 			var wet := ShaderMaterial.new()
 			wet.shader = preload("res://shaders/rain.gdshader")
+			wet.set_shader_parameter("tone", Color(str(mood.rain)))
 			wet.set_shader_parameter("strength", sheet[1])
 			wet.set_shader_parameter("density", sheet[2])
 			if sheet[0] < 0.0: # behind the house, so it needs no gap
 				wet.set_shader_parameter("dry", Vector4.ZERO)
 			Mk.add(self, quad, Vector3(10, 9, sheet[0]), wet)
 		# Drops bursting on the ground in front
-		var drops := _specks(Color(0.62, 0.74, 1.0), 46, 0.016, 0.34)
+		var drops := _specks(Color(str(mood.rain)), 46, 0.016, 0.34)
 		drops.position = Vector3(10, -0.2, 5.0)
 		drops.emission_box_extents = Vector3(17, 0.0, 2.4)
 		drops.spread = 40.0
 		drops.initial_velocity_min = 0.5
 		drops.initial_velocity_max = 1.1
 		drops.gravity = Vector3(0, -5, 0)
+
+
+## A thin plume from a chimney, leaning with the breeze.
+func _smoke(at: Vector3) -> void:
+	var plume := CPUParticles3D.new()
+	plume.mesh = QuadMesh.new()
+	plume.mesh.size = Vector2(0.55, 0.55)
+	plume.material_override = Scenery.soft(Color("ffe2c4", 0.5))
+	plume.position = at
+	plume.amount = 14
+	plume.lifetime = 5.0
+	plume.preprocess = 5.0
+	plume.direction = Vector3(-0.35, 1, 0)
+	plume.spread = 7.0
+	plume.initial_velocity_min = 0.4
+	plume.initial_velocity_max = 0.6
+	plume.gravity = Vector3(-0.09, 0.02, 0)
+	plume.angle_max = 360.0
+	var swell := Curve.new()
+	swell.max_value = 3.0
+	swell.add_point(Vector2(0, 0.35))
+	swell.add_point(Vector2(1, 2.6))
+	plume.scale_amount_curve = swell
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.7), Color(0.8, 0.8, 1.0, 0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.12, 1.0])
+	plume.color_ramp = fade
+	plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(plume)
 
 
 func _beam(at: Vector3, size: Vector2, color: String, strength: float, kind: int) -> void:

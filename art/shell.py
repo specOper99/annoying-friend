@@ -350,6 +350,9 @@ def backdrop(path):
             img = S.mix(img, c, np.exp(-((d - r_) / 6.2) ** 2) * k * np.clip((Y - 500) / 300, 0.4, 1))
     img = S.orb(img, at, 56, (255, 250, 224), (255, 232, 172), 230, 0.75)
     img = S.rays(img, (at[0], at[1] - 40), (255, 226, 164), 6, 0.24, 1900, (0.1, 3.05))
+    # Peach rather than yellow away from the sun: darkened yellow looks muddy
+    warm = np.clip((img[..., 0] - img[..., 2]) / 90, 0, 1) * np.clip(np.hypot(X - at[0], Y - at[1]) / 700, 0.35, 1)
+    img = img - np.stack([warm * 0, warm * 30, warm * -6], -1)
     # Hills with fields, woods and the lights of the town
     for seed, base, high, sun_, shade, air, k in ((3, 1100, 170, (196, 170, 128), (104, 116, 134), (236, 194, 150), 0.6), (8, 1180, 150, (168, 158, 84), (70, 88, 78), (214, 176, 130), 0.34), (14, 1290, 150, (124, 134, 62), (44, 66, 50), (150, 140, 96), 0.2)):
         q = np.random.default_rng(seed)
@@ -360,7 +363,7 @@ def backdrop(path):
         field = 1.0 + 0.11 * np.tanh(patch * 2.2) + 0.03 * S.noise(q, 160, 200, 2)
         c = (np.asarray(shade, float) + (np.asarray(sun_, float) - shade) * light[None, :, None]) * field[..., None]
         near = np.exp(-np.abs(X - at[0]) / 900)[..., None]
-        air_ = np.asarray(air, float) * (1 - near) + np.array((255, 220, 150)) * near
+        air_ = np.asarray(air, float) * (1 - near) + np.array((255, 208, 156)) * near
         kk = np.clip(k * (1.25 - (Y - line[None]) / 260), 0.05, 0.9)[..., None] + near * 0.12
         c = c * (1 - kk) + air_ * kk
         cover = np.clip(Y - line[None], 0, 1)[..., None]

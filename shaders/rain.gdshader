@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
 uniform vec4 dry = vec4(-0.3, 20.4, -0.3, 9.0); // from x, to x, from y, to y
+uniform vec3 tone : source_color = vec3(0.62, 0.74, 1.0);
 uniform float speed = 1.0;
 uniform float strength = 0.3;
 uniform float density = 5.0;
@@ -27,5 +28,5 @@ void fragment() {
 	float line = smoothstep(0.42, 0.5, 0.5 - abs(fract(p.x) - 0.5 - (r - 0.5) * 0.6) + 0.0);
 	float a = here * line * smoothstep(0.0, 0.3, drop) * (1.0 - smoothstep(0.3, 0.42, drop));
 	bool inside = world.x > dry.x && world.x < dry.y && world.y > dry.z && world.y < dry.w;
-	ALBEDO = vec3(0.62, 0.74, 1.0) * a * strength * (inside ? 0.0 : 1.0);
+	ALBEDO = tone * a * strength * (inside ? 0.0 : 1.0);
 }
